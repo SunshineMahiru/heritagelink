@@ -1,0 +1,66 @@
+# ===== 依赖与包目录 =====
+node_modules/
+__pycache__/
+*.pyc
+*.pyo
+*.egg-info/
+dist/
+build/
+.eggs/
+
+# ===== 虚拟环境 =====
+venv/
+.venv/
+env/
+.env
+
+# ===== IDE 与编辑器 =====
+.idea/
+.vscode/
+*.swp
+*.swo
+*~
+.DS_Store
+Thumbs.db
+
+# ===== 构建产物 =====
+*.log
+*.tmp
+*.temp
+*.bak
+
+# ===== 数据与模型（大文件不提交） =====
+data/raw/
+data/processed/
+*.pkl
+*.pth
+*.pt
+*.onnx
+*.h5
+*.ckpt
+*.bin
+
+# ===== 密钥与敏感信息 =====
+*.pem
+*.key
+*.crt
+secrets.yaml
+secrets.yml
+credentials.json
+.env.local
+.env.production
+
+# ===== 测试与覆盖率 =====
+coverage/
+htmlcov/
+.coverage
+.pytest_cache/
+*.cover
+
+# ===== Docker =====
+docker-compose.override.yml
+
+# ===== 临时文件 =====
+tmp/
+temp/
+*.cache
