@@ -12,7 +12,6 @@ build/
 venv/
 .venv/
 env/
-.env
 
 # ===== IDE 与编辑器 =====
 .idea/
@@ -41,14 +40,15 @@ data/processed/
 *.bin
 
 # ===== 密钥与敏感信息 =====
+.env
+.env.*
+!.env.example
 *.pem
 *.key
 *.crt
 secrets.yaml
 secrets.yml
 credentials.json
-.env.local
-.env.production
 
 # ===== 测试与覆盖率 =====
 coverage/
