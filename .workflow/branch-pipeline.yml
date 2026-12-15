@@ -1,0 +1,58 @@
+version: '1.0'
+name: heritagelink-ci
+displayName: HeritageLink CI
+
+triggers:
+  trigger: auto
+  push:
+    branches:
+      prefix:
+        - main
+        - dev
+        - feature/
+        - fix/
+        - docs/
+  pr:
+    branches:
+      include:
+        - main
+        - dev
+
+stages:
+  - name: verify
+    displayName: Lint and Test
+    strategy: naturally
+    trigger: auto
+    executor: []
+    steps:
+      - step: build@python
+        name: backend_checks
+        displayName: Backend lint and tests
+        pythonVersion: '3.12'
+        caches:
+          - ~/.cache/pip
+        commands:
+          - cd backend
+          - python3 -m pip install --upgrade pip
+          - pip3 install -e '.[dev]'
+          - ruff check .
+          - black --check .
+          - isort --check-only .
+          - pytest -q
+        strategy:
+          retry: '0'
+
+      - step: build@nodejs
+        name: frontend_build
+        displayName: Frontend lint, tests and build
+        nodeVersion: '22.14.0'
+        caches:
+          - ~/.npm
+        commands:
+          - cd frontend
+          - npm ci
+          - npm run lint --if-present
+          - npm run test --if-present
+          - npm run build
+        strategy:
+          retry: '0'

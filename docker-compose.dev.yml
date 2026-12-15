@@ -1,0 +1,218 @@
+name: heritagelink-dev
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${POSTGRES_USER:-heritagelink}
+      POSTGRES_PASSWORD: ${POSTGRES_PASSWORD:-heritagelink_dev_password}
+      POSTGRES_DB: ${POSTGRES_DB:-heritagelink}
+    ports:
+      - "127.0.0.1:5432:5432"
+    volumes:
+      - postgres_data:/var/lib/postgresql/data
+      - ./deploy/postgres/init:/docker-entrypoint-initdb.d:ro
+    healthcheck:
+      test:
+        - CMD-SHELL
+        - >-
+          pg_isready -U "${POSTGRES_USER:-heritagelink}" -d "${POSTGRES_DB:-heritagelink}" &&
+          psql -U "${POSTGRES_USER:-heritagelink}" -d "${POSTGRES_DB:-heritagelink}" -tAc
+          "SELECT 1 FROM pg_extension WHERE extname = 'vector'" | grep -qx 1
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 10s
+    networks:
+      - heritagelink
+
+  redis:
+    image: redis:7-alpine
+    restart: unless-stopped
+    command:
+      - redis-server
+      - --appendonly
+      - "yes"
+      - --appendfsync
+      - everysec
+      - --maxmemory
+      - 256mb
+      - --maxmemory-policy
+      - noeviction
+    ports:
+      - "127.0.0.1:6379:6379"
+    volumes:
+      - redis_data:/data
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+    networks:
+      - heritagelink
+
+  minio:
+    image: minio/minio:latest
+    restart: unless-stopped
+    command: server /data --console-address ":9001"
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-heritagelink}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-heritagelink_dev_minio}
+    ports:
+      - "127.0.0.1:9000:9000"
+      - "127.0.0.1:9001:9001"
+    volumes:
+      - minio_data:/data
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "http://127.0.0.1:9000/minio/health/live"]
+      interval: 5s
+      timeout: 3s
+      retries: 20
+      start_period: 5s
+    networks:
+      - heritagelink
+
+  minio-init:
+    image: minio/mc:latest
+    restart: "no"
+    depends_on:
+      minio:
+        condition: service_healthy
+    environment:
+      MINIO_ROOT_USER: ${MINIO_ROOT_USER:-heritagelink}
+      MINIO_ROOT_PASSWORD: ${MINIO_ROOT_PASSWORD:-heritagelink_dev_minio}
+    entrypoint: ["/bin/sh", "-c"]
+    command:
+      - |
+        set -eu
+        mc alias set local http://minio:9000 "${MINIO_ROOT_USER:-heritagelink}" "${MINIO_ROOT_PASSWORD:-heritagelink_dev_minio}" >/dev/null
+        mc mb --ignore-existing local/heritage-works >/dev/null
+        mc anonymous set none local/heritage-works >/dev/null
+        echo "bucket ready: heritage-works"
+        mc mb --ignore-existing local/heritage-derived >/dev/null
+        mc anonymous set none local/heritage-derived >/dev/null
+        echo "bucket ready: heritage-derived"
+        mc mb --ignore-existing local/heritage-knowledge >/dev/null
+        mc anonymous set none local/heritage-knowledge >/dev/null
+        echo "bucket ready: heritage-knowledge"
+    networks:
+      - heritagelink
+
+  backend:
+    image: python:3.12-slim
+    working_dir: /workspace/backend
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+        python -m pip install --disable-pip-version-check -e ".[dev]"
+        exec uvicorn app.main:app --host 0.0.0.0 --port 8000 --reload
+    environment:
+      APP_ENV: development
+      APP_BASE_URL: http://localhost:8000
+      CORS_ORIGINS: http://localhost:5173
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-heritagelink}:${POSTGRES_PASSWORD:-heritagelink_dev_password}@postgres:5432/${POSTGRES_DB:-heritagelink}
+      REDIS_URL: redis://redis:6379/0
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-heritagelink}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-heritagelink_dev_minio}
+    ports:
+      - "127.0.0.1:8000:8000"
+    volumes:
+      - ./backend:/workspace/backend
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=2)",
+        ]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 20s
+    networks:
+      - heritagelink
+
+  frontend:
+    image: node:22-alpine
+    working_dir: /workspace/frontend
+    command:
+      - sh
+      - -c
+      - |
+        set -eu
+        if [ ! -x node_modules/.bin/vite ]; then npm ci; fi
+        exec npm run dev -- --host 0.0.0.0
+    environment:
+      VITE_API_PROXY_TARGET: http://backend:8000
+    ports:
+      - "127.0.0.1:5173:5173"
+    volumes:
+      - ./frontend:/workspace/frontend
+      - frontend_node_modules:/workspace/frontend/node_modules
+    depends_on:
+      backend:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "wget", "-q", "-O", "/dev/null", "http://127.0.0.1:5173/"]
+      interval: 10s
+      timeout: 3s
+      retries: 12
+      start_period: 15s
+    networks:
+      - heritagelink
+
+  # 以下为独立 Worker 与模型推理服务占位：镜像由后续交付任务构建后移除 profile 即可启用。
+  worker:
+    profiles: ["reserved"]
+    image: ${WORKER_IMAGE:-heritagelink-worker:dev}
+    command: ["python", "-m", "app.worker"]
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-heritagelink}:${POSTGRES_PASSWORD:-heritagelink_dev_password}@postgres:5432/${POSTGRES_DB:-heritagelink}
+      REDIS_URL: redis://redis:6379/0
+      MINIO_ENDPOINT: http://minio:9000
+      MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-heritagelink}
+      MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-heritagelink_dev_minio}
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+      minio:
+        condition: service_healthy
+    networks:
+      - heritagelink
+
+  model-inference:
+    profiles: ["reserved"]
+    image: ${MODEL_INFERENCE_IMAGE:-heritagelink-model-inference:dev}
+    expose:
+      - "8100"
+    depends_on:
+      minio:
+        condition: service_healthy
+    networks:
+      - heritagelink
+
+volumes:
+  postgres_data:
+  redis_data:
+  minio_data:
+  frontend_node_modules:
+
+networks:
+  heritagelink:
+    driver: bridge
