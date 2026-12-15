@@ -23,29 +23,16 @@
 ├── docs/               # 可公开项目文档
 ├── frontend/           # 前端源码（Vue 3 + TS）
 ├── backend/            # 后端源码（FastAPI）
-│   ├── app/
-│   │   ├── api/        # API 路由
-│   │   ├── core/       # 核心配置
-│   │   ├── models/     # 数据模型
-│   │   ├── schemas/    # Pydantic 模式
-│   │   ├── services/   # 业务逻辑
-│   │   └── agent/      # 智能体引擎
-│   └── tests/
-├── model/              # 数据模型
-│   ├── train/          # 训练脚本
-│   ├── evaluate/       # 评估脚本
-│   ├── inference/      # 推理服务
-│   └── utils/          # 工具函数
-├── data/               # 数据集与知识库
-│   ├── raw/            # 原始数据（不提交 Git）
-│   ├── processed/      # 处理后数据（不提交 Git）
-│   └── knowledge/      # 知识库文档
-├── deploy/             # 部署配置
-│   ├── docker/         # Dockerfile
-│   └── scripts/        # 部署脚本
-├── tests/              # 测试脚本
-└── docker-compose.yml  # 一键启动
+├── model/              # 模型训练、评估与推理
+├── data/               # 数据集与知识库（原始/处理后数据不提交 Git）
+├── deploy/             # 部署配置与脚本
+├── tests/              # 跨模块测试脚本
+├── .env.example        # 环境变量示例（草案，不含真实凭据）
+├── CONTRIBUTING.md     # 贡献指南
+└── README.md
 ```
+
+具体子目录与模块随功能实现逐步创建，避免保留空占位目录。
 
 ## 代码规范
 

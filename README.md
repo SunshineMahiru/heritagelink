@@ -28,24 +28,26 @@
 | 大模型 | DeepSeek-V3 + 通义千问-VL |
 | 图像模型 | EfficientNet-B0 + SE 注意力 + Grad-CAM |
 | 容器化 | Docker + docker-compose |
-| CI/CD | GitHub Actions |
+| CI/CD | Gitee Go + GitHub Actions |
 | 监控 | Prometheus + Grafana |
 
 ## 项目结构
 
 ```
-├── docs/               # 项目文档
-│   ├── requirements/   # 需求文档
-│   ├── design/         # 设计文档
-│   └── research/       # 调研资料
-├── frontend/           # 前端源码
-├── backend/            # 后端源码
-├── model/              # 数据模型（训练、评估、推理）
-├── data/               # 数据集与知识库
-├── deploy/             # 部署配置
-├── tests/              # 测试脚本
-└── docker-compose.yml  # 一键启动
+├── docs/               # 可公开项目文档
+├── frontend/           # 前端源码（Vue 3 + TS）
+├── backend/            # 后端源码（FastAPI）
+├── model/              # 模型训练、评估与推理
+├── data/               # 数据说明与知识库（原始/处理后数据不入库）
+├── deploy/             # 部署配置与脚本
+├── tests/              # 跨模块测试脚本
+├── .env.example        # 环境变量示例（草案，不含真实凭据）
+└── CONTRIBUTING.md     # 贡献指南
 ```
+
+## 参与贡献
+
+开发与提交规范见 [CONTRIBUTING.md](CONTRIBUTING.md) 与 [AGENTS.md](AGENTS.md)。
 
 ## 课程信息
 
