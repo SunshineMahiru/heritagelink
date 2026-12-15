@@ -12,6 +12,8 @@
 
 ## 本地运行
 
+> 系统默认 Python 可能未安装本项目依赖；请始终在 `backend/.venv` 中安装依赖后再运行测试与服务，不要直接依赖系统解释器。
+
 ```bash
 cd backend
 python -m venv .venv
