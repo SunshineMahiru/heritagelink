@@ -10,6 +10,11 @@ requires-python = ">=3.11"
 dependencies = [
     "fastapi>=0.115,<1.0",
     "uvicorn[standard]>=0.30,<1.0",
+    "pydantic-settings>=2.4,<3.0",
+    "sqlalchemy[asyncio]>=2.0,<3.0",
+    "psycopg[binary]>=3.2,<4.0",
+    "alembic>=1.13,<2.0",
+    "tzdata>=2024.1",
 ]
 
 [project.optional-dependencies]
@@ -31,13 +36,19 @@ target-version = ["py311"]
 [tool.isort]
 profile = "black"
 line_length = 120
+src_paths = ["app"]
+known_first_party = ["app"]
 
 [tool.ruff]
 line-length = 120
 target-version = "py311"
+src = ["app"]
 
 [tool.ruff.lint]
 select = ["E", "F", "I", "B", "UP"]
+
+[tool.ruff.lint.isort]
+known-first-party = ["app"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
