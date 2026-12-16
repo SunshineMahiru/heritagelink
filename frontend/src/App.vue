@@ -14,6 +14,10 @@ const title = "遗脉 HeritageLink";
   max-width: 720px;
   margin: 80px auto;
   padding: 0 24px;
-  font-family: system-ui, -apple-system, "Segoe UI", sans-serif;
+  font-family:
+    system-ui,
+    -apple-system,
+    "Segoe UI",
+    sans-serif;
 }
 </style>
