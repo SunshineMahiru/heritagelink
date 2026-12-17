@@ -30,6 +30,10 @@ jobs:
     steps:
       - uses: actions/checkout@v4
 
+      - name: Check deploy scripts syntax
+        working-directory: .
+        run: bash -n deploy/scripts/dev-up.sh deploy/scripts/dev-down.sh
+
       - uses: actions/setup-python@v5
         with:
           python-version: "3.12"
