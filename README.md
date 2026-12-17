@@ -31,7 +31,7 @@ HeritageLink is an AI-assistant platform for inheritors of intangible cultural h
 | One-command development stack | `bash deploy/scripts/dev-up.sh` starts PostgreSQL 16 + PgVector, Redis 7 with AOF, MinIO initialized with three private buckets, and the backend and frontend dev servers. |
 | Measured service health | PostgreSQL checks both readiness and the `vector` extension; Redis, MinIO, backend, and frontend each define health checks. |
 | Clear frontend and backend foundations | Vue 3 + TypeScript + Vite + Element Plus + Pinia on the frontend; FastAPI + Pydantic v2 on the backend, with `/health/live` available. |
-| Automated quality checks | GitHub Actions and Gitee Go run backend Ruff, Black, isort, and pytest plus frontend build checks; frontend lint and test steps run automatically when scripts are added. |
+| Automated quality checks | GitHub Actions and Gitee Go run backend Ruff, Black, isort, and pytest, frontend ESLint and Vitest, frontend type-check/build, and syntax checks for the deploy scripts. |
 | Open-source license | Apache License 2.0 with a repository-local LICENSE file. |
 
 ## Architecture
@@ -145,6 +145,7 @@ The repository currently ships minimal frontend and backend skeletons, the devel
 | Local development | Compose services, scripts, health checks, and placeholders | [deploy/README.md](./deploy/README.md) |
 | Contributing | Contribution workflow, commit format, and checks | [CONTRIBUTING.md](./CONTRIBUTING.md) |
 | Development guidelines | Project structure, code style, testing, and security rules | [AGENTS.md](./AGENTS.md) |
+| Defect management | Issue template, severity levels, workflow, and statistics conventions | [docs/testing/defect-management.md](./docs/testing/defect-management.md) |
 
 ## Contributing
 

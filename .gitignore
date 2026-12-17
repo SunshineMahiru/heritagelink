@@ -55,6 +55,7 @@ coverage/
 htmlcov/
 .coverage
 .pytest_cache/
+.ruff_cache/
 *.cover
 
 # ===== Docker =====
