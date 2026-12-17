@@ -41,7 +41,7 @@ stages:
         strategy:
           retry: '0'
 
-      # Gitee Go 的 build@nodejs 版本目录缺少 Node 22.14.0，改用 Python 步骤从 npmmirror 拉取 Node 官方 Linux 包执行前端构建。
+      # Gitee Go 的 build@nodejs 版本目录缺少所需 Node 版本，且前端依赖 jsdom 31 / undici 8 要求 Node ≥22.22.2；改用 Python 步骤从 npmmirror 拉取 Node 24.15.0 执行前端构建。
       - step: build@python
         name: frontend_build
         displayName: Frontend lint, tests and build
@@ -54,8 +54,8 @@ stages:
             cd frontend
             if ! command -v npm >/dev/null 2>&1; then
               mkdir -p /tmp/nodejs
-              python3 -c "import tarfile, urllib.request; urllib.request.urlretrieve('https://registry.npmmirror.com/-/binary/node/v22.14.0/node-v22.14.0-linux-x64.tar.gz', '/tmp/node.tar.gz'); tarfile.open('/tmp/node.tar.gz', 'r:gz').extractall('/tmp/nodejs')"
-              export PATH="/tmp/nodejs/node-v22.14.0-linux-x64/bin:$PATH"
+              python3 -c "import tarfile, urllib.request; urllib.request.urlretrieve('https://registry.npmmirror.com/-/binary/node/v24.15.0/node-v24.15.0-linux-x64.tar.gz', '/tmp/node.tar.gz'); tarfile.open('/tmp/node.tar.gz', 'r:gz').extractall('/tmp/nodejs')"
+              export PATH="/tmp/nodejs/node-v24.15.0-linux-x64/bin:$PATH"
             fi
             node --version
             npm config set registry https://registry.npmmirror.com
