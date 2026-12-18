@@ -9,8 +9,10 @@
 - `app/api/health.py`：`/health/live` 存活检查、`/health/ready` 就绪检查
 - `app/db/base.py`：SQLAlchemy 声明式基类
 - `app/db/session.py`：异步引擎、会话工厂与连接探测
+- `app/agent/prompt_registry.py`：提示词版本注册表与内容哈希校验（P3-07）
+- `app/agent/prompts/<agent_type>/<version>.md`：已登记的系统提示词文本（`analysis`、`market_match`、`copywriting`、`chat`）
 - `alembic/` 与 `alembic.ini`：Alembic 迁移骨架（连接串读取 `DATABASE_URL`，首个业务迁移见任务 P3-01）
-- `tests/`：健康检查、配置校验与数据库连接管理测试
+- `tests/`：健康检查、配置校验、数据库连接管理与提示词注册表测试
 - `pyproject.toml`：依赖声明与 Ruff、Black、isort、pytest 配置
 
 后续业务模块与数据库迁移按实现进度逐步加入。
@@ -82,6 +84,15 @@ isort --check-only .
 alembic current
 alembic history
 ```
+
+## 提示词版本注册表
+
+提示词模板按 `agent_type` 与版本号存放于 `app/agent/prompts/<agent_type>/<prompt_version>.md`，由 `app/agent/prompt_registry.py` 登记元数据并校验内容哈希：
+
+- 当前注册版本为 `v0.2`；`status` 表示已完成的最强验证层级（当前为静态走查通过，运行证据待真实联调后补录）。
+- 内容哈希为规范化 UTF-8 文本（LF 行尾、去除末尾空行后保留单个换行）的 SHA-256。加载时文件内容与登记哈希不一致会直接报错。
+- 修改提示词内容必须新增版本（如 `v0.3`）：新建 `prompts/<agent_type>/v0.3.md`，在注册表中登记新版本、哈希、创建时间与变更原因，并更新测试中的哈希清单；禁止原地修改已登记版本。
+- 会话 State 通过 `PromptVersion.state_fields()` 记录 `prompt_version`，结构化日志通过 `log_fields()` 记录类型、版本与哈希，不输出提示词正文。
 
 ## 规范
 
