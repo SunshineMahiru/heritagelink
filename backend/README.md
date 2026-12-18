@@ -11,6 +11,7 @@
 - `app/db/session.py`：异步引擎、会话工厂与连接探测
 - `app/agent/prompt_registry.py`：提示词版本注册表与内容哈希校验（P3-07）
 - `app/agent/prompts/<agent_type>/<version>.md`：已登记的系统提示词文本（`analysis`、`market_match`、`copywriting`、`chat`）
+- `app/llm/gateway.py`：OpenAI 兼容大模型网关骨架（P3-32）：主备模型切换、限流退避重试、JSON 输出解析
 - `alembic/` 与 `alembic.ini`：Alembic 迁移骨架（连接串读取 `DATABASE_URL`，首个业务迁移见任务 P3-01）
 - `tests/`：健康检查、配置校验、数据库连接管理与提示词注册表测试
 - `pyproject.toml`：依赖声明与 Ruff、Black、isort、pytest 配置
@@ -76,6 +77,23 @@ isort --check-only .
 | `APP_TIMEZONE` | `Asia/Shanghai` | 看板自然日聚合时区 |
 | `DATABASE_URL` | 空 | PostgreSQL 连接串（`postgresql+psycopg://...`）；生产环境必填 |
 | `DATABASE_ECHO` | `false` | 是否输出 SQL 日志，仅用于本地调试 |
+| `LLM_BASE_URL` | 空 | 大模型 OpenAI 兼容端点（如 `https://open.bigmodel.cn/api/paas/v4`） |
+| `LLM_API_KEY` | 空 | 大模型 API Key，仅写入本机 `.env`，禁止提交 |
+| `LLM_TEXT_MODEL` / `LLM_TEXT_FALLBACK` | 空 | 文本主模型 / 备用模型（主备均可为官方免费模型） |
+| `LLM_VL_MODEL` / `LLM_VL_FALLBACK` | 空 | 视觉主模型 / 备用模型（工艺评价与可见细节理解） |
+| `LLM_TIMEOUT_SECONDS` | `30` | 单次请求超时（秒） |
+| `LLM_MAX_ATTEMPTS` | `3` | 每个候选模型的最大尝试次数，耗尽后切下一个候选 |
+| `LLM_THINKING_DISABLED` | `true` | 是否发送 `thinking: {"type": "disabled"}`（智谱 GLM 专用参数；换其他供应商时置 `false`） |
+
+## 大模型网关（P3-32 骨架）
+
+`app/llm/gateway.py` 提供 `LLMGateway`，所有供应商统一走 OpenAI 兼容 `chat/completions`，切换模型或供应商只改环境变量：
+
+- **主备切换**：`text_models` / `vl_models` 按顺序尝试；主模型重试耗尽（429/5xx/超时/限流错误码）后切备用模型，结果里 `used_fallback=True` 并记录 `attempts` 与实际 `model`。
+- **厂商特有参数隔离**：`thinking` 字段由 `LLM_THINKING_DISABLED` 控制，不写死在业务请求里，避免换供应商时带上不支持的参数。
+- **JSON 解析**：`parse_json_content()` 去除代码围栏、提取 JSON 片段，并剥离 `{"answer": {...}}` 等已知单键外层包裹（不误拆 `{"dimensions": [...]}` 业务对象）。
+- **可观测字段**：`LLMResult.trace_fields()` 返回模型名、尝试次数、是否降级、耗时与 token 用量，不含提示词正文。
+- 三级预算熔断与调用量统计将在后续与 P3-31 及监控指标一并接入；本模块不含任何提示词与业务编排逻辑。
 
 ## 数据库迁移骨架
 

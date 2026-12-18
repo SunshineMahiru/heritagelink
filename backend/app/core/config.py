@@ -33,6 +33,18 @@ class Settings(BaseSettings):
     database_url: str | None = None
     database_echo: bool = False
 
+    # 大模型网关（P3-32）：统一 OpenAI 兼容端点；主模型 + 备用模型由环境变量配置。
+    llm_base_url: str | None = None
+    llm_api_key: str | None = None
+    llm_text_model: str | None = None
+    llm_text_fallback: str | None = None
+    llm_vl_model: str | None = None
+    llm_vl_fallback: str | None = None
+    llm_timeout_seconds: float = 30.0
+    llm_max_attempts: int = 3
+    # 智谱 GLM 思考模式开关为厂商特有参数；切换其他供应商时置 false，避免发送不支持的字段。
+    llm_thinking_disabled: bool = True
+
     @field_validator("app_base_url")
     @classmethod
     def validate_app_base_url(cls, value: str) -> str:
