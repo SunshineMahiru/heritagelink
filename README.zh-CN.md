@@ -31,7 +31,7 @@
 | 一键启动开发环境 | `bash deploy/scripts/dev-up.sh` 启动 PostgreSQL 16 + PgVector、开启 AOF 的 Redis 7、初始化三个私有 Bucket 的 MinIO，以及前后端开发服务。 |
 | 可度量的服务健康检查 | PostgreSQL 同时检查服务就绪与 `vector` 扩展；Redis、MinIO、后端和前端均定义健康检查。 |
 | 清晰的前后端基础 | 前端采用 Vue 3 + TypeScript + Vite + Element Plus + Pinia；后端采用 FastAPI + Pydantic v2，已提供 `/health/live`。 |
-| 自动化质量检查 | GitHub Actions 与 Gitee Go 执行后端 Ruff、Black、isort、pytest 与前端构建检查；前端 lint 与单测脚本配置后会自动纳入执行。 |
+| 自动化质量检查 | GitHub Actions 与 Gitee Go 执行后端 Ruff、Black、isort、pytest，前端 ESLint 与 Vitest 单测、类型检查与构建，以及部署脚本语法检查。 |
 | 开源许可证 | 采用 Apache License 2.0，许可证文件位于仓库根目录。 |
 
 ## 开发环境拓扑
@@ -145,6 +145,7 @@ bash deploy/scripts/dev-down.sh
 | 本地开发 | Compose 服务、启动脚本、健康检查与占位服务 | [deploy/README.md](./deploy/README.md) |
 | 参与贡献 | 贡献流程、提交格式与检查要求 | [CONTRIBUTING.md](./CONTRIBUTING.md) |
 | 开发规范 | 项目结构、代码风格、测试与安全要求 | [AGENTS.md](./AGENTS.md) |
+| 缺陷管理 | Issue 模板、严重等级、修复流程与统计口径 | [docs/testing/defect-management.md](./docs/testing/defect-management.md) |
 
 ## 参与贡献
 

@@ -50,7 +50,7 @@ docker compose -f docker-compose.dev.yml --profile reserved config -q
 
 ## CI
 
-- `.github/workflows/ci.yml`：GitHub Actions，在 `main`、`dev`、`feature/*`、`fix/*`、`docs/*` 推送与面向 `main`/`dev` 的 PR 上执行后端 lint（Ruff、Black、isort）、pytest、前端 lint/单测（脚本存在时）与构建。
+- `.github/workflows/ci.yml`：GitHub Actions，在 `main`、`dev`、`feature/*`、`fix/*`、`docs/*` 推送与面向 `main`/`dev` 的 PR 上执行后端 lint（Ruff、Black、isort）与 pytest、前端 ESLint 与 Vitest 单测、类型检查与构建，以及 `deploy/scripts/` 的 bash 语法检查（`bash -n`）。
 - `.workflow/branch-pipeline.yml`：Gitee Go 分支流水线，执行相同检查。
 
-前端 ESLint 与 Vitest 脚本在配置完成后会被 CI 中的 `--if-present` 步骤自动执行；后端 lint 使用 `backend/pyproject.toml` 现有配置。
+前端 ESLint 与 Vitest 已在 `frontend/package.json` 配置并由 CI 自动执行；后端 lint 使用 `backend/pyproject.toml` 现有配置；前端 `format:check` 由开发者在本地运行（命令见 `frontend/README.md`）。
