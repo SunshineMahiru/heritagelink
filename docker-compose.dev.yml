@@ -114,7 +114,7 @@ services:
       APP_ENV: development
       APP_BASE_URL: http://localhost:8000
       CORS_ORIGINS: http://localhost:5173
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-heritagelink}:${POSTGRES_PASSWORD:-heritagelink_dev_password}@postgres:5432/${POSTGRES_DB:-heritagelink}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-heritagelink}:${POSTGRES_PASSWORD:-heritagelink_dev_password}@postgres:5432/${POSTGRES_DB:-heritagelink}
       REDIS_URL: redis://redis:6379/0
       MINIO_ENDPOINT: http://minio:9000
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-heritagelink}
@@ -181,7 +181,7 @@ services:
     command: ["python", "-m", "app.worker"]
     environment:
       APP_ENV: development
-      DATABASE_URL: postgresql+asyncpg://${POSTGRES_USER:-heritagelink}:${POSTGRES_PASSWORD:-heritagelink_dev_password}@postgres:5432/${POSTGRES_DB:-heritagelink}
+      DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-heritagelink}:${POSTGRES_PASSWORD:-heritagelink_dev_password}@postgres:5432/${POSTGRES_DB:-heritagelink}
       REDIS_URL: redis://redis:6379/0
       MINIO_ENDPOINT: http://minio:9000
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-heritagelink}
