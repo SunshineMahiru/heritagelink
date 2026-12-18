@@ -11,7 +11,7 @@
 - `app/db/session.py`：异步引擎、会话工厂与连接探测
 - `app/agent/prompt_registry.py`：提示词版本注册表与内容哈希校验（P3-07）
 - `app/agent/prompts/<agent_type>/<version>.md`：已登记的系统提示词文本（`analysis`、`market_match`、`copywriting`、`chat`）
-- `alembic/` 与 `alembic.ini`：Alembic 迁移骨架（连接串读取 `DATABASE_URL`，首个业务迁移见任务 P3-01）
+- `alembic/` 与 `alembic.ini`：Alembic 迁移配置与初始迁移 `versions/0001_initial_schema.py`（P3-01，连接串读取 `DATABASE_URL`）
 - `tests/`：健康检查、配置校验、数据库连接管理与提示词注册表测试
 - `pyproject.toml`：依赖声明与 Ruff、Black、isort、pytest 配置
 
@@ -77,13 +77,19 @@ isort --check-only .
 | `DATABASE_URL` | 空 | PostgreSQL 连接串（`postgresql+psycopg://...`）；生产环境必填 |
 | `DATABASE_ECHO` | `false` | 是否输出 SQL 日志，仅用于本地调试 |
 
-## 数据库迁移骨架
+## 数据库迁移
 
 ```bash
-# 需先配置 DATABASE_URL；首个业务迁移按《数据库设计》第 8.1 节在 P3-01 编写
+# 需先配置 DATABASE_URL（PostgreSQL 16 + pgvector 扩展）
+alembic upgrade head          # 执行初始迁移 0001_initial_schema
+alembic downgrade base        # 仅用于空库/测试库；会删除全部表，执行前先备份
 alembic current
 alembic history
 ```
+
+- `0001_initial_schema` 依据《数据库设计》第 2 章 DDL 与 8.1 节迁移规则组装：`CREATE EXTENSION IF NOT EXISTS vector` → `set_updated_at()` 等触发器函数 → 工艺字典表与初始数据 → 37 张业务表（按外键依赖顺序）→ 索引/触发器/约束；不创建 IVFFlat 索引。
+- 当前为**草案**：尚未对真实数据库执行过 `upgrade head`（本机 Docker 守护进程未启动），需在数据库可用后按《数据库设计》8.2 节启动验收清单核对；验收后再走评审合并。
+- 修改表结构必须新增迁移版本，禁止修改已执行迁移；直接改 `0001_initial_schema.py` 仅限尚未合并评审的草案阶段。
 
 ## 提示词版本注册表
 
