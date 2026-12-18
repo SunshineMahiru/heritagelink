@@ -1,6 +1,7 @@
 """初始迁移：pgvector 扩展、字典数据与全部业务表（P3-01）。
 
-依据《数据库设计》v1.4 第 2 章 DDL 与第 8.1 节迁移规则，按外键依赖顺序组装，
+依据《数据库设计》v1.5（含 2026-12-18 T-11 日期口径修订：market_seed_data 约束为 data_deadline <= collected_at）
+第 2 章 DDL 与第 8.1 节迁移规则，按外键依赖顺序组装，
 不使用 autogenerate（扩展、触发器函数、部分索引与复合约束无法可靠自动识别）。
 当前迁移不创建 IVFFlat 索引（设计 8.1 节）；降级会删除全部表，执行前必须备份。
 """
@@ -557,7 +558,7 @@ FOR EACH ROW EXECUTE FUNCTION set_updated_at()""",
         FOREIGN KEY (style_tag, craft_type)
         REFERENCES style_tags(code, craft_code) ON DELETE RESTRICT,
     CONSTRAINT ck_market_seed_price_range CHECK (price_max >= price_min),
-    CONSTRAINT ck_market_seed_dates CHECK (collected_at <= data_deadline)
+    CONSTRAINT ck_market_seed_dates CHECK (data_deadline <= collected_at)
 )""",
     """CREATE INDEX idx_market_seed_craft_sub
     ON market_seed_data(craft_type, sub_type, style_tag)""",
