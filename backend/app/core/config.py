@@ -45,6 +45,25 @@ class Settings(BaseSettings):
     # 智谱 GLM 思考模式开关为厂商特有参数；切换其他供应商时置 false，避免发送不支持的字段。
     llm_thinking_disabled: bool = True
 
+    # 认证与安全（P3-02）：JWT 双令牌、Refresh Cookie、限流与撤销标记。
+    # 开发默认 HS256 + 本机 .env 密钥；生产强制 RS256 密钥文件与 Redis。
+    jwt_algorithm: Literal["HS256", "RS256"] = "HS256"
+    jwt_issuer: str = "heritagelink-api"
+    jwt_audience: str = "heritagelink-web"
+    jwt_secret_key: str | None = None
+    jwt_private_key_path: str | None = None
+    jwt_public_key_path: str | None = None
+    jwt_access_ttl_seconds: int = 900
+    jwt_leeway_seconds: int = 30
+    refresh_sliding_ttl_seconds: int = 7 * 24 * 3600
+    refresh_absolute_ttl_seconds: int = 30 * 24 * 3600
+    redis_url: str | None = None
+    # 验证码发送：stub 为开发/测试桩（禁止用于生产）；gateway 为真实短信/邮件网关占位。
+    verification_code_provider: Literal["stub", "gateway"] = "stub"
+    verification_code_stub: str = "246810"
+    verification_code_ttl_seconds: int = 300
+    verification_code_resend_seconds: int = 60
+
     @field_validator("app_base_url")
     @classmethod
     def validate_app_base_url(cls, value: str) -> str:
@@ -88,6 +107,47 @@ class Settings(BaseSettings):
             raise ValueError("DATABASE_URL 仅支持 PostgreSQL 连接串（postgresql+psycopg://）")
         return value
 
+    @field_validator("redis_url")
+    @classmethod
+    def validate_redis_url(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        if not value:
+            return None
+        if not value.startswith(("redis://", "rediss://")):
+            raise ValueError("REDIS_URL 必须以 redis:// 或 rediss:// 开头")
+        return value
+
+    @field_validator("jwt_secret_key", "jwt_private_key_path", "jwt_public_key_path")
+    @classmethod
+    def strip_optional_secret(cls, value: str | None) -> str | None:
+        if value is None:
+            return None
+        value = value.strip()
+        return value or None
+
+    @field_validator("jwt_access_ttl_seconds", "refresh_sliding_ttl_seconds", "refresh_absolute_ttl_seconds")
+    @classmethod
+    def validate_positive_ttl(cls, value: int) -> int:
+        if value <= 0:
+            raise ValueError("令牌有效期必须为正整数秒")
+        return value
+
+    @field_validator("verification_code_stub")
+    @classmethod
+    def validate_code_stub(cls, value: str) -> str:
+        value = value.strip()
+        if len(value) != 6 or not value.isdigit():
+            raise ValueError("VERIFICATION_CODE_STUB 必须为 6 位数字")
+        return value
+
+    @model_validator(mode="after")
+    def validate_token_lifetimes(self) -> "Settings":
+        if self.refresh_sliding_ttl_seconds > self.refresh_absolute_ttl_seconds:
+            raise ValueError("REFRESH 滑动有效期不能大于绝对有效期")
+        return self
+
     @property
     def cors_origin_list(self) -> list[str]:
         return [item for item in self.cors_origins.split(",") if item]
@@ -103,6 +163,14 @@ class Settings(BaseSettings):
                 raise ValueError("生产环境 CORS_ORIGINS 必须为 HTTPS 来源且不能包含 localhost")
         if not self.database_url:
             raise ValueError("生产环境必须配置 DATABASE_URL")
+        if self.jwt_algorithm != "RS256":
+            raise ValueError("生产环境 JWT_ALGORITHM 必须为 RS256")
+        if not self.jwt_private_key_path or not self.jwt_public_key_path:
+            raise ValueError("生产环境必须配置 JWT_PRIVATE_KEY_PATH 与 JWT_PUBLIC_KEY_PATH")
+        if not self.redis_url:
+            raise ValueError("生产环境必须配置 REDIS_URL")
+        if self.verification_code_provider != "gateway":
+            raise ValueError("生产环境禁止使用验证码测试桩 VERIFICATION_CODE_PROVIDER=stub")
         return self
 
 
