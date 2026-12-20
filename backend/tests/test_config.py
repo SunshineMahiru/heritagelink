@@ -81,23 +81,22 @@ def test_production_requires_explicit_secure_settings() -> None:
     settings = Settings(_env_file=None, **production_kwargs)
     assert settings.app_env == "production"
 
+    # 生产环境禁止使用验证码测试桩
+    with pytest.raises(ValidationError):
+        Settings(_env_file=None, **{**production_kwargs, "verification_code_provider": "stub"})
+
 
 def test_auth_settings_validation() -> None:
-    with pytest.raises(ValidationError):
-        Settings(_env_file=None, app_env="test", verification_code_stub="12345")
-    with pytest.raises(ValidationError):
-        Settings(_env_file=None, app_env="test", verification_code_stub="abcdef")
     with pytest.raises(ValidationError):
         Settings(_env_file=None, app_env="test", redis_url="http://localhost:6379/0")
     with pytest.raises(ValidationError):
         Settings(_env_file=None, app_env="test", refresh_sliding_ttl_seconds=200, refresh_absolute_ttl_seconds=100)
     with pytest.raises(ValidationError):
         Settings(_env_file=None, app_env="test", jwt_access_ttl_seconds=0)
-    settings = Settings(
-        _env_file=None, app_env="test", redis_url="redis://localhost:6379/0", verification_code_stub="123456"
-    )
+    settings = Settings(_env_file=None, app_env="test", redis_url="redis://localhost:6379/0")
     assert settings.redis_url == "redis://localhost:6379/0"
-    assert settings.verification_code_stub == "123456"
+    assert settings.verification_code_provider == "stub"
+    assert not hasattr(settings, "verification_code_stub")
 
 
 def test_normalize_database_url() -> None:

@@ -42,6 +42,7 @@ def get_auth_service(request: Request) -> AuthService:
         store=store,
         limiter=request.app.state.rate_limiter,
         revocation=request.app.state.revocation_store,
+        verification_channel=request.app.state.verification_channel,
     )
 
 

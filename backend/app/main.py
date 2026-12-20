@@ -12,6 +12,7 @@ from app.core.errors import install_exception_handlers, request_id_middleware
 from app.core.rate_limit import build_rate_limiter
 from app.core.security import build_revocation_store
 from app.db.session import Database
+from app.services.verification import StubVerificationChannel
 
 APP_VERSION = "0.1.0"
 
@@ -35,6 +36,9 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.database = Database(resolved.database_url, echo=resolved.database_echo)
     app.state.rate_limiter = build_rate_limiter(resolved)
     app.state.revocation_store = build_revocation_store(resolved)
+    app.state.verification_channel = (
+        StubVerificationChannel() if resolved.verification_code_provider == "stub" else None
+    )
     app.middleware("http")(request_id_middleware)
     app.add_middleware(
         CORSMiddleware,
