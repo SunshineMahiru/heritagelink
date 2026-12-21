@@ -48,6 +48,32 @@ docker compose -f docker-compose.dev.yml --profile reserved config -q
 - 后端：`/health/live`
 - 前端：开发服务首页可访问
 
+## 镜像构建（P4-09，进行中）
+
+构建上下文为仓库根目录，Dockerfile 位于 `deploy/docker/`：
+
+| 镜像 | Dockerfile | 说明 | 状态 |
+| --- | --- | --- | --- |
+| `heritagelink-backend:dev` | `deploy/docker/backend.Dockerfile` | Python 3.12-slim，非 root 用户运行 `python -m uvicorn app.main:app`（8000），不自动执行迁移 | 已构建并通过容器 `/health/live` 冒烟（2026-12-21）；未配置数据库时 `/health/ready` 按预期返回 503 |
+| `heritagelink-frontend:dev` | `deploy/docker/frontend.Dockerfile` | Node 22 多阶段构建，Nginx 1.27 提供 SPA 静态资源（80） | 已构建并通过容器 `/healthz`、首页与 SPA 回退冒烟（2026-12-21） |
+| Worker | 待补 | 容器入口 `python -m app.worker`，依赖 P3-31 `app/worker/` 骨架 | 待前置任务完成 |
+| `heritagelink-model-inference:dev` | 待补 | 内部端口 8100，依赖 P2-22 `model/inference/` 推理服务与只读权重挂载 | 待前置任务完成 |
+
+构建命令（仓库根目录执行；网络受限时可用 `--build-arg` 覆盖包源，默认使用官方 PyPI 与 npm registry）：
+
+```bash
+docker build -f deploy/docker/backend.Dockerfile -t heritagelink-backend:dev --build-arg PIP_INDEX_URL=https://pypi.org/simple .
+docker build -f deploy/docker/frontend.Dockerfile -t heritagelink-frontend:dev --build-arg NPM_REGISTRY=https://registry.npmjs.org/ .
+```
+
+后端镜像启动示例（环境变量按 `.env.example` 通过环境变量或 `--env-file` 注入，镜像内不保存凭据）：
+
+```bash
+docker run --rm -p 127.0.0.1:8000:8000 --env-file .env heritagelink-backend:dev
+```
+
+> 2026-12-21 本地已使用可达镜像源拉取基础镜像并完成后端、前端镜像构建与容器冒烟；Worker 与模型推理 Dockerfile 待 P3-31 `app/worker/` 与 P2-22 `model/inference/` 骨架落地后补齐。
+
 ## CI
 
 - `.github/workflows/ci.yml`：GitHub Actions，在 `main`、`dev`、`feature/*`、`fix/*`、`docs/*` 推送与面向 `main`/`dev` 的 PR 上执行后端 lint（Ruff、Black、isort）与 pytest、前端 ESLint 与 Vitest 单测、类型检查与构建，以及 `deploy/scripts/` 的 bash 语法检查（`bash -n`）。
