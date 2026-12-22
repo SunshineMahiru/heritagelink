@@ -225,7 +225,7 @@ async function submitWork(startAnalysis: boolean) {
 </script>
 
 <template>
-  <div class="page-container">
+  <div class="page-container" data-testid="work-upload-root">
     <div class="page-header">
       <div>
         <h1 class="page-title">上传作品</h1>
@@ -248,6 +248,7 @@ async function submitWork(startAnalysis: boolean) {
       <input
         ref="fileInput"
         type="file"
+        data-testid="work-images-input"
         accept="image/jpeg,image/png,image/webp"
         multiple
         class="file-input"
@@ -300,6 +301,7 @@ async function submitWork(startAnalysis: boolean) {
             <el-form-item label="作品标题" required>
               <el-input
                 v-model="form.title"
+                data-testid="work-title-input"
                 maxlength="200"
                 show-word-limit
                 placeholder="请输入 1～200 字符的作品标题"
@@ -350,7 +352,13 @@ async function submitWork(startAnalysis: boolean) {
 
       <div class="flex-row mt-20 action-row">
         <el-button :loading="submitting" :disabled="!canSubmit" @click="submitWork(false)">保存草稿</el-button>
-        <el-button type="primary" :loading="submitting" :disabled="!canSubmit" @click="submitWork(true)">
+        <el-button
+          type="primary"
+          data-testid="upload-submit-analysis"
+          :loading="submitting"
+          :disabled="!canSubmit"
+          @click="submitWork(true)"
+        >
           保存并提交分析
         </el-button>
         <span v-if="uploadingCount > 0" class="small muted">还有 {{ uploadingCount }} 张图片处理中…</span>
