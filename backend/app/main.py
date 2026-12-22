@@ -6,7 +6,7 @@ from contextlib import asynccontextmanager
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
-from app.api import auth, health, works
+from app.api import auth, health, market, works
 from app.core.config import Settings, get_settings
 from app.core.errors import install_exception_handlers, request_id_middleware
 from app.core.idempotency import InMemoryIdempotencyStore, SqlAlchemyIdempotencyStore
@@ -66,6 +66,7 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(health.router)
     app.include_router(auth.router)
     app.include_router(works.router)
+    app.include_router(market.router)
     return app
 
 
