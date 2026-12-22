@@ -1,0 +1,52 @@
+groups:
+  - name: heritagelink-availability
+    rules:
+      - alert: BackendDown
+        expr: up{job="backend"} == 0
+        for: 1m
+        labels:
+          severity: critical
+        annotations:
+          summary: "HeritageLink backend target is down"
+          description: "Prometheus cannot scrape the FastAPI backend /metrics endpoint."
+
+      - alert: HighHttp5xxRate
+        expr: >-
+          sum(rate(http_requests_total{status=~"5.."}[5m]))
+          /
+          clamp_min(sum(rate(http_requests_total[5m])), 1)
+          > 0.05
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "HeritageLink HTTP 5xx rate exceeds 5%"
+          description: "More than 5% of HTTP requests are returning 5xx over the last 5 minutes."
+
+  - name: heritagelink-infrastructure
+    rules:
+      - alert: HostDiskSpaceWarning
+        expr: >-
+          node_filesystem_avail_bytes{mountpoint="/",fstype!~"tmpfs|overlay"}
+          /
+          node_filesystem_size_bytes{mountpoint="/",fstype!~"tmpfs|overlay"}
+          < 0.25
+        for: 5m
+        labels:
+          severity: warning
+        annotations:
+          summary: "Host disk space below 25%"
+          description: "Root filesystem available space is below 25%."
+
+      - alert: HostDiskSpaceCritical
+        expr: >-
+          node_filesystem_avail_bytes{mountpoint="/",fstype!~"tmpfs|overlay"}
+          /
+          node_filesystem_size_bytes{mountpoint="/",fstype!~"tmpfs|overlay"}
+          < 0.15
+        for: 5m
+        labels:
+          severity: critical
+        annotations:
+          summary: "Host disk space below 15%"
+          description: "Root filesystem available space is below 15%."
