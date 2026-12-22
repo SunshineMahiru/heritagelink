@@ -17,7 +17,6 @@ from app.services.auth import AuthService
 from tests.auth_fakes import InMemoryAuthStore, MutableClock
 
 TEST_ORIGIN = "http://localhost:5173"
-STUB_CODE = "246810"
 
 
 class AuthEnv:
@@ -28,19 +27,20 @@ class AuthEnv:
             app_env="test",
             cors_origins=TEST_ORIGIN,
             jwt_secret_key="test-secret-key-for-auth-api-tests",
-            verification_code_stub=STUB_CODE,
         )
         self.store = InMemoryAuthStore()
         self.limiter = InMemoryRateLimiter(clock=lambda: self.clock.now.timestamp())
         self.revocation = InMemoryRevocationStore()
+        self.app = create_app(self.settings)
+        self.channel = self.app.state.verification_channel
         self.service = AuthService(
             settings=self.settings,
             store=self.store,
             limiter=self.limiter,
             revocation=self.revocation,
             clock=self.clock,
+            verification_channel=self.channel,
         )
-        self.app = create_app(self.settings)
         self.app.dependency_overrides[get_auth_service] = lambda: self.service
         self.client = TestClient(self.app)
 
@@ -62,7 +62,7 @@ def _buyer_payload(**overrides) -> dict:
         "password": "Craft2026",
         "email": "buyer01@example.com",
         "challenge_id": 1,
-        "verification_code": STUB_CODE,
+        "verification_code": "000000",
         "buyer_type": "collector",
         "interested_crafts": ["ceramic"],
         "company_name": "青瓷研究所",
@@ -80,7 +80,7 @@ def _inheritor_payload(**overrides) -> dict:
         "password": "Craft2026",
         "phone": "13800138000",
         "challenge_id": 1,
-        "verification_code": STUB_CODE,
+        "verification_code": "000000",
         "real_name": "张三",
         "craft_types": ["ceramic", "embroidery"],
         "sub_types": ["blue_and_white", "su_xiu"],
@@ -101,19 +101,35 @@ def request_code(client: TestClient, target_type: str, target: str):
     )
 
 
+def stub_code(client: TestClient, target_type: str, target: str) -> str:
+    """从非生产测试通道取最近一次投递的验证码（不经 API 响应返回）。"""
+
+    code = client.app.state.verification_channel.latest_code(target_type=target_type, target=target, purpose="register")
+    assert code is not None, "测试通道未取到验证码"
+    return code
+
+
+def wrong_code(code: str) -> str:
+    return "000000" if code != "000000" else "111111"
+
+
 def register_buyer(client: TestClient, **overrides):
     email = overrides.get("email", "buyer01@example.com")
-    code_response = request_code(client, "email", email)
     if overrides.get("challenge_id") is None:
+        code_response = request_code(client, "email", email)
         overrides["challenge_id"] = code_response.json()["data"]["challenge_id"]
+    if overrides.get("verification_code") is None:
+        overrides["verification_code"] = stub_code(client, "email", email)
     return client.post("/api/v1/auth/register", json=_buyer_payload(**overrides))
 
 
 def register_inheritor(client: TestClient, **overrides):
     phone = overrides.get("phone", "13800138000")
-    code_response = request_code(client, "phone", phone)
     if overrides.get("challenge_id") is None:
+        code_response = request_code(client, "phone", phone)
         overrides["challenge_id"] = code_response.json()["data"]["challenge_id"]
+    if overrides.get("verification_code") is None:
+        overrides["verification_code"] = stub_code(client, "phone", phone)
     return client.post("/api/v1/auth/register", json=_inheritor_payload(**overrides))
 
 
@@ -143,10 +159,12 @@ def test_verification_code_phone_flow_and_reuse(env: AuthEnv) -> None:
     assert data["target_masked"] == "138****8000"
     assert data["expires_in"] == 300
     assert data["resend_after"] == 60
-    assert STUB_CODE not in response.text
+    code = env.channel.latest_code(target_type="phone", target="13800138000")
+    assert code is not None and len(code) == 6 and code.isdigit()
+    assert code not in response.text
     challenge = env.store.challenges[data["challenge_id"]]
-    assert challenge.code_hash == sha256_hex(STUB_CODE)
-    assert STUB_CODE not in challenge.code_hash
+    assert challenge.code_hash == sha256_hex(code)
+    assert code not in challenge.code_hash
 
     # 同一未过期挑战优先复用剩余时间，且不产生新的挑战
     reuse = request_code(env.client, "phone", "13800138000")
@@ -166,6 +184,48 @@ def test_verification_code_phone_flow_and_reuse(env: AuthEnv) -> None:
     assert env.store.challenges[email_data["challenge_id"]].target == "user@example.com"
 
 
+def test_verification_code_stub_random_per_challenge_and_test_channel(env: AuthEnv, monkeypatch) -> None:
+    calls: list[int] = []
+
+    def fake_randbelow(bound: int) -> int:
+        calls.append(bound)
+        return (12345, 67890)[len(calls) - 1]
+
+    monkeypatch.setattr("app.services.verification.secrets.randbelow", fake_randbelow)
+
+    first = request_code(env.client, "phone", "13800138000")
+    second = request_code(env.client, "phone", "13900139000")
+    assert first.status_code == 202 and second.status_code == 202
+    assert calls == [10**6, 10**6]
+
+    first_id = first.json()["data"]["challenge_id"]
+    second_id = second.json()["data"]["challenge_id"]
+    first_code = env.channel.latest_code(target_type="phone", target="13800138000")
+    second_code = env.channel.latest_code(target_type="phone", target="13900139000")
+    assert first_code == "012345"
+    assert second_code == "067890"
+    assert first_code not in first.text and second_code not in second.text
+    assert env.store.challenges[first_id].code_hash == sha256_hex("012345")
+    assert env.store.challenges[second_id].code_hash == sha256_hex("067890")
+    assert env.store.challenges[first_id].code_hash != env.store.challenges[second_id].code_hash
+
+
+def test_verification_code_gateway_provider_unavailable(env: AuthEnv) -> None:
+    settings = env.settings.model_copy(update={"verification_code_provider": "gateway"})
+    gateway_service = AuthService(
+        settings=settings,
+        store=env.store,
+        limiter=env.limiter,
+        revocation=env.revocation,
+        clock=env.clock,
+    )
+    env.app.dependency_overrides[get_auth_service] = lambda: gateway_service
+    response = request_code(env.client, "phone", "13800138000")
+    assert response.status_code == 503
+    assert response.json()["code"] == 50301
+    assert env.store.challenges == {}
+
+
 def test_verification_code_rejects_registered_target(env: AuthEnv) -> None:
     assert register_buyer(env.client).status_code == 201
     duplicate = request_code(env.client, "email", "buyer01@example.com")
@@ -177,10 +237,11 @@ def test_verification_code_rejects_registered_target(env: AuthEnv) -> None:
 def test_verification_code_target_minute_limit_after_challenge_locked(env: AuthEnv) -> None:
     first = request_code(env.client, "phone", "13800138000")
     challenge_id = first.json()["data"]["challenge_id"]
+    code = stub_code(env.client, "phone", "13800138000")
     for _ in range(5):
         failed = env.client.post(
             "/api/v1/auth/register",
-            json=_inheritor_payload(challenge_id=challenge_id, verification_code="000000"),
+            json=_inheritor_payload(challenge_id=challenge_id, verification_code=wrong_code(code)),
         )
         assert failed.status_code == 400
         assert failed.json()["code"] == 40004
@@ -226,7 +287,8 @@ def test_register_inheritor_success_and_p0_verification(env: AuthEnv) -> None:
     assert user["is_verified"] is True
     assert user["cert_status"] == "verified"
     assert "password" not in response.text
-    assert STUB_CODE not in response.text
+    code = env.channel.latest_code(target_type="phone", target="13800138000")
+    assert code is not None and code not in response.text
 
     stored = env.store.users[1]
     assert stored.password_hash.startswith("$argon2id$")
@@ -314,12 +376,13 @@ def test_register_duplicate_fields(env: AuthEnv) -> None:
     assert duplicate_email.json()["code"] == 40902
 
     # 已注册邮箱即使持有有效验证码挑战，注册阶段仍按唯一性冲突拒绝且不消费挑战
+    code = env.channel.generate_code()
     challenge = asyncio.run(
         env.store.create_challenge(
             target_type="email",
             target="buyer01@example.com",
             purpose="register",
-            code_hash=sha256_hex(STUB_CODE),
+            code_hash=sha256_hex(code),
             expires_at=env.clock.now + timedelta(seconds=300),
             created_at=env.clock.now,
         )
@@ -329,7 +392,7 @@ def test_register_duplicate_fields(env: AuthEnv) -> None:
         json=_buyer_payload(
             username="buyer_02",
             challenge_id=challenge.id,
-            verification_code=STUB_CODE,
+            verification_code=code,
         ),
     )
     assert duplicate_email_reg.status_code == 409
@@ -340,9 +403,10 @@ def test_register_duplicate_fields(env: AuthEnv) -> None:
 def test_register_code_errors_and_challenge_states(env: AuthEnv) -> None:
     code = request_code(env.client, "phone", "13800138000")
     challenge_id = code.json()["data"]["challenge_id"]
+    valid_code = stub_code(env.client, "phone", "13800138000")
     wrong = env.client.post(
         "/api/v1/auth/register",
-        json=_inheritor_payload(challenge_id=challenge_id, verification_code="999999"),
+        json=_inheritor_payload(challenge_id=challenge_id, verification_code=wrong_code(valid_code)),
     )
     assert wrong.status_code == 400
     assert wrong.json()["code"] == 40004
@@ -352,7 +416,7 @@ def test_register_code_errors_and_challenge_states(env: AuthEnv) -> None:
     # 目标地址与验证码挑战不一致
     mismatch = env.client.post(
         "/api/v1/auth/register",
-        json=_inheritor_payload(phone="13900139000", challenge_id=challenge_id, verification_code=STUB_CODE),
+        json=_inheritor_payload(phone="13900139000", challenge_id=challenge_id, verification_code=valid_code),
     )
     assert mismatch.status_code == 400
     assert mismatch.json()["code"] == 40004
@@ -360,7 +424,7 @@ def test_register_code_errors_and_challenge_states(env: AuthEnv) -> None:
     # 挑战不存在
     missing = env.client.post(
         "/api/v1/auth/register",
-        json=_inheritor_payload(challenge_id=999999, verification_code=STUB_CODE),
+        json=_inheritor_payload(challenge_id=999999, verification_code=valid_code),
     )
     assert missing.status_code == 400
     assert missing.json()["code"] == 40004
@@ -368,16 +432,17 @@ def test_register_code_errors_and_challenge_states(env: AuthEnv) -> None:
     # 成功消费后同一挑战不可重复使用
     ok = env.client.post(
         "/api/v1/auth/register",
-        json=_inheritor_payload(challenge_id=challenge_id, verification_code=STUB_CODE),
+        json=_inheritor_payload(challenge_id=challenge_id, verification_code=valid_code),
     )
     assert ok.status_code == 201
+    assert valid_code not in ok.text
     reused = env.client.post(
         "/api/v1/auth/register",
         json=_inheritor_payload(
             username="artist_03",
             phone="13600136000",
             challenge_id=challenge_id,
-            verification_code=STUB_CODE,
+            verification_code=valid_code,
         ),
     )
     assert reused.status_code == 400
@@ -387,10 +452,11 @@ def test_register_code_errors_and_challenge_states(env: AuthEnv) -> None:
 def test_register_expired_challenge_and_locked_after_five_failures(env: AuthEnv) -> None:
     code = request_code(env.client, "phone", "13800138000")
     challenge_id = code.json()["data"]["challenge_id"]
+    valid_code = stub_code(env.client, "phone", "13800138000")
     env.clock.advance(seconds=301)
     expired = env.client.post(
         "/api/v1/auth/register",
-        json=_inheritor_payload(challenge_id=challenge_id, verification_code=STUB_CODE),
+        json=_inheritor_payload(challenge_id=challenge_id, verification_code=valid_code),
     )
     assert expired.status_code == 400
     assert expired.json()["code"] == 40004
@@ -398,6 +464,7 @@ def test_register_expired_challenge_and_locked_after_five_failures(env: AuthEnv)
     env.client.cookies.clear()
     second = request_code(env.client, "phone", "13900139000")
     second_id = second.json()["data"]["challenge_id"]
+    second_code = stub_code(env.client, "phone", "13900139000")
     for attempt in range(5):
         failed = env.client.post(
             "/api/v1/auth/register",
@@ -405,7 +472,7 @@ def test_register_expired_challenge_and_locked_after_five_failures(env: AuthEnv)
                 username="locked_user",
                 phone="13900139000",
                 challenge_id=second_id,
-                verification_code="111111",
+                verification_code=wrong_code(second_code),
             ),
         )
         assert failed.status_code == 400
@@ -416,7 +483,7 @@ def test_register_expired_challenge_and_locked_after_five_failures(env: AuthEnv)
             username="locked_user",
             phone="13900139000",
             challenge_id=second_id,
-            verification_code=STUB_CODE,
+            verification_code=second_code,
         ),
     )
     assert locked.status_code == 400

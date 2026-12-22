@@ -58,9 +58,8 @@ class Settings(BaseSettings):
     refresh_sliding_ttl_seconds: int = 7 * 24 * 3600
     refresh_absolute_ttl_seconds: int = 30 * 24 * 3600
     redis_url: str | None = None
-    # 验证码发送：stub 为开发/测试桩（禁止用于生产）；gateway 为真实短信/邮件网关占位。
+    # 验证码发送：stub 为开发/测试用非生产随机测试桩（生产禁止）；gateway 为真实短信/邮件网关占位。
     verification_code_provider: Literal["stub", "gateway"] = "stub"
-    verification_code_stub: str = "246810"
     verification_code_ttl_seconds: int = 300
     verification_code_resend_seconds: int = 60
 
@@ -132,14 +131,6 @@ class Settings(BaseSettings):
     def validate_positive_ttl(cls, value: int) -> int:
         if value <= 0:
             raise ValueError("令牌有效期必须为正整数秒")
-        return value
-
-    @field_validator("verification_code_stub")
-    @classmethod
-    def validate_code_stub(cls, value: str) -> str:
-        value = value.strip()
-        if len(value) != 6 or not value.isdigit():
-            raise ValueError("VERIFICATION_CODE_STUB 必须为 6 位数字")
         return value
 
     @model_validator(mode="after")
