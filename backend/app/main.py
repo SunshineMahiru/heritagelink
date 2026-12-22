@@ -9,6 +9,8 @@ from fastapi.middleware.cors import CORSMiddleware
 from app.api import auth, health
 from app.core.config import Settings, get_settings
 from app.core.errors import install_exception_handlers, request_id_middleware
+from app.core.idempotency import InMemoryIdempotencyStore, SqlAlchemyIdempotencyStore
+from app.core.observability import MetricsRegistry, PrometheusMiddleware
 from app.core.rate_limit import build_rate_limiter
 from app.core.security import build_revocation_store
 from app.db.session import Database
@@ -33,13 +35,19 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     resolved = settings or get_settings()
     app = FastAPI(title="HeritageLink API", version=APP_VERSION, lifespan=lifespan)
     app.state.settings = resolved
-    app.state.database = Database(resolved.database_url, echo=resolved.database_echo)
+    database = Database(resolved.database_url, echo=resolved.database_echo)
+    app.state.database = database
     app.state.rate_limiter = build_rate_limiter(resolved)
     app.state.revocation_store = build_revocation_store(resolved)
     app.state.verification_channel = (
         StubVerificationChannel() if resolved.verification_code_provider == "stub" else None
     )
+    app.state.metrics = MetricsRegistry()
+    app.state.idempotency_store = (
+        SqlAlchemyIdempotencyStore(database) if database.configured else InMemoryIdempotencyStore()
+    )
     app.middleware("http")(request_id_middleware)
+    app.add_middleware(PrometheusMiddleware, registry=app.state.metrics)
     app.add_middleware(
         CORSMiddleware,
         allow_origins=resolved.cors_origin_list,
