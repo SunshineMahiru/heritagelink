@@ -44,6 +44,14 @@ class Settings(BaseSettings):
     llm_max_attempts: int = 3
     # 智谱 GLM 思考模式开关为厂商特有参数；切换其他供应商时置 false，避免发送不支持的字段。
     llm_thinking_disabled: bool = True
+    # 多供应商（P3-32）：非空时优先于 LLM_BASE_URL 等单供应商变量；预算默认关闭，付费方案启用前须打开。
+    llm_providers_json: str | None = None
+    llm_budget_enabled: bool = False
+    llm_session_token_limit: int = 20000
+    llm_session_cost_limit: str = "0.05"
+    llm_user_daily_token_limit: int = 100000
+    llm_user_daily_cost_limit: str = "1.00"
+    llm_global_daily_cost_limit: str = "100.00"
 
     # 认证与安全（P3-02）：JWT 双令牌、Refresh Cookie、限流与撤销标记。
     # 开发默认 HS256 + 本机 .env 密钥；生产强制 RS256 密钥文件与 Redis。

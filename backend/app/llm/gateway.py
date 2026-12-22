@@ -44,11 +44,13 @@ class LLMResult:
     used_fallback: bool = False
     tool_calls: list[dict[str, Any]] = field(default_factory=list)
     latency_ms: int = 0
+    provider: str | None = None
 
     def trace_fields(self) -> dict[str, Any]:
         """供日志/追踪使用的字段，不包含提示词与正文。"""
 
         return {
+            "llm_provider": self.provider,
             "llm_model": self.model,
             "llm_finish_reason": self.finish_reason,
             "llm_attempts": self.attempts,
