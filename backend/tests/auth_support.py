@@ -13,7 +13,6 @@ from app.services.auth import AuthService
 from tests.auth_fakes import InMemoryAuthStore, MutableClock
 
 TEST_ORIGIN = "http://localhost:5173"
-STUB_CODE = "246810"
 
 
 class AuthEnv:
@@ -24,19 +23,20 @@ class AuthEnv:
             app_env="test",
             cors_origins=TEST_ORIGIN,
             jwt_secret_key="test-secret-key-for-auth-api-tests",
-            verification_code_stub=STUB_CODE,
         )
         self.store = InMemoryAuthStore()
         self.limiter = InMemoryRateLimiter(clock=lambda: self.clock.now.timestamp())
         self.revocation = InMemoryRevocationStore()
+        self.app = create_app(self.settings)
+        self.verification_channel = self.app.state.verification_channel
         self.service = AuthService(
             settings=self.settings,
             store=self.store,
             limiter=self.limiter,
             revocation=self.revocation,
             clock=self.clock,
+            verification_channel=self.verification_channel,
         )
-        self.app = create_app(self.settings)
         self.app.dependency_overrides[get_auth_service] = lambda: self.service
         self.client = TestClient(self.app)
 
@@ -56,7 +56,7 @@ def buyer_payload(**overrides) -> dict:
         "password": "Craft2026",
         "email": "buyer01@example.com",
         "challenge_id": 1,
-        "verification_code": STUB_CODE,
+        "verification_code": "000000",
         "buyer_type": "collector",
         "interested_crafts": ["ceramic"],
         "company_name": "青瓷研究所",
@@ -74,7 +74,7 @@ def inheritor_payload(**overrides) -> dict:
         "password": "Craft2026",
         "phone": "13800138000",
         "challenge_id": 1,
-        "verification_code": STUB_CODE,
+        "verification_code": "000000",
         "real_name": "张三",
         "craft_types": ["ceramic", "embroidery"],
         "sub_types": ["blue_and_white", "su_xiu"],
@@ -95,12 +95,22 @@ def request_code(client: TestClient, target_type: str, target: str):
     )
 
 
+def stub_code(client: TestClient, target_type: str, target: str) -> str:
+    """从非生产测试通道取最近一次投递的验证码（不经 API 响应返回）。"""
+
+    code = client.app.state.verification_channel.latest_code(target_type=target_type, target=target, purpose="register")
+    assert code is not None, "测试通道未取到验证码"
+    return code
+
+
 def register_buyer(client: TestClient, **overrides):
     email = overrides.get("email", "buyer01@example.com")
     if overrides.get("challenge_id") is None:
         code_response = request_code(client, "email", email)
         assert code_response.status_code == 202, code_response.text
         overrides["challenge_id"] = code_response.json()["data"]["challenge_id"]
+    if overrides.get("verification_code") is None:
+        overrides["verification_code"] = stub_code(client, "email", email)
     return client.post("/api/v1/auth/register", json=buyer_payload(**overrides))
 
 
@@ -110,6 +120,8 @@ def register_inheritor(client: TestClient, **overrides):
         code_response = request_code(client, "phone", phone)
         assert code_response.status_code == 202, code_response.text
         overrides["challenge_id"] = code_response.json()["data"]["challenge_id"]
+    if overrides.get("verification_code") is None:
+        overrides["verification_code"] = stub_code(client, "phone", phone)
     return client.post("/api/v1/auth/register", json=inheritor_payload(**overrides))
 
 

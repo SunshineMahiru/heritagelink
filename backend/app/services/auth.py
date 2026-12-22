@@ -45,6 +45,7 @@ from app.schemas.auth import (
     RegisterVerificationCodeResponse,
     TokenResponse,
 )
+from app.services.verification import StubVerificationChannel
 
 RESEND_AFTER_SECONDS = 60
 MAX_CODE_FAILURES = 5
@@ -384,12 +385,19 @@ class AuthService:
         limiter: RateLimiter,
         revocation: RevocationStore,
         clock: Callable[[], datetime] | None = None,
+        verification_channel: StubVerificationChannel | None = None,
     ) -> None:
         self._settings = settings
         self._store = store
         self._limiter = limiter
         self._revocation = revocation
         self._clock = clock or (lambda: datetime.now(UTC))
+        if verification_channel is not None:
+            self._verification_channel: StubVerificationChannel | None = verification_channel
+        elif settings.verification_code_provider == "stub":
+            self._verification_channel = StubVerificationChannel()
+        else:
+            self._verification_channel = None
 
     def _now(self) -> datetime:
         return self._clock().astimezone(UTC)
@@ -468,8 +476,8 @@ class AuthService:
         return session, refresh_token
 
     async def _generate_code(self) -> str:
-        if self._settings.verification_code_provider == "stub":
-            return self._settings.verification_code_stub
+        if self._settings.verification_code_provider == "stub" and self._verification_channel is not None:
+            return self._verification_channel.generate_code()
         # 真实短信/邮件网关属于 P0 非生产测试桩口径之外的部署项，接入前按依赖不可用处理。
         raise ApiError(503, 50301, "验证码服务暂不可用")
 
@@ -527,6 +535,8 @@ class AuthService:
             expires_at=expires_at,
             created_at=now,
         )
+        if self._verification_channel is not None:
+            self._verification_channel.deliver(target_type=target_type, target=target, purpose=purpose, code=code)
         consumed = [await self._limiter.consume(key, limit, window) for key, limit, window in rules]
         body = RegisterVerificationCodeResponse(
             challenge_id=challenge.id,

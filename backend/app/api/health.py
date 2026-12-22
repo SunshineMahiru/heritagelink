@@ -1,8 +1,9 @@
 """健康检查接口：存活、就绪与依赖状态。"""
 
 from fastapi import APIRouter, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, PlainTextResponse
 
+from app.core.observability import MetricsRegistry
 from app.db.session import Database
 
 router = APIRouter(tags=["health"])
@@ -33,3 +34,11 @@ async def health_ready(request: Request) -> JSONResponse:
             content={"status": "unavailable", "checks": {"database": "unreachable"}},
         )
     return JSONResponse(status_code=200, content={"status": "ok", "checks": {"database": "ok"}})
+
+
+@router.get("/metrics")
+async def metrics(request: Request) -> PlainTextResponse:
+    """Prometheus 抓取端点（P3-13）：HTTP 请求与 LLM 调用观测指标。"""
+
+    registry: MetricsRegistry = request.app.state.metrics
+    return PlainTextResponse(registry.render(), media_type="text/plain; version=0.0.4")
