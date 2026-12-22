@@ -53,6 +53,11 @@ class Settings(BaseSettings):
     llm_user_daily_cost_limit: str = "1.00"
     llm_global_daily_cost_limit: str = "100.00"
 
+    # 模型推理服务（P3-26）：Worker/智能体调用内部推理服务，只返回结构化预测。
+    inference_base_url: str | None = None
+    inference_timeout_seconds: float = 25.0
+    inference_api_token: str | None = None
+
     # 对象存储与图片上传（P3-03）：开发默认本地目录，部署切换 MinIO/S3。
     storage_backend: Literal["local", "s3"] = "local"
     upload_dir: str | None = None
@@ -150,6 +155,8 @@ class Settings(BaseSettings):
         "minio_endpoint",
         "minio_access_key",
         "minio_secret_key",
+        "inference_base_url",
+        "inference_api_token",
     )
     @classmethod
     def strip_optional_secret(cls, value: str | None) -> str | None:

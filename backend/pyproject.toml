@@ -61,3 +61,5 @@ known-first-party = ["app", "tests"]
 [tool.pytest.ini_options]
 testpaths = ["tests"]
 pythonpath = ["."]
+markers = ["integration: 需要真实 PostgreSQL(pgserver) 与 Redis 的集成测试"]
+addopts = "-m 'not integration'"

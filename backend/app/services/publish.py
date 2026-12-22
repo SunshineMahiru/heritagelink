@@ -196,6 +196,11 @@ class PublishService:
         self._session_starter = session_starter
         self._clock = clock or (lambda: datetime.now(UTC))
 
+    def bind_session_starter(self, starter: CopySessionStarter) -> None:
+        """晚绑定文案会话执行器，避免发布服务与智能体服务循环依赖。"""
+
+        self._session_starter = starter
+
     # ------------------------------------------------------------------ 权限与校验
     async def _require_certified_owner(self, principal: Any, work_id: int) -> WorkRecord:
         require_inheritor(principal)

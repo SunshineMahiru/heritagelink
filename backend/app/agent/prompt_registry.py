@@ -10,8 +10,9 @@
   的 SHA-256；与文件的原始字节哈希在 LF 行尾下一致。
 - 提示词内容任何改动都必须发布新版本（如 ``v0.3``）并登记新哈希与变更原因，
   不得原地修改已注册版本；加载时哈希不一致会直接报错，避免静默漂移。
-- ``status`` 只描述已完成的验证层级：当前 v0.2 仅完成静态走查，运行证据由
-  P3-30 在真实联调后补录，不得把静态走查写成运行验证。
+- ``status`` 只描述已完成的验证层级：v0.2 已完成静态走查，并于 2026-12-22 按 P3-30
+  补充真实大模型运行证据（图像推理使用替身输入，见私有仓复测记录），状态置为
+  “运行验证中”；在真实推理服务与完整部署环境闭环前不标记“已验证”。
 """
 
 from __future__ import annotations
@@ -88,7 +89,7 @@ _REGISTRATIONS: Mapping[AgentType, _PromptRegistration] = MappingProxyType(
             content_hash="b96e9e90c6a1479bf7b95c426ba8b02ca44815a194232eec36a3f7c6fb598233",
             created_at="2026-12-18T06:02:21Z",
             change_reason="初始入库：作品分析智能体系统提示词 v0.2（智能体方案设计 3.1 节）",
-            status="静态走查通过",
+            status="运行验证中",
             baseline_cases=("P-01", "P-04", "P-05", "P-08"),
         ),
         "market_match": _PromptRegistration(
@@ -96,7 +97,7 @@ _REGISTRATIONS: Mapping[AgentType, _PromptRegistration] = MappingProxyType(
             content_hash="a5d8cfeaf73e7557ca6b87a5ba48d008396db881a8541296884196c99d0a64c5",
             created_at="2026-12-18T06:02:21Z",
             change_reason="初始入库：市场匹配智能体系统提示词 v0.2（智能体方案设计 3.2 节）",
-            status="静态走查通过",
+            status="运行验证中",
             baseline_cases=("P-02", "P-03", "P-08"),
         ),
         "copywriting": _PromptRegistration(
@@ -104,7 +105,7 @@ _REGISTRATIONS: Mapping[AgentType, _PromptRegistration] = MappingProxyType(
             content_hash="1372c54dd1682d7993abf8afd0304b5920aef1f600a67bdb902cded689091ab3",
             created_at="2026-12-18T06:02:21Z",
             change_reason="初始入库：文案生成智能体系统提示词 v0.2（智能体方案设计 3.3 节）",
-            status="静态走查通过",
+            status="运行验证中",
             baseline_cases=("P-07", "P-08"),
         ),
         # 通用对话为 P1 范围：文件先入库登记，P0 不做运行验证（EV-09 标注未验证）
@@ -113,7 +114,7 @@ _REGISTRATIONS: Mapping[AgentType, _PromptRegistration] = MappingProxyType(
             content_hash="23aede5d8b135e54090fdfd41fe6e50c589ae42859fd186ed868ba0c01806437",
             created_at="2026-12-18T06:02:21Z",
             change_reason="初始入库：通用对话 ReAct 系统提示词 v0.2（智能体方案设计 3.4 节，P1 范围）",
-            status="静态走查通过",
+            status="运行验证中",
             baseline_cases=("P-06",),
         ),
     }

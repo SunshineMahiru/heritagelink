@@ -119,9 +119,23 @@ async def _main() -> None:  # pragma: no cover - 进程入口，依赖真实数�
     configure_logging()
     settings = get_settings()
     logger = logging.getLogger("heritagelink.worker")
+    from app.agent.bootstrap import build_agent_stack
+    from app.db.session import Database
+    from app.services.ws_events import WsEventPublisher, build_event_bus
+    from app.storage.objects import build_object_storage
+    from app.worker.handlers import build_worker_handlers
+
+    database = Database(settings.database_url)
+    storage = build_object_storage(settings)
+    stack = build_agent_stack(
+        settings=settings,
+        database=database,
+        storage=storage,
+        publisher=WsEventPublisher(build_event_bus(settings), clock=None),
+    )
     runtime = build_worker_from_settings(
         settings,
-        {},
+        build_worker_handlers(stack),
         on_progress=lambda event, task: logger.info(
             "task_event", extra={"event": event, "task_id": task.id, "task_type": task.task_type, "status": task.status}
         ),
