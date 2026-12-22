@@ -9,7 +9,7 @@
 | `scripts/collect_ihchina_docs.py` | 中国非物质文化遗产网公开文章采集脚本（知识库文档） | 是 |
 | `scripts/requirements.txt` | 知识库采集脚本依赖 | 是 |
 | `knowledge/manifest.json` | 知识库文档元数据清单（标题、来源 URL、采集日期、字数、分类） | 是 |
-| `seed/` | 市场静态种子数据集（人工整理，含来源链接与数据截止时间）；首批 31 条的字段、来源与缺口说明见 `seed/README.md` | 是 |
+| `seed/` | 市场静态种子数据集（人工整理，含来源链接与数据截止时间）；累计 130 条（batch1 31 条 + batch2 99 条）的字段、来源、构成与局限说明见 `seed/README.md` | 是 |
 | `raw/` | 原始数据与中间产物 | 否（`.gitignore`） |
 | `processed/` | 清洗、标注后的数据集与知识库正文 JSONL | 否（`.gitignore`） |
 
