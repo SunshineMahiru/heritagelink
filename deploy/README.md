@@ -76,6 +76,25 @@ docker run --rm -p 127.0.0.1:8000:8000 --env-file .env heritagelink-backend:dev
 
 > 2026-12-21 本地已使用可达镜像源拉取基础镜像并完成后端、前端镜像构建与容器冒烟；2026-12-22 补充 Worker Dockerfile 并成功构建 `heritagelink-worker:dev`（328MB），验证非 root 用户、模块导入与 Redis 消费组创建。模型推理 Dockerfile 待 P2-22 `model/inference/` 骨架落地后补齐。
 
+## 生产/单机部署编排（P4-10，预研）
+
+根目录 `docker-compose.yml` 提供单机 ECS/演示环境的完整组件编排（Nginx、FastAPI、独立 Worker、PostgreSQL 16 + PgVector、Redis 7、MinIO、MinIO 初始化、Prometheus、Grafana、Alertmanager、Node/PostgreSQL/Redis Exporter）。
+
+- 复制 `.env.example` 为 `.env`，替换 `POSTGRES_PASSWORD`、`MINIO_ROOT_PASSWORD`、`REDIS_PASSWORD`、`GRAFANA_ADMIN_PASSWORD` 等口令；生产 `APP_BASE_URL` 与 `CORS_ORIGINS` 必须为 HTTPS。
+- 将 RS256 JWT 密钥文件放到 `deploy/secrets/jwt_private.pem`、`deploy/secrets/jwt_public.pem`，或通过 `JWT_PRIVATE_KEY_FILE` / `JWT_PUBLIC_KEY_FILE` 指定；`deploy/secrets/` 不提交真实密钥。
+- `migrate` 一次性服务在启动时执行 `alembic upgrade head`；`minio-init` 幂等创建并保持三个私有 Bucket。
+- Prometheus 抓取后端 `/metrics` 与 Exporter；Grafana 仅绑定 `127.0.0.1:3001`，Prometheus 仅绑定 `127.0.0.1:9090`，Alertmanager 仅内网使用。
+- 模型推理服务 `model-inference` 归入 `model` profile，待 P2-22 服务与镜像就绪后启用；当前不提供可构建的模型推理 Dockerfile。
+- 启动命令（仓库根目录）：
+
+```bash
+docker compose -f docker-compose.yml config -q
+docker compose -f docker-compose.yml up -d --build
+```
+
+- 首次启动前检查：JWT 密钥文件存在且权限受控、`.env` 已替换默认口令、`docker compose -f docker-compose.yml --profile model config -q` 通过。
+- 验证状态：`docker compose -f docker-compose.yml config -q` 与 `--profile model` 静态校验通过；后端/前端/Worker 镜像已本地构建。尚未执行生产编排 `docker compose up`、Grafana 仪表盘/Alertmanager 实际告警与云上部署，需在 P4-13/P4-14 补做冒烟与记录。
+
 ## CI
 
 - `.github/workflows/ci.yml`：GitHub Actions，在 `main`、`dev`、`feature/*`、`fix/*`、`docs/*` 推送与面向 `main`/`dev` 的 PR 上执行后端 lint（Ruff、Black、isort）与 pytest、前端 ESLint 与 Vitest 单测、类型检查与构建，以及 `deploy/scripts/` 的 bash 语法检查（`bash -n`）。
