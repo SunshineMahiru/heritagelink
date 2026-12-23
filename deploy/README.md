@@ -76,7 +76,7 @@ docker run --rm -p 127.0.0.1:8000:8000 --env-file .env heritagelink-backend:dev
 
 > 2026-12-21 本地已使用可达镜像源拉取基础镜像并完成后端、前端镜像构建与容器冒烟；2026-12-22 补充 Worker Dockerfile 并成功构建 `heritagelink-worker:dev`（328MB），验证非 root 用户、模块导入与 Redis 消费组创建。模型推理 Dockerfile 待 P2-22 `model/inference/` 骨架落地后补齐。
 
-## 生产/单机部署编排（P4-10，预研）
+## 生产/单机部署编排（P4-10）
 
 根目录 `docker-compose.yml` 提供单机 ECS/演示环境的完整组件编排（Nginx、FastAPI、独立 Worker、PostgreSQL 16 + PgVector、Redis 7、MinIO、MinIO 初始化、Prometheus、Grafana、Alertmanager、Node/PostgreSQL/Redis Exporter）。
 
@@ -93,7 +93,7 @@ docker compose -f docker-compose.yml up -d --build
 ```
 
 - 首次启动前检查：JWT 密钥文件存在且权限受控、`.env` 已替换默认口令、`docker compose -f docker-compose.yml --profile model config -q` 通过。
-- 验证状态：`docker compose -f docker-compose.yml config -q` 与 `--profile model` 静态校验通过；后端/前端/Worker 镜像已本地构建。尚未执行生产编排 `docker compose up`、Grafana 仪表盘/Alertmanager 实际告警与云上部署，需在 P4-13/P4-14 补做冒烟与记录。
+- 验证状态：`docker compose -f docker-compose.yml config -q` 与 `--profile model` 静态校验通过；后端/前端/Worker 镜像已本地构建；2026-12-23 已在本机 Docker Desktop 29.5.3 执行生产编排 `docker compose up -d`，14 个服务全部就绪（`migrate`、`minio-init` 正常退出 0）并通过 `smoke.sh`，Grafana 面板与 Alertmanager 告警已同时验证；云上部署待 P4-13（见文末「本地演练验证记录」）。
 
 ## CI
 
@@ -102,9 +102,9 @@ docker compose -f docker-compose.yml up -d --build
 
 前端 ESLint 与 Vitest 已在 `frontend/package.json` 配置并由 CI 自动执行；后端 lint 使用 `backend/pyproject.toml` 现有配置；前端 `format:check` 由开发者在本地运行（命令见 `frontend/README.md`）。
 
-## CI/CD 镜像发布与部署（P4-11，待评审）
+## CI/CD 镜像发布与部署（P4-11）
 
-在基础 CI 之上补充镜像构建、扫描、SBOM、条件推送与审批后部署骨架。本部分复用 P4-09 的 `deploy/docker/*.Dockerfile` 与 P4-10 的 `docker-compose.yml`，在评审合入前作为独立分支提交。
+在基础 CI 之上补充镜像构建、扫描、SBOM、条件推送与审批后部署骨架。本部分复用 P4-09 的 `deploy/docker/*.Dockerfile` 与 P4-10 的 `docker-compose.yml`。
 
 ### 1. 镜像发布流水线（`.github/workflows/release-images.yml`）
 
@@ -141,8 +141,163 @@ docker compose -f docker-compose.yml up -d --build
 - 运行产物 `deploy/releases/`、`deploy/backups/`、`deploy/secrets/` 与 `.env` 已被 `.gitignore` 忽略，不进入版本库。
 - 回滚只切换应用镜像到上一版本并复检；涉及不兼容数据变更时按备份恢复预案人工处理，不自动执行 `alembic downgrade`。
 
-### 4. 验证状态与限制（2026-12-23）
+### 4. 验证状态与限制
 
 - **已做静态验证**：`bash -n deploy/scripts/*.sh` 通过；`docker compose -f docker-compose.yml config -q`、`--profile model config -q` 与开发编排 `--profile reserved config -q` 通过；监控 YAML 解析通过；`lib.sh` 发布文件读写与非法引用/未知键拒绝通过本地构造测试；GitHub Actions 两个新工作流 YAML 可解析。
-- **未执行 / 未验证**：未在 GitHub Actions 上实际运行 `release-images.yml` 与 `deploy.yml`（未推送到 GitHub 镜像、未触发工作流）；未实际构建镜像或推送 GHCR（本地 Docker 守护进程不可用、未配置 registry 凭据）；未执行生产 `docker compose up`；未在 ECS 上运行 `deploy.sh`、`rollback.sh`、`backup.sh`、`smoke.sh` 或 SSH 部署；Grafana/Alertmanager 告警、域名 HTTPS 与真实冒烟留待 P4-13/P4-14 实机验证。
+- **已做本地演练验证（2026-12-23，Windows Docker Desktop 29.5.3，详见文末「本地演练验证记录」）**：生产编排 `docker compose up -d`、`smoke.sh`、`backup.sh`、`deploy.sh`（v1→v2）、`rollback.sh`、备份恢复流程均通过；通过本地 registry（`localhost:5000`）验证 `compose pull` 路径。演练中发现并修复 `deploy.sh`/`rollback.sh` 使用 `compose up --wait` 会被正常退出的一次性任务（`migrate`、`minio-init`）判为失败的问题，改为 `up -d` 后由 `lib.sh` 的 `wait_for_services` 轮询核心服务健康状态。
+- **未执行 / 未验证**：未在 GitHub Actions 上实际运行 `release-images.yml` 与 `deploy.yml`（GitHub 镜像尚未同步、未触发工作流）；未实际构建发布镜像或推送 GHCR；未在 ECS 上运行 `deploy.sh`、`rollback.sh`、`backup.sh`、`smoke.sh` 或 SSH 部署；域名 HTTPS、Grafana/Alertmanager 外部通知渠道未验证。
 - **后续**：接入 ECS 后配置 Secrets 与 `production` 审批人，在主机完成首次 `docker compose up` 基线部署后，再验证一次发布与回滚演练；P4-04 UI 自动化与 P4-05 性能脚本尚未纳入本流水线，待联调环境可用后补充。
+
+## 监控告警（P4-14）
+
+生产编排内置 Prometheus、Grafana、Alertmanager 与 node / postgres / redis Exporter：
+
+- **Prometheus**：`http://127.0.0.1:9090`（仅本机回环），抓取 `backend:8000/metrics`、三个 Exporter 与自身；告警规则见 `deploy/monitoring/alerts.yml`，告警路由到内部 `alertmanager:9093`。
+- **Grafana**：`http://127.0.0.1:3001`（仅本机回环），管理员账号见 `.env` 的 `GRAFANA_ADMIN_USER` / `GRAFANA_ADMIN_PASSWORD`。数据源（名称 `Prometheus`，uid `heritagelink-prometheus`）、面板提供器（`deploy/monitoring/grafana/provisioning/dashboards/heritagelink.yml`）与面板 `HeritageLink 运维总览`（`deploy/monitoring/grafana/dashboards/heritagelink-overview.json`）均由 provisioning 自动加载，无需手工导入。
+- **Alertmanager**：仅编排内部网络可见，默认 receiver 未接入外部通知渠道（见「未配置项声明」）。
+
+### 面板 `HeritageLink 运维总览`（uid `heritagelink-overview`）
+
+| 分区 | 面板 | 指标来源（`GET /metrics`） |
+| --- | --- | --- |
+| HTTP 服务 | 请求速率（按路由）、响应耗时 P50 / P95 / P99、HTTP 5xx 错误率、请求状态码分布 | `http_requests_total`、`http_request_duration_seconds`（直方图） |
+| 智能体 / LLM 用量与成本 | 调用速率（按模型与结果）、Token 消耗速率（tokens/min）、累计 Token、成本速率（元/小时）、累计成本（元） | `llm_calls_total`、`llm_tokens_total`、`llm_cost_cny_total` |
+| 服务与依赖状态 | 后端抓取目标在线、PostgreSQL 在线、Redis 在线、监控抓取目标 UP / 总数 | `up`、`pg_up`、`redis_up` |
+| 主机资源 | CPU 使用率、内存使用率、根分区磁盘可用空间 | `node_*`（node-exporter） |
+
+- `llm_cost_cny_total` 仅在网关回传带 `cost` 的调用结果时产生；使用免费模型或未产生 cost 时成本面板会显示无数据，属预期，不代表 0 成本。
+- 仪表盘只读展示，`allowUiUpdates: false`，改动以仓库 JSON 为准。
+
+### 告警规则（`deploy/monitoring/alerts.yml`）
+
+| 规则名 | 触发条件（表达式要点） | 持续时间 | 级别 |
+| --- | --- | --- | --- |
+| `BackendDown` | `up{job="backend"} == 0` | 1m | critical |
+| `HighHttp5xxRate` | HTTP 5xx 占全部请求比例 > 5% | 5m | warning |
+| `HighHttpLatencyP95` | HTTP 请求耗时的 P95 > 2s | 5m | warning |
+| `HighLlmErrorRate` | LLM 调用失败率 > 20% | 5m | warning |
+| `HostDiskSpaceWarning` | 根分区可用空间比例 < 25% | 5m | warning |
+| `HostDiskSpaceCritical` | 根分区可用空间比例 < 15% | 5m | critical |
+
+## 部署启动清单（P4-15）
+
+适用于单机生产 / 演示部署（`docker-compose.yml`）。以下命令均在仓库根目录执行；命令中以 `docker compose --env-file .env -f docker-compose.yml` 显式指定环境文件，亦可使用部署脚本。
+
+### 1. 前置条件
+
+- Linux 主机或本机 Docker Desktop，Docker Engine 与 Docker Compose v2 可用；
+- 宿主端口 `HTTP_PORT`（默认 80）、`127.0.0.1:9090`（Prometheus）、`127.0.0.1:3001`（Grafana）未被占用；
+- 仓库已检出到目标版本；生产环境需准备公网域名与 HTTPS 终止（见「未配置项声明」）。
+
+### 2. 准备 `.env` 与密钥（均已被 `.gitignore` 忽略，不入库）
+
+1. 复制 `.env.example` 为 `.env` 并修改为生产值：
+   - `APP_ENV=production`；`APP_BASE_URL`、`CORS_ORIGINS` 为公网可访问的 HTTPS 地址（校验禁止 `localhost`）；
+   - 替换 `POSTGRES_PASSWORD`、`REDIS_PASSWORD`、`MINIO_ROOT_PASSWORD`、`GRAFANA_ADMIN_PASSWORD`、`FILE_SIGNING_SECRET` 等全部口令与密钥；
+   - 按需填写大模型网关变量 `LLM_BASE_URL`、`LLM_API_KEY` 及预算阈值（未配置 Key 时智能体降级，见「未配置项声明」）。
+2. 生成 RS256 JWT 密钥对到 `deploy/secrets/`（生产强制 RS256，密钥文件路径由 `.env` 的 `JWT_PRIVATE_KEY_FILE` / `JWT_PUBLIC_KEY_FILE` 指定）：
+
+```bash
+mkdir -p deploy/secrets
+openssl genpkey -algorithm RSA -pkeyopt rsa_keygen_bits:2048 -out deploy/secrets/jwt_private.pem
+openssl rsa -pubout -in deploy/secrets/jwt_private.pem -out deploy/secrets/jwt_public.pem
+chmod 600 deploy/secrets/jwt_private.pem
+```
+
+3. 静态校验：
+
+```bash
+bash -n deploy/scripts/*.sh
+docker compose --env-file .env -f docker-compose.yml config -q
+docker compose --env-file .env -f docker-compose.yml --profile model config -q
+```
+
+### 3. 首次启动与冒烟
+
+```bash
+docker compose --env-file .env -f docker-compose.yml up -d --build
+bash deploy/scripts/smoke.sh
+```
+
+- `migrate` 一次性服务先执行 `alembic upgrade head`，完成后 `backend` / `worker` 才启动；
+- `minio-init` 幂等创建并保持三个私有 Bucket：`heritage-works`、`heritage-derived`、`heritage-knowledge`；
+- `smoke.sh` 检查 Nginx `/healthz`=`ok`、backend 容器内 `/health/live`、`/health/ready`（`status=ok`）、`/metrics` 均 200，以及 `nginx`、`backend`、`worker`、`postgres`、`redis`、`minio` 六个服务处于运行状态。
+
+### 4. 验收入口
+
+| 入口 | 地址 | 说明 |
+| --- | --- | --- |
+| 站点（Nginx） | `http://127.0.0.1:${HTTP_PORT}`（正式环境经 HTTPS 反代） | SPA 静态资源与 `/api/`、`/ws/` 反向代理 |
+| Prometheus | `http://127.0.0.1:9090` | Targets 与告警规则 |
+| Grafana | `http://127.0.0.1:3001` | 面板 `HeritageLink 运维总览`，账号见 `.env` |
+| Alertmanager | 编排内部 `alertmanager:9093` | 未发布到宿主端口 |
+
+### 5. 发布与回滚
+
+- 发布：`bash deploy/scripts/deploy.sh --version <版本> --backend-image <ref> --worker-image <ref> --frontend-image <ref>`（先执行 `backup.sh`，写 `deploy/releases/current.env` 并保留 `previous.env`，随后 `compose up --no-build --wait` 与冒烟；失败自动回滚到上一版本）。
+- 手动回滚：`bash deploy/scripts/rollback.sh`（读取 `previous.env` 切回上一版本，冒烟通过后更新 `current.env`）。
+- CI/CD 侧的镜像发布与手动审批部署见上文「CI/CD 镜像发布与部署（P4-11）」。
+
+### 6. 备份与恢复
+
+- 备份（`deploy.sh` 每次发布前自动执行；也可手动执行）：
+
+```bash
+bash deploy/scripts/backup.sh
+```
+
+产物：`deploy/backups/heritagelink-postgres-<UTC时间>.dump`（`pg_dump -Fc` 自定义格式）与同名 `.sha256` 校验文件，权限 600。
+
+- 校验备份：
+
+```bash
+cd deploy/backups
+sha256sum -c heritagelink-postgres-<UTC时间>.dump.sha256
+cd ../..
+```
+
+- 恢复（人工步骤，脚本不自动执行）：
+
+```bash
+docker compose --env-file .env -f docker-compose.yml stop backend worker
+docker compose --env-file .env -f docker-compose.yml exec -T postgres \
+  sh -c 'pg_restore -U "$POSTGRES_USER" -d "$POSTGRES_DB" --clean --if-exists --no-owner' \
+  < deploy/backups/heritagelink-postgres-<UTC时间>.dump
+docker compose --env-file .env -f docker-compose.yml start backend worker
+bash deploy/scripts/smoke.sh
+```
+
+说明：先停 `backend` / `worker` 避免恢复期间写入；`--clean --if-exists` 会按备份内容重建对象；涉及不兼容的迁移变更时不自动执行 `alembic downgrade`，以最近备份为准人工处理。
+
+## 未配置项声明（P4-15）
+
+| 项目 | 现状 | 影响与处理建议 |
+| --- | --- | --- |
+| HTTPS / 域名 / 证书 | 编排内 Nginx 仅监听 HTTP 80，未内置 TLS 证书与 443 端口；`APP_BASE_URL` / `CORS_ORIGINS` 生产校验要求 HTTPS | 正式环境需在 Nginx 前增加 TLS 终止（云负载均衡 / 反向代理 / 扩展 `deploy/docker/nginx.conf` 并挂载证书），本地演练以 HTTP 访问 |
+| ECS 云主机部署 | ECS 接入信息未收到，P4-12 云服务器环境准备与 P4-13 云上首次试部署未执行 | 本机 Docker 演练已覆盖编排与脚本；云上环境、安全组、备份目录与真实 HTTPS 冒烟需接入后补做 |
+| Alertmanager 外部通知 | 仅配置默认 receiver（无邮件 / Webhook / IM 渠道），告警只出现在 Alertmanager 与 Prometheus UI | 按需在 `deploy/monitoring/alertmanager.yml` 增加 receiver 与路由后重载 |
+| 模型推理镜像（`model-inference`） | `deploy/docker/` 尚无模型推理 Dockerfile 与镜像，`model` profile 下仅有占位服务定义 | 待 P2-22 推理服务与权重就绪后补充镜像与 `INFERENCE_*` 配置，否则保持 `model` profile 关闭 |
+| 大模型网关密钥与付费配置 | `.env` 未提供真实 `LLM_API_KEY` 时不调用外部模型；付费方案与 `LLM_PROVIDERS_JSON` 未启用 | 智能体调用按网关降级路径处理；启用付费前填写密钥并把 `LLM_BUDGET_ENABLED` 等预算项配齐 |
+| GHCR 镜像推送与审批部署 | 需在 GitHub 仓库设置 `GHCR_PUSH_ENABLED`、`production` Environment 审批人与 `ECS_*` Secrets 后才实际推送 / 连接服务器 | 默认 dry-run 仅输出计划；未配置时 `release-images.yml` 降级为构建、扫描与 SBOM |
+| 文档中的本地演练 | 单机编排与部署脚本已在本地 Docker Desktop 29.5.3 演练（2026-12-23），未在 ECS 执行；演练时官方 MinIO 镜像在当前网络不可得，用 Bitnami legacy MinIO 镜像本地代替 | 云上部署前按「部署启动清单」在目标主机复核端口、权限与密钥文件，并确认可拉取官方镜像 |
+
+## 本地演练验证记录（2026-12-23）
+
+环境：Windows + Docker Desktop 29.5.3（Docker Compose v5.1.4）；`backend` / `worker` 镜像由当前 `dev` 代码经 `deploy/docker/*.Dockerfile` 重建（pip 使用阿里云镜像）；前端镜像为 2026-12-21 构建的旧版镜像（未重建，仅验证 Nginx 静态服务与 `/healthz`）。当前网络无法访问 Docker Hub 且常用镜像源缺少官方 MinIO 镜像，演练时以 Bitnami legacy MinIO 镜像在本地打标签为 `minio/minio:latest`、`minio/mc:latest` 代替（同一 MinIO server / mc 命令；官方 `minio/minio` 镜像本身未验证）；镜像发布源使用本地 `registry:2`（`localhost:5000`）。
+
+| 步骤 | 结果 |
+| --- | --- |
+| `docker compose --env-file .env -f docker-compose.yml config -q`（含 `--profile model`） | 通过 |
+| `docker compose ... up -d` | 14 个服务创建；`migrate` 执行 `alembic upgrade head` 至 `0001_initial_schema` 后退出 0；`minio-init` 创建 `heritage-works`、`heritage-derived`、`heritage-knowledge` 后退出 0；`backend`、`nginx`、`postgres`、`redis`、`minio` healthy，其余服务运行中 |
+| `bash deploy/scripts/smoke.sh` | 通过（`/healthz`=`ok`，`/health/live`、`/health/ready`、`/metrics` 均 200，六个核心服务运行中） |
+| `bash deploy/scripts/backup.sh` 与 `sha256sum -c` | 通过（生成 `deploy/backups/heritagelink-postgres-<UTC>.dump` 与 `.sha256`，校验 OK） |
+| `bash deploy/scripts/deploy.sh --version drill-v1 ...` | 修复等待逻辑后通过：备份 → 写 `current.env` → pull → 启动 → `wait_for_services` → 冒烟 → 成功 |
+| `deploy.sh --version drill-v2 ...` | 通过；`previous.env`=drill-v1、`current.env`=drill-v2 |
+| `bash deploy/scripts/rollback.sh` | 通过；`current.env`=drill-v1、`failed.env`=drill-v2，运行镜像回到 drill-v1，冒烟通过 |
+| 备份恢复（停 `backend`/`worker` → `pg_restore --clean --if-exists --no-owner` → 启动 → 冒烟） | 通过 |
+| Prometheus Targets | 5 个抓取目标（backend、node-exporter、postgres-exporter、redis-exporter、prometheus）全部 up；`/metrics` 可见 `http_requests_total`、`http_request_duration_seconds_bucket` 等指标 |
+| Prometheus 规则与 Alertmanager | 6 条规则 health ok；停掉 backend 约 100s 后 `BackendDown` 转 firing 并送达 Alertmanager（active），恢复后回到 inactive |
+| Grafana | 11.4.0 运行正常；数据源 `Prometheus`（uid `heritagelink-prometheus`）；面板 `HeritageLink 运维总览`（uid `heritagelink-overview`，folder HeritageLink，20 个 panel）自动加载 |
+| Nginx | `/healthz` 返回 `ok`；`/` 返回 SPA 首页 200；`/api/health/live` 经 Nginx 反代 200 |
+
+未在本次演练中覆盖：GitHub Actions 实跑、GHCR 推送、ECS/SSH 部署、HTTPS/域名、官方 MinIO 镜像、前端新镜像重建、`model` profile 启动（待 P2-22）。
