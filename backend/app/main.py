@@ -67,21 +67,6 @@ def create_app(settings: Settings | None = None) -> FastAPI:
         app.state.agent_store = stack.store
         app.state.analysis_service = stack.analysis_service
         app.state.task_queue = stack.task_queue
-    app.state.agent_stack = None
-    app.state.agent_service = None
-    app.state.analysis_service = None
-    if database.configured:
-        stack = build_agent_stack(
-            settings=resolved,
-            database=database,
-            storage=app.state.object_storage,
-            publisher=app.state.ws_publisher,
-        )
-        app.state.agent_stack = stack
-        app.state.agent_service = stack.agent_service
-        app.state.agent_store = stack.store
-        app.state.analysis_service = stack.analysis_service
-        app.state.task_queue = stack.task_queue
     app.state.rate_limiter = build_rate_limiter(resolved)
     app.state.revocation_store = build_revocation_store(resolved)
     app.state.verification_channel = (

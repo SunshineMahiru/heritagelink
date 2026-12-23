@@ -14,7 +14,7 @@ from app.core.idempotency import IdempotencyService
 from app.db.uploads_store import SqlAlchemyUploadStore
 from app.db.works_store import SqlAlchemyWorksStore
 from app.schemas.works import WorkCreateRequest, WorkUnpublishRequest, WorkUpdateRequest
-from app.services.auth import Principal
+from app.services.auth import AuthService, Principal
 from app.services.uploads import UploadService
 from app.services.works import WorksService, serialize_work
 
@@ -57,14 +57,14 @@ def get_idempotency_service(request: Request) -> IdempotencyService:
 
 
 async def get_optional_principal(
-    request: Request,
+    service: Annotated[AuthService, Depends(get_auth_service)],
     authorization: Annotated[str | None, Header()] = None,
 ) -> Principal | None:
     """公开接口的可选登录态：携带凭证则校验，无效凭证按 401 返回。"""
 
     if not authorization:
         return None
-    return await get_current_principal(get_auth_service(request), authorization)
+    return await get_current_principal(service, authorization)
 
 
 @router.post("/upload-image", status_code=201)

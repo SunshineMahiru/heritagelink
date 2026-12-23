@@ -33,8 +33,6 @@ from app.worker.runner import RedisStreamTaskQueue
 
 _UNSET = object()
 
-_UNSET = object()
-
 
 @dataclass
 class AgentStack:

@@ -33,9 +33,6 @@ def get_publish_service(request: Request) -> PublishService:
     stack = getattr(request.app.state, "agent_stack", None)
     if stack is not None:
         return stack.publish_service
-    stack = getattr(request.app.state, "agent_stack", None)
-    if stack is not None:
-        return stack.publish_service
     database = request.app.state.database
     if not database.configured:
         raise ApiError(503, 50301, "数据库服务暂不可用")

@@ -82,8 +82,9 @@ class IdempotencyStore(Protocol):
 class InMemoryIdempotencyStore:
     """进程内实现，仅用于无数据库的开发与单元测试。"""
 
-    def __init__(self) -> None:
+    def __init__(self, *, clock: Callable[[], datetime] | None = None) -> None:
         self._records: dict[tuple[int, str, str, str], IdempotencyRecord] = {}
+        self._clock = clock or (lambda: datetime.now(UTC))
 
     async def create(self, record: IdempotencyRecord) -> None:
         scope = (record.user_id, record.method, record.route, record.idempotency_key)
@@ -95,7 +96,7 @@ class InMemoryIdempotencyStore:
         record = self._records.get((user_id, method, route, key))
         if record is None:
             return None
-        if record.expires_at is not None and record.expires_at <= datetime.now(UTC):
+        if record.expires_at is not None and record.expires_at <= self._clock():
             self._records.pop((user_id, method, route, key), None)
             return None
         return record

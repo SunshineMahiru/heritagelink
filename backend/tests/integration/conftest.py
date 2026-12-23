@@ -16,10 +16,6 @@ BACKEND_DIR = pathlib.Path(__file__).resolve().parents[2]
 if sys.platform == "win32":
     # psycopg 异步连接不支持 Windows ProactorEventLoop
     asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
-
-if sys.platform == "win32":
-    # psycopg 异步连接不支持 Windows ProactorEventLoop
-    asyncio.set_event_loop_policy(asyncio.WindowsSelectorEventLoopPolicy())
 TRUNCATE_SQL = """
 TRUNCATE TABLE
     users, inheritor_profiles, buyer_profiles, works, work_images, knowledge_docs,

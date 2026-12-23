@@ -66,10 +66,14 @@ def test_idempotency_key_validation_and_canonical_hash() -> None:
 
 
 def test_idempotency_replay_conflict_and_processing_guard() -> None:
-    clock = datetime(2026, 12, 22, 10, 0, tzinfo=UTC)
+    now = {"value": datetime(2026, 12, 22, 10, 0, tzinfo=UTC)}
+
+    def clock() -> datetime:
+        return now["value"]
 
     async def scenario() -> None:
-        service = IdempotencyService(InMemoryIdempotencyStore(), clock=lambda: clock)
+        store = InMemoryIdempotencyStore(clock=clock)
+        service = IdempotencyService(store, clock=clock)
         first = await service.begin(
             user_id=1, method="POST", route="/api/v1/works", key="k-1", payload={"title": "青花瓷瓶"}
         )
@@ -107,17 +111,12 @@ def test_idempotency_replay_conflict_and_processing_guard() -> None:
             )
         assert exc_info.value.code == 40901
 
-        # 过期记录允许重新使用（内存实现按当前时间判断，直接构造过期时间验证）
-        store = InMemoryIdempotencyStore()
-        expired_service = IdempotencyService(store, clock=lambda: clock - timedelta(days=2))
+        # 超过 24 小时 TTL 后旧记录过期，允许同键重新提交（不依赖系统真实时间）
+        now["value"] = clock() + timedelta(days=1, seconds=1)
         assert (
-            await expired_service.begin(
-                user_id=3, method="POST", route="/api/v1/works", key="k-old", payload={"title": "a"}
+            await service.begin(
+                user_id=1, method="POST", route="/api/v1/works", key="k-1", payload={"title": "新的作品"}
             )
-            is None
-        )
-        assert (
-            await service.begin(user_id=3, method="POST", route="/api/v1/works", key="k-old", payload={"title": "a"})
             is None
         )
 
