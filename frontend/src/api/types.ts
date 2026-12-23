@@ -401,24 +401,73 @@ export interface IntentionCreateRequest {
   expected_delivery_at?: string | null;
 }
 
+export interface IntentionReply {
+  reply_id: number;
+  intention_id: number;
+  sender_id: number;
+  sender_role: "inheritor" | "buyer";
+  message: string;
+  created_at: string;
+}
+
+export interface IntentionPartyBuyer {
+  buyer_id: number;
+  display_name: string;
+  buyer_type: string;
+  company_name: string | null;
+  interested_crafts: string[];
+  bio: string | null;
+}
+
+export interface IntentionPartyInheritor {
+  inheritor_id: number;
+  display_name: string;
+  avatar_url: string | null;
+  region: string | null;
+  craft_types: string[];
+  is_certified: boolean;
+}
+
 export interface Intention {
   intention_id: number;
   match_id: number | null;
   custom_request_id: number | null;
   work_id: number | null;
   work: WorkListItem | null;
-  buyer: Record<string, unknown>;
-  inheritor: Record<string, unknown>;
+  buyer: IntentionPartyBuyer;
+  inheritor: IntentionPartyInheritor;
   message: string;
   contact_method: string;
   contact_value: string;
   quantity: number | null;
   intended_price: string | null;
   expected_delivery_at: string | null;
-  status: string;
+  status: "pending" | "accepted" | "rejected" | "closed";
   result: string | null;
-  replies: unknown[];
+  replies: IntentionReply[];
   created_at: string;
   updated_at: string;
   closed_at: string | null;
+}
+
+export interface IntentionStatusUpdateRequest {
+  status: "accepted" | "rejected" | "closed";
+  expected_status: "pending" | "accepted" | "rejected" | "closed";
+  reason?: string | null;
+  result?: string | null;
+}
+
+export interface NotificationItem {
+  notification_id: number;
+  title: string;
+  content: string | null;
+  type: "system" | "match" | "publish" | "message";
+  is_read: boolean;
+  link: string | null;
+  created_at: string;
+  read_at: string | null;
+}
+
+export interface NotificationListResponse extends Page<NotificationItem> {
+  unread_count: number;
 }
