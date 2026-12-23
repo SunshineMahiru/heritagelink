@@ -64,7 +64,7 @@ jobs:
           docker build --pull -f "${{ matrix.dockerfile }}" -t "$IMAGE_LOCAL" "${args[@]}" .
 
       - name: Scan image with Trivy (CRITICAL, fixed vulnerabilities)
-        uses: aquasecurity/trivy-action@v0.28.0
+        uses: aquasecurity/trivy-action@v0.35.0
         with:
           image-ref: ${{ steps.meta.outputs.local }}
           format: sarif
