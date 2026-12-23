@@ -32,7 +32,7 @@ jobs:
 
       - name: Check deploy scripts syntax
         working-directory: .
-        run: bash -n deploy/scripts/dev-up.sh deploy/scripts/dev-down.sh
+        run: bash -n deploy/scripts/*.sh
 
       - uses: actions/setup-python@v5
         with:
@@ -56,6 +56,10 @@ jobs:
 
       - name: Pytest
         run: pytest -q
+
+      - name: API automation tests
+        working-directory: .
+        run: python -m pytest tests/api -o addopts="" -q
 
   frontend:
     name: Frontend build

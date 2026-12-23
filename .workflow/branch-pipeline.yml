@@ -32,13 +32,15 @@ stages:
         caches:
           - ~/.cache/pip
         commands:
-          - bash -n deploy/scripts/dev-up.sh deploy/scripts/dev-down.sh
+          - bash -n deploy/scripts/*.sh
           - cd backend
           - python3 -m pip install --user -i https://mirrors.aliyun.com/pypi/simple/ --default-timeout=120 --retries 5 -e '.[dev]'
           - python3 -m ruff check .
           - python3 -m black --check .
           - python3 -m isort --check-only .
           - python3 -m pytest -q
+          - cd ..
+          - python3 -m pytest tests/api -o addopts="" -q
         strategy:
           retry: '0'
 
