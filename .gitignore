@@ -71,3 +71,6 @@ tests/fixtures/out/
 
 # ===== 后端本地运行产物（上传文件、测试输出） =====
 backend/var/
+
+# ===== UI 自动化测试产物（截图/跟踪，不入库） =====
+tests/ui/artifacts/
