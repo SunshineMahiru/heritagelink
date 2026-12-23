@@ -85,6 +85,27 @@ class SqlAlchemyTaskStore:
             row = (await session.execute(query, {"task_id": task_id})).mappings().one_or_none()
         return _task_from_row(row) if row else None
 
+    async def find_active_by_resource(
+        self, *, task_type: str, resource_type: str, resource_id: int
+    ) -> TaskRecord | None:
+        query = text(
+            f"SELECT {_COLUMNS} FROM async_tasks WHERE task_type = :task_type "
+            "AND resource_type = :resource_type AND resource_id = :resource_id "
+            "AND status IN ('queued', 'running') ORDER BY id DESC LIMIT 1"
+        )
+        async with self._database.session_factory() as session:
+            row = (
+                (
+                    await session.execute(
+                        query,
+                        {"task_type": task_type, "resource_type": resource_type, "resource_id": resource_id},
+                    )
+                )
+                .mappings()
+                .one_or_none()
+            )
+        return _task_from_row(row) if row else None
+
     async def get_by_idempotency(self, requester_id: int, task_type: str, key: str) -> TaskRecord | None:
         query = text(
             f"SELECT {_COLUMNS} FROM async_tasks WHERE requester_id = :requester_id "

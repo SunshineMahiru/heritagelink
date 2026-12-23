@@ -252,11 +252,13 @@ class MarketService:
         default_hourly_rate: Decimal = DEFAULT_HOURLY_RATE,
         margin_rate: Decimal = DEFAULT_MARGIN_RATE,
         clock: Callable[[], datetime] | None = None,
+        url_signer: Callable[[str | None], str | None] | None = None,
     ) -> None:
         self._store = store
         self._default_hourly_rate = default_hourly_rate
         self._margin_rate = margin_rate
         self._clock = clock or (lambda: datetime.now(UTC))
+        self._url_signer = url_signer
 
     # ------------------------------------------------------------------ 趋势
     async def get_trends(
@@ -536,5 +538,5 @@ class MarketService:
             "currency": confirmation.currency,
             "confirmed_by": confirmation.confirmed_by,
             "confirmed_at": format_time(confirmation.confirmed_at),
-            "work": serialize_work(updated_work, images, detail=True),
+            "work": serialize_work(updated_work, images, detail=True, url_signer=self._url_signer),
         }

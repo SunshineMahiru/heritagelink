@@ -6,14 +6,16 @@ import json
 from decimal import Decimal
 from typing import Annotated
 
-from fastapi import APIRouter, Depends, Header, Query, Request, Response
+from fastapi import APIRouter, Depends, File, Form, Header, Query, Request, Response, UploadFile
 
 from app.api.auth import get_auth_service, get_current_principal
 from app.core.errors import ApiError, StrictJSONRoute, success_response
 from app.core.idempotency import IdempotencyService
+from app.db.uploads_store import SqlAlchemyUploadStore
 from app.db.works_store import SqlAlchemyWorksStore
 from app.schemas.works import WorkCreateRequest, WorkUnpublishRequest, WorkUpdateRequest
 from app.services.auth import Principal
+from app.services.uploads import UploadService
 from app.services.works import WorksService, serialize_work
 
 router = APIRouter(prefix="/api/v1/works", tags=["works"], route_class=StrictJSONRoute)
@@ -27,7 +29,27 @@ def get_works_service(request: Request) -> WorksService:
     database = request.app.state.database
     if not database.configured:
         raise ApiError(503, 50301, "数据库服务暂不可用")
-    return WorksService(SqlAlchemyWorksStore(database))
+    storage = getattr(request.app.state, "object_storage", None)
+    signer = storage.sign_stored_url if storage is not None else None
+    return WorksService(SqlAlchemyWorksStore(database), url_signer=signer)
+
+
+def get_upload_service(request: Request) -> UploadService:
+    database = request.app.state.database
+    if not database.configured:
+        raise ApiError(503, 50301, "数据库服务暂不可用")
+    storage = getattr(request.app.state, "object_storage", None)
+    if storage is None:
+        raise ApiError(503, 50301, "对象存储暂不可用")
+    settings = request.app.state.settings
+    return UploadService(
+        SqlAlchemyUploadStore(database),
+        storage,
+        limiter=request.app.state.rate_limiter,
+        max_upload_bytes=settings.max_upload_bytes,
+        expire_hours=settings.upload_expire_hours,
+        signed_url_ttl_seconds=settings.signed_url_ttl_seconds,
+    )
 
 
 def get_idempotency_service(request: Request) -> IdempotencyService:
@@ -43,6 +65,21 @@ async def get_optional_principal(
     if not authorization:
         return None
     return await get_current_principal(get_auth_service(request), authorization)
+
+
+@router.post("/upload-image", status_code=201)
+async def upload_work_image(
+    request: Request,
+    file: Annotated[UploadFile, File()],
+    purpose: Annotated[str, Form()] = "work",
+    principal: Annotated[Principal, Depends(get_current_principal)] = ...,
+    service: Annotated[UploadService, Depends(get_upload_service)] = ...,
+) -> Response:
+    limit = request.app.state.settings.max_upload_bytes
+    raw = await file.read(limit + 1)
+    await file.close()
+    data = await service.upload(principal, raw=raw, purpose=purpose)
+    return success_response(request, data, status_code=201)
 
 
 @router.post("", status_code=201)
@@ -68,7 +105,7 @@ async def create_work(
             media_type="application/json",
         )
     record, images = await service.create(principal, payload)
-    data = serialize_work(record, images, detail=True)
+    data = serialize_work(record, images, detail=True, url_signer=service.url_signer)
     response = success_response(request, data, status_code=201)
     await idempotency.complete(
         user_id=principal.user.id,
@@ -149,7 +186,9 @@ async def get_work_detail(
     service: Annotated[WorksService, Depends(get_works_service)] = ...,
 ) -> Response:
     record, images = await service.get_detail(principal, work_id)
-    return success_response(request, serialize_work(record, images, detail=True), status_code=200)
+    return success_response(
+        request, serialize_work(record, images, detail=True, url_signer=service.url_signer), status_code=200
+    )
 
 
 @router.put("/{work_id}", status_code=200)
@@ -161,7 +200,9 @@ async def update_work(
     service: Annotated[WorksService, Depends(get_works_service)] = ...,
 ) -> Response:
     record, images = await service.update(principal, work_id, payload)
-    return success_response(request, serialize_work(record, images, detail=True), status_code=200)
+    return success_response(
+        request, serialize_work(record, images, detail=True, url_signer=service.url_signer), status_code=200
+    )
 
 
 @router.delete("/{work_id}", status_code=204)
@@ -183,4 +224,6 @@ async def unpublish_work(
     service: Annotated[WorksService, Depends(get_works_service)] = ...,
 ) -> Response:
     record, images = await service.unpublish(principal, work_id, payload)
-    return success_response(request, serialize_work(record, images, detail=True), status_code=200)
+    return success_response(
+        request, serialize_work(record, images, detail=True, url_signer=service.url_signer), status_code=200
+    )
