@@ -16,11 +16,10 @@ from datetime import UTC, date, datetime
 from decimal import Decimal
 from typing import Any
 
-from fastapi import Header, Request
 
 from app.api.knowledge import get_knowledge_service
 from app.api.market import get_market_service
-from app.api.works import get_optional_principal, get_works_service
+from app.api.works import get_works_service
 from app.core.errors import ApiError
 from app.services.knowledge import KnowledgeChunk, KnowledgeService
 from app.services.market import (
@@ -398,17 +397,6 @@ class ApiEnv:
         self.app.dependency_overrides[get_works_service] = lambda: self.works_service
         self.app.dependency_overrides[get_market_service] = lambda: self.market_service
         self.app.dependency_overrides[get_knowledge_service] = lambda: self.knowledge_service
-        # 后端 get_optional_principal 在携带 Authorization 时直接调用 get_auth_service(request)，
-        # 不经过依赖注入；这里用同一认证 Service 复现其行为（见 Day 9 记录“测试环境发现项”）。
-        self.app.dependency_overrides[get_optional_principal] = self._optional_principal
-
-    async def _optional_principal(self, request: Request, authorization: str | None = Header(default=None)) -> Any:
-        if not authorization:
-            return None
-        scheme, _, token = authorization.partition(" ")
-        if scheme.lower() != "bearer" or not token.strip():
-            raise ApiError(401, 40102, "Token 无效")
-        return await self.auth.service.authenticate(token.strip())
 
     @staticmethod
     def _extract(response) -> tuple[int, str]:

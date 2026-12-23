@@ -272,9 +272,21 @@ class MultiProviderGateway:
                         await self._budget.release(request_id)  # type: ignore[union-attr]
                     raise
                 continue
-            result = replace(result, provider=provider.name)
+            usage = result.usage or {}
+            price = self._price_for(provider, result.model)
+            estimated_cost = price.cost(
+                input_tokens=int(usage.get("prompt_tokens") or input_tokens),
+                output_tokens=int(usage.get("completion_tokens") or max(len(result.content), 1)),
+                cached_input_tokens=int(usage.get("cached_tokens") or 0),
+                image_tokens=0,
+            )
+            result = replace(
+                result,
+                provider=provider.name,
+                estimated_cost=float(estimated_cost),
+                price_version=price.version,
+            )
             if request_id is not None and self._budget is not None:
-                usage = result.usage or {}
                 await self._budget.settle(
                     request_id,
                     input_tokens=int(usage.get("prompt_tokens") or input_tokens),

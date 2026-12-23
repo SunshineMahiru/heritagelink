@@ -50,9 +50,13 @@ async function handleLogout() {
           <template v-if="auth.user?.role === 'buyer'">
             <router-link :to="{ name: 'buyer-browse' }" class="nav-link" active-class="active">作品浏览</router-link>
           </template>
-          <template v-else>
+          <template v-else-if="auth.user?.role === 'inheritor'">
             <router-link :to="{ name: 'works' }" class="nav-link" active-class="active">作品管理</router-link>
             <router-link :to="{ name: 'work-upload' }" class="nav-link" active-class="active">上传作品</router-link>
+          </template>
+          <template v-if="auth.user?.role === 'inheritor' || auth.user?.role === 'buyer'">
+            <router-link :to="{ name: 'interests' }" class="nav-link" active-class="active">对接意向</router-link>
+            <router-link :to="{ name: 'notifications' }" class="nav-link" active-class="active">通知</router-link>
           </template>
         </nav>
       </div>

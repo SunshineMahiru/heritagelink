@@ -18,6 +18,7 @@ from app.db.agent_store import SqlAlchemyAgentStore
 from app.db.knowledge_store import SqlAlchemyKnowledgeStore
 from app.db.market_store import SqlAlchemyMarketStore
 from app.db.publish_store import SqlAlchemyPublishStore
+from app.db.quota_store import build_task_active_counter
 from app.db.session import Database
 from app.db.task_store import SqlAlchemyTaskStore
 from app.llm.router import BudgetContext, MultiProviderGateway, build_gateway_from_settings_v2
@@ -27,11 +28,10 @@ from app.services.inference import HttpInferenceClient, MissingInferenceClient
 from app.services.knowledge import KnowledgeService
 from app.services.market import MarketService
 from app.services.publish import PublishService
+from app.services.quota import TaskQuotaService
 from app.services.tasks import TaskService
 from app.services.ws_events import WsEventPublisher
 from app.worker.runner import RedisStreamTaskQueue
-
-_UNSET = object()
 
 _UNSET = object()
 
@@ -77,11 +77,14 @@ def build_agent_stack(
     llm: Any = _UNSET,
     inference: Any = _UNSET,
     publish_service: PublishService | None = None,
+    limiter: Any | None = None,
+    metrics: Any | None = None,
 ) -> AgentStack:
     from app.services.ws_events import build_event_bus
     from app.storage.objects import build_object_storage
 
     resolved_clock = clock or (lambda: datetime.now(UTC))
+    task_quota = TaskQuotaService(limiter, build_task_active_counter(database)) if limiter is not None else None
     object_storage = storage or build_object_storage(settings)
     event_publisher = publisher or WsEventPublisher(build_event_bus(settings), clock=resolved_clock)
     url_signer = object_storage.sign_stored_url
@@ -128,6 +131,7 @@ def build_agent_stack(
         url_signer=url_signer,
         budget_context_factory=budget_factory,
         clock=resolved_clock,
+        metrics=metrics,
     )
     registry = ToolRegistry.with_default_contracts()
     handlers.register(registry)
@@ -140,7 +144,7 @@ def build_agent_stack(
         handlers=handlers,
         clock=resolved_clock,
     )
-    agent_service = AgentService(store, runtime, publisher=event_publisher, clock=resolved_clock)
+    agent_service = AgentService(store, runtime, publisher=event_publisher, clock=resolved_clock, quota=task_quota)
     resolved_publish_service.bind_session_starter(agent_service)
 
     task_store = SqlAlchemyTaskStore(database)
@@ -157,6 +161,7 @@ def build_agent_stack(
         task_store,
         enqueue=enqueue,
         clock=resolved_clock,
+        quota=task_quota,
     )
     return AgentStack(
         store=store,

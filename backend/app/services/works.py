@@ -16,6 +16,7 @@ from typing import Any, Protocol
 
 from app.core.errors import ApiError
 from app.core.permissions import is_public_work, require_inheritor, require_owner, require_role
+from app.core.rate_limit import RateLimiter
 from app.schemas.works import (
     CRAFT_SUB_TYPES,
     DELETABLE_STATUSES,
@@ -38,6 +39,8 @@ MINE_SORTS = {
     **PUBLIC_SORTS,
     "updated_at_desc": "updated_at DESC, id DESC",
 }
+CREATE_WORK_HOURLY_LIMIT = 20
+CREATE_WORK_WINDOW_SECONDS = 3600
 
 
 def format_decimal(value: Decimal | None) -> str | None:
@@ -215,10 +218,18 @@ class WorksStore(Protocol):
 class WorksService:
     """作品创建、编辑、删除、下架、详情与列表查询。"""
 
-    def __init__(self, store: WorksStore, *, clock: Any | None = None, url_signer: UrlSigner | None = None) -> None:
+    def __init__(
+        self,
+        store: WorksStore,
+        *,
+        clock: Any | None = None,
+        url_signer: UrlSigner | None = None,
+        limiter: RateLimiter | None = None,
+    ) -> None:
         self._store = store
         self._clock = clock or (lambda: datetime.now(UTC))
         self._url_signer = url_signer
+        self._limiter = limiter
 
     @property
     def url_signer(self) -> UrlSigner | None:
@@ -257,6 +268,11 @@ class WorksService:
     async def create(self, principal: Any, payload: WorkCreateRequest) -> tuple[WorkRecord, list[WorkImageRecord]]:
         profile_id, _ = await self._require_profile(principal)
         await self._validate_upload_images(payload.image_ids, principal.user.id, require_unbound=True)
+        limit_key = f"works:create:{principal.user.id}"
+        if self._limiter is not None:
+            preview = await self._limiter.peek(limit_key, CREATE_WORK_HOURLY_LIMIT, CREATE_WORK_WINDOW_SECONDS)
+            if not preview.allowed:
+                raise ApiError(429, 42901, "创建作品过于频繁，请稍后再试", headers=preview.headers())
         record = await self._store.create_work(
             inheritor_id=profile_id,
             owner_user_id=principal.user.id,
@@ -267,6 +283,8 @@ class WorksService:
             style_tags=list(payload.style_tags),
             image_ids=list(payload.image_ids),
         )
+        if self._limiter is not None:
+            await self._limiter.consume(limit_key, CREATE_WORK_HOURLY_LIMIT, CREATE_WORK_WINDOW_SECONDS)
         return record, await self._store.images_for_work(record.id)
 
     async def get_detail(self, principal: Any | None, work_id: int) -> tuple[WorkRecord, list[WorkImageRecord]]:

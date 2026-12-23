@@ -49,6 +49,6 @@ pytest tests/api
 - 对象不存在或不可见：期望 HTTP 404 与 `40401`。
 - 未配置数据库（`database_url=None`）：业务接口返回 HTTP 503 与 `50301`。
 
-## 已知环境差异（2026-12-23 记录）
+## 已知事项（2026-12-23 更新）
 
-- 后端 `app/api/works.py` 的 `get_optional_principal` 在携带 `Authorization` 时直接调用 `get_auth_service(request)`，不经过 FastAPI 依赖注入；在无数据库的测试环境里，公开详情接口带 Token 访问会绕过 `get_auth_service` 的测试覆盖而返回 `50301`。`api_support.py` 用同一认证 Service 覆盖 `get_optional_principal` 以复现其行为，未修改后端源码；是否把该函数改为 `Depends(get_auth_service)` 由后端负责人决定。
+- 后端 `app/api/works.py` 的 `get_optional_principal` 已改为通过 `Depends(get_auth_service)` 获取认证 Service，公开详情接口带 Token 访问可在测试环境正确复用认证依赖覆盖；`api_support.py` 中对应的临时覆盖已移除。

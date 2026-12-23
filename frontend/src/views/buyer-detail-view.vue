@@ -154,6 +154,10 @@ function goBrowse() {
   void router.push({ name: "buyer-browse" });
 }
 
+function goInterests() {
+  void router.push({ name: "interests" });
+}
+
 onMounted(() => {
   void loadWork();
 });
@@ -166,7 +170,10 @@ onMounted(() => {
         <h1 class="page-title">作品详情与对接意向</h1>
         <p class="page-desc">买家仅可查看已发布作品并提交对接意向；联系方式仅意向参与者与管理员可见。</p>
       </div>
-      <el-button @click="goBrowse">返回作品浏览</el-button>
+      <div class="flex-row">
+        <el-button data-testid="view-interests-button" @click="goInterests">我的对接意向</el-button>
+        <el-button @click="goBrowse">返回作品浏览</el-button>
+      </div>
     </div>
 
     <el-alert v-if="errorMessage" type="error" :closable="false" class="mb-16" :title="errorMessage">
@@ -278,7 +285,12 @@ onMounted(() => {
             <span>→</span>
             <el-tag type="info">closed 已关闭</el-tag>
           </div>
-          <el-button class="mt-12" size="small" @click="submitted = null">继续提交新的意向</el-button>
+          <div class="flex-row mt-12">
+            <el-button size="small" @click="submitted = null">继续提交新的意向</el-button>
+            <el-button size="small" type="primary" plain data-testid="view-sent-interests" @click="goInterests">
+              查看我的对接意向
+            </el-button>
+          </div>
         </div>
 
         <el-form v-else label-position="top" class="mt-12">

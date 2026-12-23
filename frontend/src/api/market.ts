@@ -3,6 +3,8 @@ import type {
   ConfirmPricingRequest,
   Intention,
   IntentionCreateRequest,
+  IntentionReply,
+  IntentionStatusUpdateRequest,
   MarketMatch,
   MarketTrend,
   Page,
@@ -41,6 +43,42 @@ export const marketApi = {
       method: "POST",
       body: payload,
       idempotencyKey: generateIdempotencyKey("work-intention"),
+    });
+  },
+  listReceivedIntentions(query: {
+    status?: string;
+    work_id?: number;
+    sort?: "created_at_desc" | "updated_at_desc" | "created_at_asc";
+    page?: number;
+    page_size?: number;
+  }): Promise<Page<Intention>> {
+    return request<Page<Intention>>("/market/interests/received", { query });
+  },
+  listSentIntentions(query: {
+    status?: string;
+    work_id?: number;
+    sort?: "created_at_desc" | "updated_at_desc" | "created_at_asc";
+    page?: number;
+    page_size?: number;
+  }): Promise<Page<Intention>> {
+    return request<Page<Intention>>("/market/interests/sent", { query });
+  },
+  getIntention(intentionId: number): Promise<Intention> {
+    return request<Intention>(`/market/interests/${intentionId}`);
+  },
+  replyIntention(intentionId: number, message: string): Promise<IntentionReply> {
+    return request<IntentionReply>(`/market/interests/${intentionId}/replies`, {
+      method: "POST",
+      body: { message },
+    });
+  },
+  updateIntentionStatus(
+    intentionId: number,
+    payload: IntentionStatusUpdateRequest,
+  ): Promise<Intention> {
+    return request<Intention>(`/market/interests/${intentionId}/status`, {
+      method: "PATCH",
+      body: payload,
     });
   },
 };
