@@ -95,7 +95,7 @@ export const useAuthStore = defineStore("auth", () => {
 
   const isAuthenticated = computed(() => accessToken.value !== null);
   const role = computed(() => user.value?.role ?? null);
-  const homePath = computed(() => "/works");
+  const homePath = computed(() => (user.value?.role === "buyer" ? "/buyer/works" : "/works"));
 
   return {
     accessToken,

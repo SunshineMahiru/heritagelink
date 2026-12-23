@@ -82,6 +82,14 @@ function goReport(row: WorkListItem) {
   void router.push({ name: "analysis-report", params: { workId: row.id } });
 }
 
+function goMarket(row: WorkListItem) {
+  void router.push({ name: "market-match", params: { workId: row.id } });
+}
+
+function goPublish(row: WorkListItem) {
+  void router.push({ name: "copy-publish", params: { workId: row.id } });
+}
+
 function rowActionLabel(status: string): string {
   if (status === "analyzing") {
     return "查看进度";
@@ -195,12 +203,27 @@ onMounted(() => {
               {{ formatDateTime(row.updated_at) }}
             </template>
           </el-table-column>
-          <el-table-column label="操作" width="120" fixed="right">
+          <el-table-column label="操作" width="210" fixed="right">
             <template #default="{ row }">
-              <el-button v-if="row.status !== 'draft'" link type="primary" @click="goReport(row as WorkListItem)">
-                {{ rowActionLabel(row.status) }}
-              </el-button>
-              <span v-else class="muted small">草稿（只读）</span>
+              <template v-if="row.status === 'draft'">
+                <span class="muted small">草稿（只读）</span>
+              </template>
+              <template v-else>
+                <el-button link type="primary" @click="goReport(row as WorkListItem)">
+                  {{ rowActionLabel(row.status) }}
+                </el-button>
+                <el-button v-if="row.status === 'analyzed'" link type="primary" @click="goMarket(row as WorkListItem)">
+                  市场匹配
+                </el-button>
+                <el-button
+                  v-if="row.status === 'matched' || row.status === 'published'"
+                  link
+                  type="primary"
+                  @click="goPublish(row as WorkListItem)"
+                >
+                  文案发布
+                </el-button>
+              </template>
             </template>
           </el-table-column>
         </el-table>
