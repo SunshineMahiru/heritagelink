@@ -257,9 +257,7 @@ def test_demo_script_end_to_end_on_real_stack(clean_db, redis_url, clean_redis, 
                 assert notifications.status_code == 200
                 assert notifications.json()["data"]["unread_count"] == 1
                 notification_id = notifications.json()["data"]["items"][0]["notification_id"]
-                marked = await client.put(
-                    f"/api/v1/notifications/{notification_id}/read", headers=inheritor_headers
-                )
+                marked = await client.put(f"/api/v1/notifications/{notification_id}/read", headers=inheritor_headers)
                 assert marked.status_code == 200 and marked.json()["data"]["is_read"] is True
 
                 received = await client.get("/api/v1/market/interests/received", headers=inheritor_headers)
@@ -294,15 +292,19 @@ def test_demo_script_end_to_end_on_real_stack(clean_db, redis_url, clean_redis, 
 
                 async with database.session_factory() as session:
                     counts = (
-                        await session.execute(
-                            text(
-                                "SELECT (SELECT COUNT(*) FROM connection_intentions) AS intentions, "
-                                "(SELECT COUNT(*) FROM intention_replies) AS replies, "
-                                "(SELECT COUNT(*) FROM notifications) AS notifications, "
-                                "(SELECT COUNT(*) FROM publish_records WHERE status = 'published') AS publishes"
+                        (
+                            await session.execute(
+                                text(
+                                    "SELECT (SELECT COUNT(*) FROM connection_intentions) AS intentions, "
+                                    "(SELECT COUNT(*) FROM intention_replies) AS replies, "
+                                    "(SELECT COUNT(*) FROM notifications) AS notifications, "
+                                    "(SELECT COUNT(*) FROM publish_records WHERE status = 'published') AS publishes"
+                                )
                             )
                         )
-                    ).mappings().one()
+                        .mappings()
+                        .one()
+                    )
                     assert (
                         counts["intentions"] == 1
                         and counts["replies"] == 1
