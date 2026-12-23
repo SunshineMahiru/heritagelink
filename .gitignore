@@ -61,6 +61,10 @@ htmlcov/
 # ===== Docker =====
 docker-compose.override.yml
 
+# ===== 部署运行时产物（镜像版本记录与数据库备份，不入库） =====
+deploy/releases/
+deploy/backups/
+
 # ===== 临时文件 =====
 tmp/
 temp/

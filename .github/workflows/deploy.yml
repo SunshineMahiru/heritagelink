@@ -1,0 +1,177 @@
+name: Deploy
+
+on:
+  workflow_dispatch:
+    inputs:
+      action:
+        description: "deploy 发布新版本 / rollback 回滚到上一版本"
+        type: choice
+        options:
+          - deploy
+          - rollback
+        default: deploy
+      version:
+        description: "发布版本标识（如 sha-xxxxxxxxxxxx 或 git 短 sha；deploy 时必填）"
+        required: false
+        default: ""
+        type: string
+      backend_image:
+        description: "后端镜像引用（默认 ghcr.io/<owner>/heritagelink-backend:<version>，建议填发布清单中的 digest）"
+        required: false
+        default: ""
+        type: string
+      worker_image:
+        description: "Worker 镜像引用（默认 ghcr.io/<owner>/heritagelink-worker:<version>）"
+        required: false
+        default: ""
+        type: string
+      frontend_image:
+        description: "前端镜像引用（默认 ghcr.io/<owner>/heritagelink-frontend:<version>）"
+        required: false
+        default: ""
+        type: string
+      dry_run:
+        description: "仅校验并输出部署计划，不连接服务器（默认开启）"
+        required: false
+        type: boolean
+        default: true
+
+permissions:
+  contents: read
+
+concurrency:
+  group: deploy-production
+  cancel-in-progress: false
+
+jobs:
+  validate:
+    name: Validate scripts and compose
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Check deploy scripts syntax
+        run: bash -n deploy/scripts/*.sh
+
+      - name: Validate compose configuration
+        env:
+          APP_BASE_URL: https://example.invalid
+          CORS_ORIGINS: https://example.invalid
+          POSTGRES_PASSWORD: ci-placeholder-postgres
+          REDIS_PASSWORD: ci-placeholder-redis
+          MINIO_ROOT_USER: ci-placeholder
+          MINIO_ROOT_PASSWORD: ci-placeholder-minio
+          GRAFANA_ADMIN_PASSWORD: ci-placeholder-grafana
+        run: |
+          docker compose -f docker-compose.yml config -q
+          docker compose -f docker-compose.yml --profile model config -q
+
+  deploy:
+    name: ${{ inputs.action }} (production)
+    needs: validate
+    runs-on: ubuntu-latest
+    environment: production
+    steps:
+      - uses: actions/checkout@v4
+
+      - name: Resolve target images
+        id: target
+        env:
+          ACTION: ${{ inputs.action }}
+          VERSION: ${{ inputs.version }}
+          BACKEND_INPUT: ${{ inputs.backend_image }}
+          WORKER_INPUT: ${{ inputs.worker_image }}
+          FRONTEND_INPUT: ${{ inputs.frontend_image }}
+          REPO_OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          owner="${REPO_OWNER,,}"
+          backend=""
+          worker=""
+          frontend=""
+          if [ "${ACTION}" = "deploy" ]; then
+            if ! [[ "${VERSION}" =~ ^[A-Za-z0-9._-]{1,80}$ ]]; then
+              echo "::error::deploy 需要合法的 version（字母、数字、点、下划线、短横线，1-80 字符）"
+              exit 1
+            fi
+            backend="${BACKEND_INPUT:-ghcr.io/${owner}/heritagelink-backend:${VERSION}}"
+            worker="${WORKER_INPUT:-ghcr.io/${owner}/heritagelink-worker:${VERSION}}"
+            frontend="${FRONTEND_INPUT:-ghcr.io/${owner}/heritagelink-frontend:${VERSION}}"
+            for ref in "${backend}" "${worker}" "${frontend}"; do
+              if ! [[ "${ref}" =~ ^[A-Za-z0-9._/@:-]+$ && ${#ref} -le 300 ]]; then
+                echo "::error::镜像引用含非法字符或过长：${ref}"
+                exit 1
+              fi
+            done
+          fi
+          {
+            echo "version=${VERSION}"
+            echo "backend=${backend}"
+            echo "worker=${worker}"
+            echo "frontend=${frontend}"
+          } >> "$GITHUB_OUTPUT"
+
+      - name: Show deployment plan (dry-run)
+        if: inputs.dry_run
+        env:
+          ACTION: ${{ inputs.action }}
+          TARGET_VERSION: ${{ steps.target.outputs.version }}
+          BACKEND_REF: ${{ steps.target.outputs.backend }}
+          WORKER_REF: ${{ steps.target.outputs.worker }}
+          FRONTEND_REF: ${{ steps.target.outputs.frontend }}
+        run: |
+          set -euo pipefail
+          {
+            echo "### 部署计划（dry-run，未连接服务器）"
+            echo "- action：\`${ACTION}\`"
+            echo "- version：\`${TARGET_VERSION:-（rollback 不需要）}\`"
+            echo "- backend：\`${BACKEND_REF:-（使用主机 previous.env 中的版本）}\`"
+            echo "- worker：\`${WORKER_REF:-（使用主机 previous.env 中的版本）}\`"
+            echo "- frontend：\`${FRONTEND_REF:-（使用主机 previous.env 中的版本）}\`"
+            echo "- 实际执行前需在仓库 Settings → Environments 配置 production 审批人，并在 Secrets 配置 ECS_HOST、ECS_USER、ECS_SSH_KEY、ECS_APP_DIR；主机需已部署仓库脚本并以 docker login ghcr.io 配置镜像拉取凭据。"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Apply deployment over SSH
+        if: ${{ !inputs.dry_run }}
+        env:
+          DEPLOY_ACTION: ${{ inputs.action }}
+          TARGET_VERSION: ${{ steps.target.outputs.version }}
+          BACKEND_REF: ${{ steps.target.outputs.backend }}
+          WORKER_REF: ${{ steps.target.outputs.worker }}
+          FRONTEND_REF: ${{ steps.target.outputs.frontend }}
+          ECS_HOST: ${{ secrets.ECS_HOST }}
+          ECS_USER: ${{ secrets.ECS_USER }}
+          ECS_SSH_KEY: ${{ secrets.ECS_SSH_KEY }}
+          ECS_APP_DIR: ${{ secrets.ECS_APP_DIR }}
+        run: |
+          set -euo pipefail
+          for name in ECS_HOST ECS_USER ECS_SSH_KEY ECS_APP_DIR; do
+            if [ -z "${!name:-}" ]; then
+              echo "::error::缺少 Secrets：${name}，请先在仓库 Secrets 中配置后再关闭 dry_run"
+              exit 1
+            fi
+          done
+          case "${DEPLOY_ACTION}" in
+            deploy | rollback) ;;
+            *)
+              echo "::error::不支持的 action：${DEPLOY_ACTION}"
+              exit 1
+              ;;
+          esac
+          if ! [[ "${ECS_APP_DIR}" =~ ^/[A-Za-z0-9._/-]+$ ]]; then
+            echo "::error::ECS_APP_DIR 必须为仅含字母、数字、点、下划线、短横线与斜杠的绝对路径"
+            exit 1
+          fi
+          install -m 700 -d "${HOME}/.ssh"
+          trap 'rm -f "${HOME}/.ssh/deploy_key"' EXIT
+          printf '%s\n' "${ECS_SSH_KEY}" > "${HOME}/.ssh/deploy_key"
+          chmod 600 "${HOME}/.ssh/deploy_key"
+          if [ "${DEPLOY_ACTION}" = "deploy" ]; then
+            remote_cmd="cd '${ECS_APP_DIR}' && bash deploy/scripts/deploy.sh --version '${TARGET_VERSION}' --backend-image '${BACKEND_REF}' --worker-image '${WORKER_REF}' --frontend-image '${FRONTEND_REF}'"
+          else
+            remote_cmd="cd '${ECS_APP_DIR}' && bash deploy/scripts/rollback.sh"
+          fi
+          ssh -i "${HOME}/.ssh/deploy_key" \
+            -o StrictHostKeyChecking=accept-new \
+            -o UserKnownHostsFile="${HOME}/.ssh/known_hosts" \
+            "${ECS_USER}@${ECS_HOST}" "${remote_cmd}"
