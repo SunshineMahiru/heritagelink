@@ -293,7 +293,7 @@ async function handleRegister() {
     </section>
 
     <section class="auth-panel">
-      <div class="auth-card">
+      <div class="auth-card" data-testid="auth-card">
         <el-tabs v-model="mode" class="auth-tabs">
           <el-tab-pane label="登录" name="login" />
           <el-tab-pane label="注册" name="register" />
@@ -301,11 +301,17 @@ async function handleRegister() {
 
         <el-form v-if="mode === 'login'" label-position="top" @submit.prevent="handleLogin">
           <el-form-item label="登录标识" required>
-            <el-input v-model="loginForm.identifier" placeholder="用户名 / 手机号 / 邮箱" maxlength="100" />
+            <el-input
+              v-model="loginForm.identifier"
+              data-testid="login-identifier"
+              placeholder="用户名 / 手机号 / 邮箱"
+              maxlength="100"
+            />
           </el-form-item>
           <el-form-item label="密码" required>
             <el-input
               v-model="loginForm.password"
+              data-testid="login-password"
               type="password"
               show-password
               placeholder="8～64 位，至少包含字母和数字"
@@ -313,7 +319,14 @@ async function handleRegister() {
             />
             <div class="form-help">登录失败统一提示“登录标识或密码错误”，不暴露账号是否存在</div>
           </el-form-item>
-          <el-button type="primary" size="large" class="full-width" :loading="submitting" @click="handleLogin">
+          <el-button
+            type="primary"
+            size="large"
+            class="full-width"
+            data-testid="login-submit"
+            :loading="submitting"
+            @click="handleLogin"
+          >
             登录
           </el-button>
           <div class="flex-between mt-16 small muted">

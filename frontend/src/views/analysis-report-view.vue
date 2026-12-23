@@ -153,6 +153,10 @@ function goWorks() {
   void router.push({ name: "works" });
 }
 
+function goMarket() {
+  void router.push({ name: "market-match", params: { workId: workId.value } });
+}
+
 function retryTask() {
   void pollOnce();
 }
@@ -172,7 +176,7 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="page-container">
+  <div class="page-container" data-testid="analysis-report-root">
     <div class="page-header">
       <div>
         <h1 class="page-title">分析报告</h1>
@@ -183,7 +187,16 @@ onMounted(() => {
           </el-tag>
         </p>
       </div>
-      <el-button @click="goWorks">返回作品管理</el-button>
+      <div class="flex-row">
+        <el-button
+          v-if="result && work && ['analyzed', 'matched', 'published', 'archived'].includes(work.status)"
+          type="primary"
+          @click="goMarket"
+        >
+          市场匹配与定价
+        </el-button>
+        <el-button @click="goWorks">返回作品管理</el-button>
+      </div>
     </div>
 
     <el-alert v-if="errorMessage" type="error" :closable="false" class="mb-16" :title="errorMessage">
