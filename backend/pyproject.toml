@@ -37,6 +37,9 @@ dev = [
 [tool.setuptools.packages.find]
 include = ["app*"]
 
+[tool.setuptools.package-data]
+app = ["agent/prompts/*/*.md"]
+
 [tool.black]
 line-length = 120
 target-version = ["py311"]
