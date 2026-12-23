@@ -79,8 +79,9 @@ def test_upload_and_work_sql_roundtrip_with_signed_urls(clean_db, tmp_path) -> N
             assert row["owner_user_id"] == user_id and row["purpose"] == "work" and row["work_id"] is None
             assert row["file_size"] > 0 and len(row["sha256"]) == 64
 
+            fixed_now = datetime(2026, 12, 22, 10, 0, tzinfo=UTC)
             works_service = WorksService(
-                SqlAlchemyWorksStore(database), url_signer=storage.sign_stored_url, clock=lambda: datetime.now(UTC)
+                SqlAlchemyWorksStore(database), url_signer=storage.sign_stored_url, clock=lambda: fixed_now
             )
             record, images = await works_service.create(
                 principal,
