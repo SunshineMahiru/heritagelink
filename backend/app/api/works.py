@@ -31,7 +31,8 @@ def get_works_service(request: Request) -> WorksService:
         raise ApiError(503, 50301, "数据库服务暂不可用")
     storage = getattr(request.app.state, "object_storage", None)
     signer = storage.sign_stored_url if storage is not None else None
-    return WorksService(SqlAlchemyWorksStore(database), url_signer=signer)
+    limiter = getattr(request.app.state, "rate_limiter", None)
+    return WorksService(SqlAlchemyWorksStore(database), url_signer=signer, limiter=limiter)
 
 
 def get_upload_service(request: Request) -> UploadService:

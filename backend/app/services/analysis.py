@@ -90,12 +90,14 @@ class AnalysisService:
         *,
         enqueue: Callable[[int], Awaitable[None]] | None = None,
         clock: Callable[[], datetime] | None = None,
+        quota: Any | None = None,
     ) -> None:
         self._store = store
         self._tasks = task_service
         self._task_lookup = task_lookup
         self._enqueue = enqueue
         self._clock = clock or (lambda: datetime.now(UTC))
+        self._quota = quota
 
     async def _serialize_with_session(self, task: TaskRecord) -> dict[str, Any]:
         payload = task.payload or {}
@@ -135,6 +137,8 @@ class AnalysisService:
         )
         if active is not None:
             return await self._serialize_with_session(active)
+        if self._quota is not None:
+            await self._quota.check(principal.user.id)
 
         now = self._clock()
         session = await self._store.create_session(
@@ -188,6 +192,8 @@ class AnalysisService:
         context = dict(session.context or {})
         context["task_id"] = task.id
         session = await self._store.update_session(session.id, {"context": context}, now=self._clock())
+        if self._quota is not None:
+            await self._quota.record(principal.user.id)
         if self._enqueue is not None:
             try:
                 await asyncio.wait_for(self._enqueue(task.id), timeout=2.0)

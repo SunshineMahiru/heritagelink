@@ -381,12 +381,14 @@ class AgentService:
         publisher: ProgressPublisher | None = None,
         clock: Callable[[], datetime] | None = None,
         background: bool = True,
+        quota: Any | None = None,
     ) -> None:
         self._store = store
         self._executor = executor
         self._publisher = publisher
         self._clock = clock or (lambda: datetime.now(UTC))
         self._background = background
+        self._quota = quota
         self._tasks: set[asyncio.Task[Any]] = set()
 
     # ------------------------------------------------------------------ 任务调度
@@ -456,6 +458,8 @@ class AgentService:
                 raise ApiError(404, 40401, "资源不存在")
             require_owner(principal, work.inheritor_user_id)
 
+        if self._quota is not None:
+            await self._quota.check(principal.user.id)
         from app.agent.prompt_registry import get_prompt
 
         prompt_version = get_prompt(session_type).prompt_version
@@ -478,6 +482,8 @@ class AgentService:
                 session.id, {"last_message_preview": payload.message[:100]}, now=now
             )
         await self._publish_progress(session, status="active", phase="queued", current_step="排队中", progress=0.0)
+        if self._quota is not None:
+            await self._quota.record(principal.user.id)
         self._schedule(self._run_safe(session.id, {"message": payload.message}))
         return serialize_session(session)
 
@@ -493,6 +499,8 @@ class AgentService:
         require_owner(principal, work.inheritor_user_id)
         if work.status != "matched":
             raise ApiError(409, 40903, "作品当前状态不允许生成文案")
+        if self._quota is not None:
+            await self._quota.check(principal.user.id)
         from app.agent.prompt_registry import get_prompt
 
         now = self._clock()
@@ -515,6 +523,8 @@ class AgentService:
         await self._publish_progress(
             session, status="active", phase="copywriting", current_step="准备生成文案", progress=0.05
         )
+        if self._quota is not None:
+            await self._quota.record(principal.user.id)
         self._schedule(self._run_safe(session.id, {"versions": list(versions), "instructions": instructions}))
         return serialize_session(session)
 
@@ -637,6 +647,8 @@ class AgentService:
             raise ApiError(409, 40903, "仅 active 会话可发送消息")
         if payload.expected_phase is not None and payload.expected_phase != session.phase:
             raise ApiError(409, 40903, "会话阶段已变化，请刷新后重试")
+        if self._quota is not None:
+            await self._quota.check(principal.user.id)
         now = self._clock()
         message = await self._store.add_message(
             session_id=session.id, sender="user", content=payload.message, content_type="text", now=now
@@ -646,6 +658,8 @@ class AgentService:
         if session.session_type == "chat":
             updates.update({"phase": "generating", "current_step": "生成回复"})
             updated = await self._store.update_session(session.id, updates, now=now)
+            if self._quota is not None:
+                await self._quota.record(principal.user.id)
             self._schedule(self._run_safe(session.id, {"message": payload.message}))
             return {"message": serialize_message(message), "session": serialize_session(updated)}
         if session.phase == "waiting_pricing_inputs":
@@ -660,6 +674,8 @@ class AgentService:
                 }
             )
             updated = await self._store.update_session(session.id, updates, now=now)
+            if self._quota is not None:
+                await self._quota.record(principal.user.id)
             self._schedule(self._resume_safe(session.id, {"action": "submit_pricing_inputs", "pricing_inputs": inputs}))
             return {"message": serialize_message(message), "session": serialize_session(updated)}
         if session.phase == "waiting_craft_confirmation":
@@ -674,6 +690,8 @@ class AgentService:
                 }
             )
             updated = await self._store.update_session(session.id, updates, now=now)
+            if self._quota is not None:
+                await self._quota.record(principal.user.id)
             self._schedule(self._resume_safe(session.id, {"action": "confirm_craft", **craft}))
             return {"message": serialize_message(message), "session": serialize_session(updated)}
         await self._store.update_session(session.id, {"last_message_preview": payload.message[:100]}, now=now)
@@ -782,6 +800,8 @@ class AgentService:
                 raise ApiError(400, 40001, "定价确认通过时必须明确 needs_copywriting")
         elif payload.needs_copywriting is not None:
             raise ApiError(400, 40001, "仅定价确认通过时可提供 needs_copywriting")
+        if self._quota is not None:
+            await self._quota.check(principal.user.id)
         now = self._clock()
         human_input = {
             "action": payload.action,
@@ -793,6 +813,8 @@ class AgentService:
         result = await self._executor.resume(session_id, human_input)
         if result is None:
             raise ApiError(500, 50001, "确认处理失败")
+        if self._quota is not None:
+            await self._quota.record(principal.user.id)
         updated = await self._store.get_session(session_id)
         assert updated is not None
         return {
@@ -837,6 +859,8 @@ class AgentService:
         session = await self._load_session(principal, session_id, allow_admin=False)
         if session.status not in {"interrupted", "paused"}:
             raise ApiError(409, 40903, "仅 interrupted 或 paused 会话可恢复")
+        if self._quota is not None:
+            await self._quota.check(principal.user.id)
         phase = session.resumable_phase or session.phase
         now = self._clock()
         updated = await self._store.update_session(
@@ -849,6 +873,8 @@ class AgentService:
             },
             now=now,
         )
+        if self._quota is not None:
+            await self._quota.record(principal.user.id)
         self._schedule(self._resume_safe(session.id, {"action": "resume"}))
         return serialize_session(updated)
 

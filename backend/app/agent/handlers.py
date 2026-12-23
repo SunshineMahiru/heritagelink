@@ -140,6 +140,7 @@ class AgentToolHandlers:
         url_signer: Callable[[str | None], str | None] | None = None,
         budget_context_factory: Callable[[int, int | None], Any] | None = None,
         clock: Callable[[], datetime] | None = None,
+        metrics: Any | None = None,
     ) -> None:
         self._works = works
         self._market = market
@@ -152,6 +153,7 @@ class AgentToolHandlers:
         self._url_signer = url_signer
         self._budget_context_factory = budget_context_factory
         self._clock = clock or (lambda: datetime.now(UTC))
+        self._metrics = metrics
 
     def register(self, registry: ToolRegistry) -> None:
         registry.register_handler("analyze_work_image", self.analyze_work_image)
@@ -170,6 +172,29 @@ class AgentToolHandlers:
     def _llm_error_message(exc: Exception) -> str:
         return str(exc)[:300] or type(exc).__name__
 
+    def _observe_llm_success(self, result: LLMResult) -> None:
+        if self._metrics is None:
+            return
+        try:
+            self._metrics.observe_llm(
+                provider=result.provider or "default",
+                model=result.model,
+                success=True,
+                usage=result.usage,
+                cost=result.estimated_cost,
+                price_version=result.price_version,
+            )
+        except Exception:  # noqa: BLE001 - 指标写入失败不影响模型结果返回
+            return
+
+    def _observe_llm_failure(self) -> None:
+        if self._metrics is None:
+            return
+        try:
+            self._metrics.observe_llm(provider="gateway", model="unknown", success=False)
+        except Exception:  # noqa: BLE001
+            return
+
     async def _chat_text(
         self,
         messages: list[dict[str, Any]],
@@ -184,16 +209,22 @@ class AgentToolHandlers:
             if self._budget_context_factory is not None and user_id is not None:
                 context = self._budget_context_factory(user_id, session_id)
                 try:
-                    return await self._llm.chat_text(messages, budget_context=context, **kwargs)
+                    result = await self._llm.chat_text(messages, budget_context=context, **kwargs)
                 except TypeError as exc:
                     if "budget_context" not in str(exc):
                         raise
-            return await self._llm.chat_text(messages, **kwargs)
+                    result = await self._llm.chat_text(messages, **kwargs)
+            else:
+                result = await self._llm.chat_text(messages, **kwargs)
+            self._observe_llm_success(result)
+            return result
         except LLMUnavailable:
             raise
         except BudgetExceededError as exc:
+            self._observe_llm_failure()
             raise LLMBudgetExceeded(str(exc) or "会话或用户预算已达上限") from exc
         except Exception as exc:  # noqa: BLE001 - 网关异常统一视为文本模型不可用
+            self._observe_llm_failure()
             if isinstance(exc, BudgetExceededError) or type(exc).__name__ == "BudgetExceededError":
                 raise LLMBudgetExceeded(str(exc)) from exc
             raise LLMUnavailable(self._llm_error_message(exc)) from exc
@@ -205,14 +236,20 @@ class AgentToolHandlers:
             if self._budget_context_factory is not None and user_id is not None:
                 context = self._budget_context_factory(user_id, session_id)
                 try:
-                    return await self._llm.chat_vision(prompt, image_url, budget_context=context)
+                    result = await self._llm.chat_vision(prompt, image_url, budget_context=context)
                 except TypeError as exc:
                     if "budget_context" not in str(exc):
                         raise
-            return await self._llm.chat_vision(prompt, image_url)
+                    result = await self._llm.chat_vision(prompt, image_url)
+            else:
+                result = await self._llm.chat_vision(prompt, image_url)
+            self._observe_llm_success(result)
+            return result
         except BudgetExceededError as exc:
+            self._observe_llm_failure()
             raise LLMBudgetExceeded(str(exc) or "会话或用户预算已达上限") from exc
         except Exception as exc:  # noqa: BLE001
+            self._observe_llm_failure()
             if isinstance(exc, BudgetExceededError) or type(exc).__name__ == "BudgetExceededError":
                 raise LLMBudgetExceeded(str(exc)) from exc
             raise LLMUnavailable(self._llm_error_message(exc)) from exc

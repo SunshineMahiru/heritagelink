@@ -65,6 +65,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.state.ws_publisher = WsEventPublisher(app.state.ws_bus)
     app.state.ws_ticket_store = build_ticket_store(resolved.redis_url)
     app.state.ws_lookup = SqlAlchemyWsLookup(database) if database.configured else None
+    app.state.rate_limiter = build_rate_limiter(resolved)
+    app.state.metrics = MetricsRegistry()
     app.state.agent_stack = None
     app.state.agent_service = None
     app.state.analysis_service = None
@@ -74,18 +76,18 @@ def create_app(settings: Settings | None = None) -> FastAPI:
             database=database,
             storage=app.state.object_storage,
             publisher=app.state.ws_publisher,
+            limiter=app.state.rate_limiter,
+            metrics=app.state.metrics,
         )
         app.state.agent_stack = stack
         app.state.agent_service = stack.agent_service
         app.state.agent_store = stack.store
         app.state.analysis_service = stack.analysis_service
         app.state.task_queue = stack.task_queue
-    app.state.rate_limiter = build_rate_limiter(resolved)
     app.state.revocation_store = build_revocation_store(resolved)
     app.state.verification_channel = (
         StubVerificationChannel() if resolved.verification_code_provider == "stub" else None
     )
-    app.state.metrics = MetricsRegistry()
     app.state.idempotency_store = (
         SqlAlchemyIdempotencyStore(database) if database.configured else InMemoryIdempotencyStore()
     )
