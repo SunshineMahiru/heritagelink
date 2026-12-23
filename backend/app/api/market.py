@@ -24,7 +24,9 @@ def get_market_service(request: Request) -> MarketService:
     database = request.app.state.database
     if not database.configured:
         raise ApiError(503, 50301, "数据库服务暂不可用")
-    return MarketService(SqlAlchemyMarketStore(database))
+    storage = getattr(request.app.state, "object_storage", None)
+    signer = storage.sign_stored_url if storage is not None else None
+    return MarketService(SqlAlchemyMarketStore(database), url_signer=signer)
 
 
 @router.get("/trends", status_code=200)

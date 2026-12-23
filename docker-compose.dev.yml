@@ -174,11 +174,14 @@ services:
     networks:
       - heritagelink
 
-  # 以下为独立 Worker 与模型推理服务占位：镜像由后续交付任务构建后移除 profile 即可启用。
+  # 以下为独立 Worker 与模型推理服务占位：Worker 镜像可由 P4-09 Dockerfile 构建后移除 profile 启用。
   worker:
     profiles: ["reserved"]
     image: ${WORKER_IMAGE:-heritagelink-worker:dev}
-    command: ["python", "-m", "app.worker"]
+    build:
+      context: .
+      dockerfile: deploy/docker/worker.Dockerfile
+    command: ["python", "-m", "app.worker.runner"]
     environment:
       APP_ENV: development
       DATABASE_URL: postgresql+psycopg://${POSTGRES_USER:-heritagelink}:${POSTGRES_PASSWORD:-heritagelink_dev_password}@postgres:5432/${POSTGRES_DB:-heritagelink}

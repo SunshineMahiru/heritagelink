@@ -133,6 +133,19 @@ class SqlAlchemyIdempotencyStore:
         )
         async with self._database.session_factory() as session:
             try:
+                # 过期记录不再参与重放，但唯一索引仍会拦截同键插入，先清理过期占位
+                await session.execute(
+                    text(
+                        "DELETE FROM idempotency_records WHERE user_id = :user_id AND method = :method "
+                        "AND route = :route AND idempotency_key = :key AND expires_at <= now()"
+                    ),
+                    {
+                        "user_id": record.user_id,
+                        "method": record.method,
+                        "route": record.route,
+                        "key": record.idempotency_key,
+                    },
+                )
                 await session.execute(
                     query,
                     {
@@ -147,7 +160,10 @@ class SqlAlchemyIdempotencyStore:
                 await session.commit()
             except IntegrityError as exc:
                 await session.rollback()
-                raise ApiError(409, 40901, "相同幂等键的请求正在处理中") from exc
+                constraint = getattr(getattr(exc.orig, "diag", None), "constraint_name", "")
+                if constraint == "uq_idempotency_records_scope":
+                    raise ApiError(409, 40901, "相同幂等键的请求正在处理中") from exc
+                raise
 
     async def get(self, user_id: int, method: str, route: str, key: str) -> IdempotencyRecord | None:
         query = text(

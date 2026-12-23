@@ -1,0 +1,183 @@
+name: Release Images
+
+on:
+  push:
+    branches:
+      - main
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  packages: write
+
+concurrency:
+  group: release-images-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  build-images:
+    name: Image ${{ matrix.service }}
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        include:
+          - service: backend
+            dockerfile: deploy/docker/backend.Dockerfile
+            image_suffix: backend
+          - service: worker
+            dockerfile: deploy/docker/worker.Dockerfile
+            image_suffix: worker
+          - service: frontend
+            dockerfile: deploy/docker/frontend.Dockerfile
+            image_suffix: frontend
+    steps:
+      - uses: actions/checkout@v4
+
+      # 模型推理镜像待 P2-22 model/inference 服务与权重就绪后补充；当前构建 backend、worker、frontend 三个镜像。
+      - name: Resolve image names
+        id: meta
+        env:
+          REPO_OWNER: ${{ github.repository_owner }}
+        run: |
+          set -euo pipefail
+          owner="${REPO_OWNER,,}"
+          tag="sha-${GITHUB_SHA::12}"
+          echo "repo=${owner}/heritagelink-${{ matrix.image_suffix }}" >> "$GITHUB_OUTPUT"
+          echo "tag=${tag}" >> "$GITHUB_OUTPUT"
+          echo "local=heritagelink-${{ matrix.image_suffix }}:${tag}" >> "$GITHUB_OUTPUT"
+
+      - name: Build image
+        env:
+          IMAGE_LOCAL: ${{ steps.meta.outputs.local }}
+          PIP_INDEX_URL: ${{ vars.PIP_INDEX_URL }}
+          NPM_REGISTRY: ${{ vars.NPM_REGISTRY }}
+        run: |
+          set -euo pipefail
+          args=()
+          if [ -n "${PIP_INDEX_URL:-}" ]; then
+            args+=(--build-arg "PIP_INDEX_URL=${PIP_INDEX_URL}")
+          fi
+          if [ -n "${NPM_REGISTRY:-}" ]; then
+            args+=(--build-arg "NPM_REGISTRY=${NPM_REGISTRY}")
+          fi
+          docker build --pull -f "${{ matrix.dockerfile }}" -t "$IMAGE_LOCAL" "${args[@]}" .
+
+      - name: Scan image with Trivy (CRITICAL, fixed vulnerabilities)
+        uses: aquasecurity/trivy-action@0.28.0
+        with:
+          image-ref: ${{ steps.meta.outputs.local }}
+          format: sarif
+          output: trivy-${{ matrix.service }}.sarif
+          severity: CRITICAL
+          ignore-unfixed: true
+          vuln-type: os,library
+          exit-code: "1"
+
+      - name: Generate SPDX JSON SBOM
+        uses: anchore/sbom-action@v0
+        with:
+          image: ${{ steps.meta.outputs.local }}
+          format: spdx-json
+          output-file: sbom-${{ matrix.service }}.spdx.json
+          artifact-name: sbom-${{ matrix.service }}-${{ github.sha }}
+
+      - name: Log in to GHCR (conditional)
+        id: ghcr-login
+        if: github.event_name == 'push' && github.ref == 'refs/heads/main' && vars.GHCR_PUSH_ENABLED != 'false'
+        continue-on-error: true
+        uses: docker/login-action@v3
+        with:
+          registry: ghcr.io
+          username: ${{ github.actor }}
+          password: ${{ secrets.GITHUB_TOKEN }}
+
+      - name: Push image and record digest (conditional)
+        id: push
+        if: steps.ghcr-login.outcome == 'success'
+        continue-on-error: true
+        env:
+          IMAGE_LOCAL: ${{ steps.meta.outputs.local }}
+          IMAGE_REMOTE: ghcr.io/${{ steps.meta.outputs.repo }}
+          TAG: ${{ steps.meta.outputs.tag }}
+        run: |
+          set -euo pipefail
+          docker tag "$IMAGE_LOCAL" "${IMAGE_REMOTE}:${TAG}"
+          docker push "${IMAGE_REMOTE}:${TAG}"
+          digest="$(docker inspect --format='{{range .RepoDigests}}{{println .}}{{end}}' "${IMAGE_REMOTE}:${TAG}" \
+            | grep "^${IMAGE_REMOTE}@" | head -n1 | cut -d@ -f2)"
+          if [ -z "$digest" ]; then
+            echo "::error::未能从推送结果解析镜像 digest"
+            exit 1
+          fi
+          echo "digest=${digest}" >> "$GITHUB_OUTPUT"
+          printf '%s@%s\n' "$IMAGE_REMOTE" "$digest" > "digest-${{ matrix.service }}.txt"
+          {
+            echo "### ${{ matrix.service }}"
+            echo "- 镜像：\`${IMAGE_REMOTE}:${TAG}\`"
+            echo "- digest：\`${IMAGE_REMOTE}@${digest}\`"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Record push status
+        if: steps.ghcr-login.outcome != 'success' || steps.push.outcome != 'success'
+        env:
+          LOGIN_OUTCOME: ${{ steps.ghcr-login.outcome }}
+          PUSH_OUTCOME: ${{ steps.push.outcome }}
+        run: |
+          if [ "$LOGIN_OUTCOME" != "success" ]; then
+            echo "::notice::${{ matrix.service }} 未执行 GHCR 推送（非 main 推送、GHCR_PUSH_ENABLED=false 或登录失败），本次仅完成构建、扫描与 SBOM。"
+          else
+            echo "::warning::${{ matrix.service }} GHCR 推送失败（$PUSH_OUTCOME），本次仅完成构建、扫描与 SBOM。"
+          fi
+
+      - name: Upload scan report and digest metadata
+        if: always()
+        uses: actions/upload-artifact@v4
+        with:
+          name: release-${{ matrix.service }}-${{ github.sha }}
+          path: |
+            trivy-${{ matrix.service }}.sarif
+            digest-${{ matrix.service }}.txt
+          if-no-files-found: ignore
+          retention-days: 14
+
+  release-manifest:
+    name: Collect image digest manifest
+    needs: build-images
+    if: needs.build-images.result == 'success'
+    runs-on: ubuntu-latest
+    steps:
+      - name: Download digest metadata
+        uses: actions/download-artifact@v4
+        with:
+          pattern: release-*-${{ github.sha }}
+          path: artifacts
+
+      - name: Build image digest manifest
+        run: |
+          set -euo pipefail
+          {
+            echo "# HeritageLink release ${GITHUB_SHA}"
+            echo "# generated at $(date -u +%Y-%m-%dT%H:%M:%SZ)"
+            found=0
+            while IFS= read -r file; do
+              [ -n "$file" ] || continue
+              cat "$file"
+              found=1
+            done < <(find artifacts -name 'digest-*.txt' -type f | sort)
+            if [ "$found" = "0" ]; then
+              echo "# 本次未推送镜像（仅构建、扫描与 SBOM）"
+            fi
+          } > image-digests.txt
+          cat image-digests.txt >> "$GITHUB_STEP_SUMMARY"
+          {
+            echo ""
+            echo "> 模型推理镜像 \`model-inference\` 待 P2-22 与权重就绪后补充，本次未构建。"
+          } >> "$GITHUB_STEP_SUMMARY"
+
+      - name: Upload digest manifest
+        uses: actions/upload-artifact@v4
+        with:
+          name: image-digests-${{ github.sha }}
+          path: image-digests.txt
+          retention-days: 30

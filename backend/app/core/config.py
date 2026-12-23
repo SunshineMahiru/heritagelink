@@ -53,6 +53,26 @@ class Settings(BaseSettings):
     llm_user_daily_cost_limit: str = "1.00"
     llm_global_daily_cost_limit: str = "100.00"
 
+    # 模型推理服务（P3-26）：Worker/智能体调用内部推理服务，只返回结构化预测。
+    inference_base_url: str | None = None
+    inference_timeout_seconds: float = 25.0
+    inference_api_token: str | None = None
+
+    # 对象存储与图片上传（P3-03）：开发默认本地目录，部署切换 MinIO/S3。
+    storage_backend: Literal["local", "s3"] = "local"
+    upload_dir: str | None = None
+    file_signing_secret: str | None = None
+    signed_url_ttl_seconds: int = 3600
+    max_upload_bytes: int = 1024 * 1024
+    upload_expire_hours: int = 24
+    minio_endpoint: str | None = None
+    minio_access_key: str | None = None
+    minio_secret_key: str | None = None
+    minio_secure: bool = False
+    minio_work_bucket: str = "heritage-works"
+    minio_derived_bucket: str = "heritage-derived"
+    minio_knowledge_bucket: str = "heritage-knowledge"
+
     # 认证与安全（P3-02）：JWT 双令牌、Refresh Cookie、限流与撤销标记。
     # 开发默认 HS256 + 本机 .env 密钥；生产强制 RS256 密钥文件与 Redis。
     jwt_algorithm: Literal["HS256", "RS256"] = "HS256"
@@ -126,7 +146,18 @@ class Settings(BaseSettings):
             raise ValueError("REDIS_URL 必须以 redis:// 或 rediss:// 开头")
         return value
 
-    @field_validator("jwt_secret_key", "jwt_private_key_path", "jwt_public_key_path")
+    @field_validator(
+        "jwt_secret_key",
+        "jwt_private_key_path",
+        "jwt_public_key_path",
+        "file_signing_secret",
+        "upload_dir",
+        "minio_endpoint",
+        "minio_access_key",
+        "minio_secret_key",
+        "inference_base_url",
+        "inference_api_token",
+    )
     @classmethod
     def strip_optional_secret(cls, value: str | None) -> str | None:
         if value is None:
@@ -150,6 +181,10 @@ class Settings(BaseSettings):
     @property
     def cors_origin_list(self) -> list[str]:
         return [item for item in self.cors_origins.split(",") if item]
+
+    @property
+    def resolved_upload_dir(self) -> Path:
+        return Path(self.upload_dir) if self.upload_dir else BACKEND_DIR / "var" / "uploads"
 
     @model_validator(mode="after")
     def validate_production(self) -> "Settings":
