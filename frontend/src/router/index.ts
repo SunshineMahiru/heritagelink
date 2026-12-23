@@ -48,6 +48,18 @@ const router = createRouter({
           meta: { requiresAuth: true, title: "文案确认与发布", roles: ["inheritor", "admin"] },
         },
         {
+          path: "interests",
+          name: "interests",
+          component: () => import("../views/interests-view.vue"),
+          meta: { requiresAuth: true, title: "对接意向", roles: ["inheritor", "buyer"] },
+        },
+        {
+          path: "notifications",
+          name: "notifications",
+          component: () => import("../views/notifications-view.vue"),
+          meta: { requiresAuth: true, title: "通知中心", roles: ["inheritor", "buyer"] },
+        },
+        {
           path: "buyer/works",
           name: "buyer-browse",
           component: () => import("../views/buyer-browse-view.vue"),
