@@ -18,7 +18,7 @@ target_version="${RELEASE_VERSION:-unknown}"
 
 log "回滚到上一版本（${target_version}）"
 compose_cmd pull backend worker nginx
-if ! compose_cmd up -d --no-build --remove-orphans --wait --wait-timeout 240; then
+if ! compose_cmd up -d --no-build --remove-orphans || ! wait_for_services 240; then
   die "回滚启动服务失败，未修改 ${CURRENT_RELEASE}，请人工排查"
 fi
 if ! bash "${SCRIPT_DIR}/smoke.sh"; then
