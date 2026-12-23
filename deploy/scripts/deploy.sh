@@ -80,7 +80,7 @@ auto_rollback() {
   fi
   log "尝试自动回滚到上一版本"
   load_release_file "${PREVIOUS_RELEASE}"
-  if compose_cmd up -d --no-build --remove-orphans --wait --wait-timeout 240 && bash "${SCRIPT_DIR}/smoke.sh"; then
+  if compose_cmd up -d --no-build --remove-orphans && wait_for_services 240 && bash "${SCRIPT_DIR}/smoke.sh"; then
     cp -p "${PREVIOUS_RELEASE}" "${CURRENT_RELEASE}"
     chmod 600 "${CURRENT_RELEASE}"
     die "发布失败，已自动回滚到上一版本（${RELEASE_VERSION:-unknown}）"
@@ -89,7 +89,7 @@ auto_rollback() {
 }
 
 log "启动/更新服务并等待健康检查"
-if ! compose_cmd up -d --no-build --remove-orphans --wait --wait-timeout 240; then
+if ! compose_cmd up -d --no-build --remove-orphans || ! wait_for_services 240; then
   auto_rollback "服务启动或健康检查失败"
 fi
 if ! bash "${SCRIPT_DIR}/smoke.sh"; then

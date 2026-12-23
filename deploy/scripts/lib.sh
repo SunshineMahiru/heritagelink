@@ -103,3 +103,33 @@ write_release_file() {
 compose_cmd() {
   docker compose --project-directory "${ROOT_DIR}" -f "${COMPOSE_FILE}" --env-file "${ENV_FILE}" "$@"
 }
+
+# 等待核心服务就绪（健康检查为 healthy，无健康检查的为 running）。
+# 不使用 compose up --wait：Compose v2/v5 会把正常退出（退出码 0）的一次性任务 migrate、minio-init 判为等待失败。
+wait_for_services() {
+  local timeout="${1:-240}" elapsed=0 pending svc cid status
+  local services="nginx backend worker postgres redis minio"
+  while :; do
+    pending=""
+    for svc in ${services}; do
+      cid="$(compose_cmd ps -q "${svc}" 2>/dev/null | head -n 1)"
+      if [[ -z "${cid}" ]]; then
+        pending="${pending} ${svc}(未创建)"
+        continue
+      fi
+      status="$(docker inspect -f '{{if .State.Health}}{{.State.Health.Status}}{{else}}{{.State.Status}}{{end}}' "${cid}" 2>/dev/null || echo unknown)"
+      if [[ "${status}" != "healthy" && "${status}" != "running" ]]; then
+        pending="${pending} ${svc}(${status})"
+      fi
+    done
+    if [[ -z "${pending}" ]]; then
+      return 0
+    fi
+    if (( elapsed >= timeout )); then
+      echo "[deploy] 等待服务就绪超时（${timeout}s）：${pending}" >&2
+      return 1
+    fi
+    sleep 3
+    elapsed=$((elapsed + 3))
+  done
+}
