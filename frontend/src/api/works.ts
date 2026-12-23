@@ -30,6 +30,9 @@ export const worksApi = {
   listMyWorks(query: PageParams = {}): Promise<Page<WorkListItem>> {
     return request<Page<WorkListItem>>("/works/mine", { query });
   },
+  listPublicWorks(query: PageParams = {}): Promise<Page<WorkListItem>> {
+    return request<Page<WorkListItem>>("/works", { query });
+  },
   getWork(workId: number): Promise<WorkDetail> {
     return request<WorkDetail>(`/works/${workId}`);
   },

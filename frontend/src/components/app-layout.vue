@@ -47,8 +47,13 @@ async function handleLogout() {
           >遗脉 <span class="brand-sub">HeritageLink · {{ roleLabel }}</span></span
         >
         <nav class="top-nav" aria-label="主导航">
-          <router-link :to="{ name: 'works' }" class="nav-link" active-class="active">作品管理</router-link>
-          <router-link :to="{ name: 'work-upload' }" class="nav-link" active-class="active">上传作品</router-link>
+          <template v-if="auth.user?.role === 'buyer'">
+            <router-link :to="{ name: 'buyer-browse' }" class="nav-link" active-class="active">作品浏览</router-link>
+          </template>
+          <template v-else>
+            <router-link :to="{ name: 'works' }" class="nav-link" active-class="active">作品管理</router-link>
+            <router-link :to="{ name: 'work-upload' }" class="nav-link" active-class="active">上传作品</router-link>
+          </template>
         </nav>
       </div>
       <div class="header-right">

@@ -228,3 +228,197 @@ export interface PageParams {
   page_size?: number;
   [key: string]: string | number | boolean | undefined | string[];
 }
+
+export interface MarketTrend {
+  trend_summary: string;
+  price_range: {
+    min: string | null;
+    max: string | null;
+    median: string | null;
+    q1: string | null;
+    q3: string | null;
+  };
+  hot_styles: Array<{ code: string; sample_count: number }>;
+  demand_level: string | null;
+  sample_count: number;
+  data_deadline: string;
+  disclaimer: string;
+  sources: Array<{ source_url: string; collected_at: string }>;
+}
+
+export interface MarketMatch {
+  match_id: number;
+  work_id: number;
+  buyer: {
+    buyer_id: number;
+    display_name: string;
+    buyer_type: string;
+    company_name: string | null;
+    interested_crafts: string[];
+  };
+  match_score: number;
+  match_reason: string;
+  status: string;
+  created_at: string;
+  updated_at: string;
+  data_deadline: string;
+}
+
+export interface PricingRequest {
+  work_id: number;
+  material_cost: string;
+  hours_spent: number;
+  hourly_rate?: string;
+  complexity_score?: number | null;
+}
+
+export interface PricingSuggestion {
+  pricing_id: number;
+  work_id: number;
+  currency: string;
+  amount_unit: string;
+  hours_unit: string;
+  material_cost: string | number;
+  hours_spent: string | number;
+  hourly_rate: string | number;
+  suggested_min: string;
+  suggested_max: string;
+  suggested_price: string;
+  pricing_logic: string;
+  limitations: string[];
+  factors: Array<{ factor: string; weight: number; impact: string }>;
+  data_deadline: string;
+  disclaimer: string;
+  created_at: string;
+}
+
+export interface PricingConfirmation {
+  pricing_confirmation_id: number;
+  pricing_id: number;
+  work_id: number;
+  price_min: string;
+  price_max: string;
+  currency: string;
+  confirmed_by: number;
+  confirmed_at: string;
+  work: WorkDetail;
+}
+
+export interface ConfirmPricingRequest {
+  price_min: string;
+  price_max: string;
+  note?: string | null;
+  expected_work_status: "analyzed";
+}
+
+export interface CopyDraft {
+  draft_id: number;
+  work_id: number;
+  content_type: "ecommerce" | "social" | "exhibition";
+  title: string;
+  content: string;
+  tone: string | null;
+  status: string;
+  review_status: string;
+  source: string;
+  version: number;
+  word_count: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface GenerateCopyRequest {
+  work_id: number;
+  versions?: string[];
+  instructions?: string | null;
+}
+
+export interface GenerateCopyResponse {
+  session_id: number;
+  work_id: number;
+  status: string;
+  phase: string;
+  requested_versions: string[];
+}
+
+export interface UpdateDraftRequest {
+  title?: string;
+  content?: string;
+  tone?: string | null;
+  version: number;
+}
+
+export interface ConfirmPublishRequest {
+  work_id: number;
+  draft_id: number;
+  expected_draft_version: number;
+  platform: "heritage_link" | "external_manual";
+  title: string;
+  content: string;
+}
+
+export interface PublishRecord {
+  publish_record_id: number;
+  work_id: number;
+  draft_id: number;
+  platform: string;
+  content_type: string;
+  title: string;
+  content: string;
+  status: string;
+  review_status: string;
+  confirmed_by: number;
+  published_url: string | null;
+  copy_text: string | null;
+  external_action: string | null;
+  failure_reason: string | null;
+  created_at: string;
+  published_at: string | null;
+}
+
+export interface AgentSession {
+  session_id: number;
+  session_type: string;
+  work_id: number | null;
+  status: string;
+  phase: string;
+  resumable_phase: string | null;
+  current_step: string | null;
+  progress: number;
+  last_message_preview: string | null;
+  total_tokens: number;
+  total_latency: number;
+  created_at: string;
+  updated_at: string;
+}
+
+export interface IntentionCreateRequest {
+  message: string;
+  contact_method: "phone" | "email" | "wechat" | "other";
+  contact_value: string;
+  quantity?: number | null;
+  intended_price?: string | null;
+  expected_delivery_at?: string | null;
+}
+
+export interface Intention {
+  intention_id: number;
+  match_id: number | null;
+  custom_request_id: number | null;
+  work_id: number | null;
+  work: WorkListItem | null;
+  buyer: Record<string, unknown>;
+  inheritor: Record<string, unknown>;
+  message: string;
+  contact_method: string;
+  contact_value: string;
+  quantity: number | null;
+  intended_price: string | null;
+  expected_delivery_at: string | null;
+  status: string;
+  result: string | null;
+  replies: unknown[];
+  created_at: string;
+  updated_at: string;
+  closed_at: string | null;
+}
