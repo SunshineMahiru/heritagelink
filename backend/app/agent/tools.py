@@ -154,11 +154,11 @@ def default_contracts() -> list[ToolContract]:
             description="检索非遗知识库片段，返回带来源引用与相似度的结果。",
             parameters=_object_schema(
                 {
-                    "query": {"type": "string", "minLength": 1, "maxLength": 200},
-                    "craft_type": {"type": "string", "enum": ["ceramic", "embroidery", "general"]},
+                    "query": {"type": "string", "minLength": 1, "maxLength": 300},
+                    "craft_type": {"type": "string", "enum": ["ceramic", "embroidery"]},
                     "sub_type": {"type": "string", "maxLength": 50},
                     "doc_type": {"type": "string", "enum": ["technique", "history", "market", "policy", "case"]},
-                    "top_k": {"type": "integer", "minimum": 1, "maximum": 10},
+                    "top_k": {"type": "integer", "minimum": 1, "maximum": 5},
                 },
                 ["query"],
             ),
@@ -187,7 +187,13 @@ def default_contracts() -> list[ToolContract]:
         ToolContract(
             name="match_buyers",
             description="按作品工艺与价格区间匹配买家档案，返回匹配度与理由（不含联系方式）。",
-            parameters=_object_schema({"work_id": work_id}, ["work_id"]),
+            parameters=_object_schema(
+                {
+                    "work_id": work_id,
+                    "limit": {"type": "integer", "minimum": 1, "maximum": 10},
+                },
+                ["work_id"],
+            ),
             timeout_seconds=8.0,
         ),
         ToolContract(
@@ -196,12 +202,12 @@ def default_contracts() -> list[ToolContract]:
             parameters=_object_schema(
                 {
                     "work_id": work_id,
-                    "material_cost": {"type": "number", "minimum": 0},
-                    "hours_spent": {"type": "number", "minimum": 0, "maximum": 100000},
+                    "material_cost": {"type": "number", "minimum": 0, "maximum": 1000000},
+                    "hours_spent": {"type": "number", "minimum": 0, "maximum": 10000},
                     "hourly_rate": {"type": "number", "minimum": 0, "maximum": 10000},
                     "complexity_score": {"type": "number", "minimum": 0, "maximum": 100},
                 },
-                ["work_id"],
+                ["work_id", "material_cost", "hours_spent"],
             ),
             timeout_seconds=5.0,
         ),
@@ -247,7 +253,14 @@ def default_contracts() -> list[ToolContract]:
         ToolContract(
             name="get_work_detail",
             description="读取本人作品详情与最近一次分析结果（服务端再次校验所有权）。",
-            parameters=_object_schema({"work_id": work_id}, ["work_id"]),
+            parameters=_object_schema(
+                {
+                    "work_id": work_id,
+                    "include_analysis": {"type": "boolean"},
+                    "include_copies": {"type": "boolean"},
+                },
+                ["work_id"],
+            ),
             timeout_seconds=5.0,
         ),
         ToolContract(
@@ -260,8 +273,9 @@ def default_contracts() -> list[ToolContract]:
                         "type": "string",
                         "enum": ["draft", "analyzing", "analyzed", "matched", "published", "archived"],
                     },
+                    "keyword": {"type": "string", "maxLength": 100},
                     "page": {"type": "integer", "minimum": 1, "maximum": 100000},
-                    "page_size": {"type": "integer", "minimum": 1, "maximum": 100},
+                    "page_size": {"type": "integer", "minimum": 1, "maximum": 20},
                 }
             ),
             timeout_seconds=5.0,

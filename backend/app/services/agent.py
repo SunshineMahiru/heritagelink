@@ -1,0 +1,858 @@
+"""智能体会话服务：会话、消息、工具记录、人工确认与中断恢复（P3-28，接口规范 4.1~4.10）。
+
+会话状态机与具体智能体执行由 ``AgentExecutor`` 注入（``app.agent.runtime.AgentRuntime``）。
+本模块负责权限、状态校验、幂等与确认参数校验，并将会话与消息持久化。
+"""
+
+from __future__ import annotations
+
+import asyncio
+import json
+import re
+from collections.abc import Awaitable, Callable
+from dataclasses import dataclass, field
+from datetime import UTC, datetime
+from decimal import Decimal, InvalidOperation
+from typing import Any, Protocol
+
+from app.core.errors import ApiError
+from app.core.permissions import require_inheritor, require_owner
+from app.schemas.agent import (
+    AGENT_STATUSES,
+    SESSION_TYPES,
+    AgentConfirmRequest,
+    AgentMessageCreateRequest,
+    AgentSessionCreateRequest,
+)
+from app.schemas.publish import PLATFORMS
+from app.schemas.works import CRAFT_SUB_TYPES
+from app.services.works import WorkImageRecord, WorkRecord, format_time
+from app.services.ws_events import iso_time
+
+CONFIRMATION_TYPES = ("pricing", "copywriting", "publish")
+PRICING_MONEY_LIMIT = Decimal("99999999.99")
+PRICING_RATE_LIMIT = Decimal("999999.99")
+PRICING_HOURS_LIMIT = Decimal("100000")
+_PRICE_PATTERN = re.compile(r"(?:材料成本|材料费)\s*[:：]?\s*([0-9]+(?:\.[0-9]+)?)")
+_HOURS_PATTERN = re.compile(r"(?:制作工时|工时)\s*[:：]?\s*([0-9]+(?:\.[0-9]+)?)")
+_RATE_PATTERN = re.compile(r"(?:小时费率|费率)\s*[:：]?\s*([0-9]+(?:\.[0-9]+)?)")
+
+
+@dataclass
+class AgentSessionRecord:
+    id: int
+    user_id: int
+    work_id: int | None
+    session_type: str
+    status: str = "active"
+    phase: str = "queued"
+    resumable_phase: str | None = None
+    context: dict[str, Any] = field(default_factory=dict)
+    current_step: str | None = None
+    progress: float = 0.0
+    last_message_preview: str | None = None
+    prompt_version: str | None = None
+    total_tokens: int = 0
+    total_latency: float = 0.0
+    created_at: datetime | None = None
+    updated_at: datetime | None = None
+
+
+@dataclass
+class AgentMessageRecord:
+    id: int
+    session_id: int
+    sender: str
+    content: str
+    content_type: str = "text"
+    sequence: int = 1
+    created_at: datetime | None = None
+
+
+@dataclass
+class AgentToolCallRecord:
+    id: int
+    session_id: int
+    tool_name: str
+    tool_input: dict[str, Any] | None = None
+    tool_output: dict[str, Any] | None = None
+    status: str = "success"
+    error_message: str | None = None
+    latency: float = 0.0
+    tokens_used: int = 0
+    estimated_cost: float = 0.0
+    created_at: datetime | None = None
+
+
+@dataclass
+class AgentConfirmationRecord:
+    id: int
+    session_id: int
+    confirmation_type: str
+    action: str
+    modifications: dict[str, Any] | None
+    needs_copywriting: bool | None
+    confirmed_by: int
+    confirmed_at: datetime
+    content_hash: str | None = None
+
+
+@dataclass
+class WorkAnalysisRecord:
+    id: int
+    work_id: int
+    task_id: int | None
+    analysis_version: str
+    craft_type_pred: str
+    craft_confidence: float
+    sub_type_pred: str | None
+    sub_confidence: float | None
+    style_tags: list[dict[str, Any]] = field(default_factory=list)
+    style_vector: list[float] | None = None
+    style_embedding_model: str | None = None
+    style_embedding_version: str | None = None
+    style_description: str | None = None
+    visible_details: list[str] = field(default_factory=list)
+    complexity_score: float | None = None
+    quality_score: float | None = None
+    grad_cam_urls: list[str] = field(default_factory=list)
+    vl_review: dict[str, Any] | None = None
+    suggestions: list[dict[str, Any]] = field(default_factory=list)
+    market_analysis: dict[str, Any] | None = None
+    generated_copy: dict[str, Any] | None = None
+    model_version: str = "analysis-v1"
+    inference_time: float = 0.0
+    token_usage: int = 0
+    created_at: datetime | None = None
+
+
+def _format_model_version(value: str) -> dict[str, str]:
+    parts = [item.strip() for item in value.split(";") if item.strip()]
+    result = {"image": "unknown", "vl": "unknown", "text": "unknown"}
+    for index, key in enumerate(("image", "vl", "text")):
+        if index < len(parts) and parts[index]:
+            result[key] = parts[index]
+    return result
+
+
+def serialize_session(record: AgentSessionRecord) -> dict[str, Any]:
+    return {
+        "session_id": record.id,
+        "session_type": record.session_type,
+        "work_id": record.work_id,
+        "status": record.status,
+        "phase": record.phase,
+        "resumable_phase": record.resumable_phase,
+        "current_step": record.current_step,
+        "progress": round(float(record.progress or 0.0), 4),
+        "last_message_preview": record.last_message_preview,
+        "total_tokens": int(record.total_tokens or 0),
+        "total_latency": round(float(record.total_latency or 0.0), 3),
+        "created_at": format_time(record.created_at),
+        "updated_at": format_time(record.updated_at),
+    }
+
+
+def serialize_message(record: AgentMessageRecord) -> dict[str, Any]:
+    return {
+        "message_id": record.id,
+        "session_id": record.session_id,
+        "sender": record.sender,
+        "content": record.content,
+        "content_type": record.content_type,
+        "sequence": record.sequence,
+        "created_at": format_time(record.created_at),
+    }
+
+
+def serialize_tool_call(record: AgentToolCallRecord) -> dict[str, Any]:
+    return {
+        "id": record.id,
+        "session_id": record.session_id,
+        "tool_name": record.tool_name,
+        "tool_input": record.tool_input,
+        "tool_output": record.tool_output,
+        "status": record.status,
+        "error_message": record.error_message,
+        "latency": round(float(record.latency or 0.0), 3),
+        "tokens_used": int(record.tokens_used or 0),
+        "created_at": format_time(record.created_at),
+    }
+
+
+def serialize_work_analysis(record: WorkAnalysisRecord) -> dict[str, Any]:
+    return {
+        "work_id": record.work_id,
+        "task_id": record.task_id,
+        "craft_type_pred": record.craft_type_pred,
+        "craft_confidence": float(record.craft_confidence),
+        "sub_type_pred": record.sub_type_pred,
+        "sub_confidence": float(record.sub_confidence) if record.sub_confidence is not None else None,
+        "style_tags": list(record.style_tags),
+        "complexity_score": float(record.complexity_score) if record.complexity_score is not None else None,
+        "quality_score": float(record.quality_score) if record.quality_score is not None else None,
+        "grad_cam_urls": list(record.grad_cam_urls),
+        "vl_review": record.vl_review,
+        "suggestions": list(record.suggestions),
+        "model_version": _format_model_version(record.model_version),
+        "inference_time": float(record.inference_time),
+        "created_at": format_time(record.created_at),
+    }
+
+
+class AgentStore(Protocol):
+    async def get_inheritor_profile(self, user_id: int) -> tuple[int, bool] | None: ...
+
+    async def get_work(self, work_id: int) -> WorkRecord | None: ...
+
+    async def images_for_work(self, work_id: int) -> list[WorkImageRecord]: ...
+
+    async def transition_work_status(
+        self, *, work_id: int, expected_status: str, new_status: str, fields: dict[str, Any] | None = None
+    ) -> WorkRecord: ...
+
+    async def list_works(self, query: dict[str, Any]) -> tuple[list[WorkRecord], int]: ...
+
+    async def images_for_works(self, work_ids: list[int]) -> dict[int, list[WorkImageRecord]]: ...
+
+    async def get_work_analysis(self, work_id: int) -> WorkAnalysisRecord | None: ...
+
+    async def save_work_analysis(self, record: WorkAnalysisRecord) -> WorkAnalysisRecord: ...
+
+    async def create_session(
+        self,
+        *,
+        user_id: int,
+        work_id: int | None,
+        session_type: str,
+        status: str,
+        phase: str,
+        context: dict[str, Any],
+        current_step: str | None,
+        prompt_version: str | None,
+        now: datetime,
+    ) -> AgentSessionRecord: ...
+
+    async def get_session(self, session_id: int) -> AgentSessionRecord | None: ...
+
+    async def update_session(
+        self, session_id: int, changes: dict[str, Any], *, now: datetime
+    ) -> AgentSessionRecord: ...
+
+    async def save_checkpoint(self, session_id: int, state: dict[str, Any]) -> None: ...
+
+    async def list_sessions(self, query: dict[str, Any]) -> tuple[list[AgentSessionRecord], int]: ...
+
+    async def add_message(
+        self, *, session_id: int, sender: str, content: str, content_type: str = "text", now: datetime
+    ) -> AgentMessageRecord: ...
+
+    async def list_messages(
+        self, *, session_id: int, after_sequence: int, page: int, page_size: int
+    ) -> tuple[list[AgentMessageRecord], int]: ...
+
+    async def add_tool_call(
+        self,
+        *,
+        session_id: int,
+        tool_name: str,
+        tool_input: dict[str, Any] | None,
+        tool_output: dict[str, Any] | None,
+        status: str,
+        error_message: str | None,
+        latency: float,
+        tokens_used: int,
+        estimated_cost: float,
+        now: datetime,
+    ) -> AgentToolCallRecord: ...
+
+    async def list_tool_calls(
+        self, *, session_id: int, tool_name: str | None, status: str | None, page: int, page_size: int
+    ) -> tuple[list[AgentToolCallRecord], int]: ...
+
+    async def add_confirmation(
+        self,
+        *,
+        session_id: int,
+        confirmation_type: str,
+        action: str,
+        modifications: dict[str, Any] | None,
+        needs_copywriting: bool | None,
+        confirmed_by: int,
+        confirmed_at: datetime,
+        content_hash: str | None,
+    ) -> AgentConfirmationRecord: ...
+
+    async def has_confirmation(self, session_id: int, confirmation_type: str, action: str) -> bool: ...
+
+
+class AgentExecutor(Protocol):
+    async def run(self, session_id: int, *, input_data: dict[str, Any] | None = None) -> None: ...
+
+    async def resume(self, session_id: int, human_input: dict[str, Any] | None) -> dict[str, Any] | None: ...
+
+
+class ProgressPublisher(Protocol):
+    async def progress(self, **kwargs: Any) -> dict[str, Any]: ...
+
+
+def parse_pricing_inputs(text: str) -> dict[str, Any]:
+    """解析传承人提交的材料成本、制作工时与可选小时费率（JSON 或中文键值文本）。"""
+
+    raw: dict[str, Any] = {}
+    try:
+        loaded = json.loads(text)
+        if isinstance(loaded, dict):
+            raw = loaded
+    except ValueError:
+        raw = {}
+    if not raw:
+        price_match = _PRICE_PATTERN.search(text)
+        hours_match = _HOURS_PATTERN.search(text)
+        rate_match = _RATE_PATTERN.search(text)
+        if price_match:
+            raw["material_cost"] = price_match.group(1)
+        if hours_match:
+            raw["hours_spent"] = hours_match.group(1)
+        if rate_match:
+            raw["hourly_rate"] = rate_match.group(1)
+    if raw.get("material_cost") is None or raw.get("hours_spent") is None:
+        raise ApiError(400, 40001, "请提供材料成本与制作工时，可附带小时费率")
+    unknown = set(raw) - {"material_cost", "hours_spent", "hourly_rate"}
+    if unknown:
+        raise ApiError(400, 40001, "定价输入包含不支持的字段")
+
+    def parse_decimal(value: Any, label: str, maximum: Decimal) -> str:
+        try:
+            number = Decimal(str(value))
+        except (InvalidOperation, ValueError) as exc:
+            raise ApiError(400, 40001, f"{label}必须为数字") from exc
+        if not number.is_finite() or number < 0 or number > maximum:
+            raise ApiError(400, 40001, f"{label}超出允许范围")
+        exponent = number.as_tuple().exponent
+        if isinstance(exponent, int) and exponent < -2:
+            raise ApiError(400, 40001, f"{label}最多保留两位小数")
+        return format(number.quantize(Decimal("0.01")), "f")
+
+    result: dict[str, Any] = {
+        "material_cost": parse_decimal(raw["material_cost"], "材料成本", PRICING_MONEY_LIMIT),
+        "hours_spent": parse_decimal(raw["hours_spent"], "制作工时", PRICING_HOURS_LIMIT),
+    }
+    if raw.get("hourly_rate") is not None:
+        result["hourly_rate"] = parse_decimal(raw["hourly_rate"], "小时费率", PRICING_RATE_LIMIT)
+    return result
+
+
+def parse_craft_confirmation(text: str) -> dict[str, str | None]:
+    raw: dict[str, Any] = {}
+    try:
+        loaded = json.loads(text)
+        if isinstance(loaded, dict):
+            raw = loaded
+    except ValueError:
+        raw = {}
+    if not raw:
+        for code in CRAFT_SUB_TYPES:
+            if code in text:
+                raw["craft_type"] = code
+        for craft, subtypes in CRAFT_SUB_TYPES.items():
+            for code in subtypes:
+                if code in text:
+                    raw["sub_type"] = code
+                    raw.setdefault("craft_type", craft)
+    craft_type = raw.get("craft_type")
+    if craft_type not in CRAFT_SUB_TYPES:
+        raise ApiError(400, 40001, "请提供有效的工艺类型编码")
+    sub_type = raw.get("sub_type")
+    if sub_type is not None and sub_type not in CRAFT_SUB_TYPES[craft_type]:
+        raise ApiError(400, 40001, "子类编码不属于当前工艺")
+    unknown = set(raw) - {"craft_type", "sub_type"}
+    if unknown:
+        raise ApiError(400, 40001, "工艺确认包含不支持的字段")
+    return {"craft_type": craft_type, "sub_type": sub_type}
+
+
+class AgentService:
+    def __init__(
+        self,
+        store: AgentStore,
+        executor: AgentExecutor,
+        *,
+        publisher: ProgressPublisher | None = None,
+        clock: Callable[[], datetime] | None = None,
+        background: bool = True,
+    ) -> None:
+        self._store = store
+        self._executor = executor
+        self._publisher = publisher
+        self._clock = clock or (lambda: datetime.now(UTC))
+        self._background = background
+        self._tasks: set[asyncio.Task[Any]] = set()
+
+    # ------------------------------------------------------------------ 任务调度
+    def _schedule(self, coro: Awaitable[None]) -> None:
+        if self._background:
+            task = asyncio.get_running_loop().create_task(coro)
+            self._tasks.add(task)
+            task.add_done_callback(self._tasks.discard)
+        else:
+            try:
+                asyncio.get_running_loop().create_task(coro)
+            except RuntimeError:
+                asyncio.run(coro)
+
+    async def drain(self) -> None:
+        """等待所有后台会话任务结束（测试与优雅关闭使用）。"""
+
+        while self._tasks:
+            tasks = list(self._tasks)
+            await asyncio.gather(*tasks, return_exceptions=True)
+
+    # ------------------------------------------------------------------ 权限与校验
+    async def _require_certified(self, principal: Any) -> tuple[int, bool]:
+        require_inheritor(principal)
+        profile = await self._store.get_inheritor_profile(principal.user.id)
+        if profile is None or not profile[1]:
+            raise ApiError(403, 40302, "传承人认证状态不满足要求")
+        return profile
+
+    async def _load_session(self, principal: Any, session_id: int, *, allow_admin: bool = True) -> AgentSessionRecord:
+        session = await self._store.get_session(session_id)
+        if session is None:
+            raise ApiError(404, 40401, "资源不存在")
+        is_owner = session.user_id == principal.user.id
+        is_admin = allow_admin and principal.user.role == "admin"
+        if not is_owner and not is_admin:
+            raise ApiError(403, 40303, "不是资源所有者或参与者")
+        return session
+
+    async def get_session(self, principal: Any, session_id: int) -> dict[str, Any]:
+        return serialize_session(await self._load_session(principal, session_id))
+
+    # ------------------------------------------------------------------ 创建会话
+    async def create_session(self, principal: Any, payload: AgentSessionCreateRequest) -> dict[str, Any]:
+        now = self._clock()
+        session_type = payload.session_type
+        work: WorkRecord | None = None
+        context_init: dict[str, Any] = {"role": principal.user.role}
+        if session_type in {"analysis", "market_match", "copywriting"}:
+            _, certified = await self._require_certified(principal)
+            context_init["is_certified"] = certified
+            assert payload.work_id is not None
+            work = await self._store.get_work(payload.work_id)
+            if work is None or work.deleted_at is not None:
+                raise ApiError(404, 40401, "资源不存在")
+            require_owner(principal, work.inheritor_user_id)
+            allowed = {
+                "analysis": {"draft", "analyzed"},
+                "market_match": {"analyzed"},
+                "copywriting": {"matched"},
+            }[session_type]
+            if work.status not in allowed:
+                raise ApiError(409, 40903, "作品当前状态不允许创建该类型会话")
+        elif payload.work_id is not None:
+            work = await self._store.get_work(payload.work_id)
+            if work is None or work.deleted_at is not None:
+                raise ApiError(404, 40401, "资源不存在")
+            require_owner(principal, work.inheritor_user_id)
+
+        from app.agent.prompt_registry import get_prompt
+
+        prompt_version = get_prompt(session_type).prompt_version
+        session = await self._store.create_session(
+            user_id=principal.user.id,
+            work_id=work.id if work else None,
+            session_type=session_type,
+            status="active",
+            phase="queued",
+            context=context_init,
+            current_step="排队中",
+            prompt_version=prompt_version,
+            now=now,
+        )
+        if payload.message is not None:
+            await self._store.add_message(
+                session_id=session.id, sender="user", content=payload.message, content_type="text", now=now
+            )
+            session = await self._store.update_session(
+                session.id, {"last_message_preview": payload.message[:100]}, now=now
+            )
+        await self._publish_progress(session, status="active", phase="queued", current_step="排队中", progress=0.0)
+        self._schedule(self._run_safe(session.id, {"message": payload.message}))
+        return serialize_session(session)
+
+    async def start_copywriting_session(
+        self, principal: Any, *, work_id: int, versions: list[str], instructions: str | None
+    ) -> dict[str, Any]:
+        """供发布模块 7.2 生成文案使用：受理后进入 copywriting 会话。"""
+
+        await self._require_certified(principal)
+        work = await self._store.get_work(work_id)
+        if work is None or work.deleted_at is not None:
+            raise ApiError(404, 40401, "资源不存在")
+        require_owner(principal, work.inheritor_user_id)
+        if work.status != "matched":
+            raise ApiError(409, 40903, "作品当前状态不允许生成文案")
+        from app.agent.prompt_registry import get_prompt
+
+        now = self._clock()
+        session = await self._store.create_session(
+            user_id=principal.user.id,
+            work_id=work.id,
+            session_type="copywriting",
+            status="active",
+            phase="copywriting",
+            context={
+                "role": "inheritor",
+                "is_certified": True,
+                "requested_versions": list(versions),
+                "instructions": instructions,
+            },
+            current_step="准备生成文案",
+            prompt_version=get_prompt("copywriting").prompt_version,
+            now=now,
+        )
+        await self._publish_progress(
+            session, status="active", phase="copywriting", current_step="准备生成文案", progress=0.05
+        )
+        self._schedule(self._run_safe(session.id, {"versions": list(versions), "instructions": instructions}))
+        return serialize_session(session)
+
+    async def _run_safe(self, session_id: int, input_data: dict[str, Any] | None) -> None:
+        try:
+            await self._executor.run(session_id, input_data=input_data)
+        except Exception as exc:  # noqa: BLE001 - 执行器异常兜底为会话失败，避免后台任务静默消失
+            now = self._clock()
+            session = await self._store.get_session(session_id)
+            if session is not None and session.status not in {"completed", "failed"}:
+                await self._store.update_session(
+                    session_id,
+                    {"status": "failed", "phase": "failed", "current_step": "执行失败", "total_latency": 0.0},
+                    now=now,
+                )
+            raise exc
+
+    async def _publish_progress(
+        self, session: AgentSessionRecord, *, status: str, phase: str, current_step: str, progress: float
+    ) -> None:
+        if self._publisher is None:
+            return
+        task_id = session.context.get("task_id") if isinstance(session.context, dict) else None
+        try:
+            await self._publisher.progress(
+                session_id=session.id,
+                task_id=task_id if isinstance(task_id, int) else None,
+                status=status,
+                phase=phase,
+                current_step=current_step,
+                progress=progress,
+            )
+        except Exception:  # noqa: BLE001 - 进度推送失败不影响主流程
+            return
+
+    # ------------------------------------------------------------------ 会话列表与历史
+    async def list_sessions(
+        self,
+        principal: Any,
+        *,
+        session_type: str | None = None,
+        status: str | None = None,
+        work_id: int | None = None,
+        user_id: int | None = None,
+        sort: str = "updated_at_desc",
+        page: int = 1,
+        page_size: int = 20,
+    ) -> dict[str, Any]:
+        if session_type is not None and session_type not in SESSION_TYPES:
+            raise ApiError(400, 40001, "会话类型不合法")
+        if status is not None and status not in AGENT_STATUSES:
+            raise ApiError(400, 40001, "会话状态不合法")
+        if sort not in {"updated_at_desc", "created_at_desc", "created_at_asc"}:
+            raise ApiError(400, 40001, "排序参数不合法")
+        owner_user_id = principal.user.id
+        if user_id is not None:
+            if principal.user.role != "admin":
+                raise ApiError(403, 40301, "仅管理员可按用户筛选")
+            owner_user_id = user_id
+        if work_id is not None:
+            work = await self._store.get_work(work_id)
+            if work is None or work.deleted_at is not None:
+                raise ApiError(404, 40401, "资源不存在")
+            if principal.user.role != "admin" and work.inheritor_user_id != principal.user.id:
+                raise ApiError(403, 40303, "不是资源所有者或参与者")
+        items, total = await self._store.list_sessions(
+            {
+                "user_id": owner_user_id,
+                "session_type": session_type,
+                "status": status,
+                "work_id": work_id,
+                "sort": sort,
+                "page": page,
+                "page_size": page_size,
+            }
+        )
+        return self._page([serialize_session(item) for item in items], total, page, page_size)
+
+    async def list_messages(
+        self,
+        principal: Any,
+        session_id: int,
+        *,
+        after_sequence: int = 0,
+        page: int = 1,
+        page_size: int = 20,
+    ) -> dict[str, Any]:
+        await self._load_session(principal, session_id)
+        if after_sequence < 0:
+            raise ApiError(400, 40001, "after_sequence 不能为负数")
+        items, total = await self._store.list_messages(
+            session_id=session_id, after_sequence=after_sequence, page=page, page_size=page_size
+        )
+        return self._page([serialize_message(item) for item in items], total, page, page_size)
+
+    async def list_tool_calls(
+        self,
+        principal: Any,
+        session_id: int,
+        *,
+        tool_name: str | None = None,
+        status: str | None = None,
+        page: int = 1,
+        page_size: int = 20,
+    ) -> dict[str, Any]:
+        await self._load_session(principal, session_id)
+        if tool_name is not None and not 1 <= len(tool_name) <= 100:
+            raise ApiError(400, 40001, "工具名称长度须为 1~100 字符")
+        if status is not None and status not in {"success", "error", "timeout"}:
+            raise ApiError(400, 40001, "工具调用状态不合法")
+        items, total = await self._store.list_tool_calls(
+            session_id=session_id, tool_name=tool_name, status=status, page=page, page_size=page_size
+        )
+        return self._page([serialize_tool_call(item) for item in items], total, page, page_size)
+
+    # ------------------------------------------------------------------ 发送消息
+    async def send_message(self, principal: Any, session_id: int, payload: AgentMessageCreateRequest) -> dict[str, Any]:
+        session = await self._load_session(principal, session_id, allow_admin=False)
+        if session.status != "active":
+            raise ApiError(409, 40903, "仅 active 会话可发送消息")
+        if payload.expected_phase is not None and payload.expected_phase != session.phase:
+            raise ApiError(409, 40903, "会话阶段已变化，请刷新后重试")
+        now = self._clock()
+        message = await self._store.add_message(
+            session_id=session.id, sender="user", content=payload.message, content_type="text", now=now
+        )
+        updates: dict[str, Any] = {"last_message_preview": payload.message[:100]}
+        context = dict(session.context or {})
+        if session.session_type == "chat":
+            updates.update({"phase": "generating", "current_step": "生成回复"})
+            updated = await self._store.update_session(session.id, updates, now=now)
+            self._schedule(self._run_safe(session.id, {"message": payload.message}))
+            return {"message": serialize_message(message), "session": serialize_session(updated)}
+        if session.phase == "waiting_pricing_inputs":
+            inputs = parse_pricing_inputs(payload.message)
+            context["pricing_inputs"] = inputs
+            updates.update(
+                {
+                    "context": context,
+                    "phase": "pricing",
+                    "current_step": "计算定价建议",
+                    "progress": 0.55,
+                }
+            )
+            updated = await self._store.update_session(session.id, updates, now=now)
+            self._schedule(self._resume_safe(session.id, {"action": "submit_pricing_inputs", "pricing_inputs": inputs}))
+            return {"message": serialize_message(message), "session": serialize_session(updated)}
+        if session.phase == "waiting_craft_confirmation":
+            craft = parse_craft_confirmation(payload.message)
+            context["confirmed_craft"] = craft
+            updates.update(
+                {
+                    "context": context,
+                    "phase": "searching",
+                    "current_step": "检索知识库",
+                    "progress": 0.55,
+                }
+            )
+            updated = await self._store.update_session(session.id, updates, now=now)
+            self._schedule(self._resume_safe(session.id, {"action": "confirm_craft", **craft}))
+            return {"message": serialize_message(message), "session": serialize_session(updated)}
+        await self._store.update_session(session.id, {"last_message_preview": payload.message[:100]}, now=now)
+        raise ApiError(409, 40903, "当前会话阶段不支持发送自由消息")
+
+    async def _resume_safe(self, session_id: int, human_input: dict[str, Any] | None) -> None:
+        try:
+            if human_input is None:
+                await self._executor.run(session_id, input_data=None)
+            else:
+                await self._executor.resume(session_id, human_input)
+        except Exception as exc:  # noqa: BLE001
+            now = self._clock()
+            session = await self._store.get_session(session_id)
+            if session is not None and session.status not in {"completed", "failed"}:
+                await self._store.update_session(
+                    session_id, {"status": "failed", "phase": "failed", "current_step": "执行失败"}, now=now
+                )
+            raise exc
+
+    # ------------------------------------------------------------------ 人工确认
+    @staticmethod
+    def _decimal_field(value: Any, label: str, maximum: Decimal) -> str:
+        if isinstance(value, bool) or not isinstance(value, (str, int, float)):
+            raise ApiError(400, 40001, f"{label}必须为十进制数值")
+        try:
+            number = Decimal(str(value))
+        except (InvalidOperation, ValueError) as exc:
+            raise ApiError(400, 40001, f"{label}必须为十进制数值") from exc
+        if not number.is_finite() or number < 0 or number > maximum:
+            raise ApiError(400, 40001, f"{label}超出允许范围")
+        exponent = number.as_tuple().exponent
+        if isinstance(exponent, int) and exponent < -2:
+            raise ApiError(400, 40001, f"{label}最多保留两位小数")
+        return format(number.quantize(Decimal("0.01")), "f")
+
+    def _validate_modifications(
+        self, confirmation_type: str, modifications: dict[str, Any] | None
+    ) -> dict[str, Any] | None:
+        if modifications is None:
+            return None
+        if confirmation_type == "pricing":
+            allowed = {"material_cost", "hours_spent", "hourly_rate"}
+            unknown = set(modifications) - allowed
+            if unknown or "material_cost" not in modifications or "hours_spent" not in modifications:
+                raise ApiError(400, 40001, "定价修改仅支持 material_cost、hours_spent 与可选 hourly_rate")
+            result: dict[str, Any] = {
+                "material_cost": self._decimal_field(modifications["material_cost"], "材料成本", PRICING_MONEY_LIMIT),
+                "hours_spent": self._decimal_field(modifications["hours_spent"], "工时", PRICING_HOURS_LIMIT),
+            }
+            if modifications.get("hourly_rate") is not None:
+                result["hourly_rate"] = self._decimal_field(
+                    modifications["hourly_rate"], "小时费率", PRICING_RATE_LIMIT
+                )
+            return result
+        if confirmation_type == "copywriting":
+            if set(modifications) - {"draft_id", "title", "content"} or set(modifications) != {
+                "draft_id",
+                "title",
+                "content",
+            }:
+                raise ApiError(400, 40001, "文案修改必须且只能包含 draft_id、title 与 content")
+            draft_id = modifications["draft_id"]
+            title = modifications["title"]
+            content = modifications["content"]
+            if isinstance(draft_id, bool) or not isinstance(draft_id, int) or draft_id < 1:
+                raise ApiError(400, 40001, "draft_id 必须为正整数")
+            if not isinstance(title, str) or not 1 <= len(title.strip()) <= 200:
+                raise ApiError(400, 40001, "标题长度须为 1~200 字符")
+            if not isinstance(content, str) or not 1 <= len(content.strip()) <= 20000:
+                raise ApiError(400, 40001, "文案正文长度须为 1~20000 字符")
+            return {"draft_id": draft_id, "title": title.strip(), "content": content.strip()}
+        if confirmation_type == "publish":
+            if set(modifications) - {"draft_id", "content", "platform"} or not {
+                "draft_id",
+                "content",
+                "platform",
+            }.issubset(modifications):
+                raise ApiError(400, 40001, "发布修改必须包含 draft_id、content 与 platform")
+            draft_id = modifications["draft_id"]
+            content = modifications["content"]
+            platform = modifications["platform"]
+            if isinstance(draft_id, bool) or not isinstance(draft_id, int) or draft_id < 1:
+                raise ApiError(400, 40001, "draft_id 必须为正整数")
+            if not isinstance(content, str) or not 1 <= len(content.strip()) <= 20000:
+                raise ApiError(400, 40001, "文案正文长度须为 1~20000 字符")
+            if platform not in PLATFORMS:
+                raise ApiError(400, 40001, "发布平台不合法")
+            return {"draft_id": draft_id, "content": content.strip(), "platform": platform}
+        raise ApiError(400, 40001, "确认类型不合法")
+
+    async def confirm(self, principal: Any, session_id: int, payload: AgentConfirmRequest) -> dict[str, Any]:
+        session = await self._load_session(principal, session_id, allow_admin=False)
+        if session.status != "active":
+            raise ApiError(409, 40903, "会话不在可确认状态")
+        if session.phase not in {"confirming", "reviewing"}:
+            raise ApiError(409, 40903, "当前没有待确认事项")
+        if payload.expected_phase != session.phase:
+            raise ApiError(409, 40903, "确认阶段已变化，请刷新后重试")
+        confirmation_type = (session.context or {}).get("confirmation_type")
+        if confirmation_type not in CONFIRMATION_TYPES:
+            raise ApiError(409, 40903, "当前没有待确认事项")
+        modifications = self._validate_modifications(confirmation_type, payload.modifications)
+        if confirmation_type == "pricing" and payload.action == "approve":
+            if payload.needs_copywriting is None:
+                raise ApiError(400, 40001, "定价确认通过时必须明确 needs_copywriting")
+        elif payload.needs_copywriting is not None:
+            raise ApiError(400, 40001, "仅定价确认通过时可提供 needs_copywriting")
+        now = self._clock()
+        human_input = {
+            "action": payload.action,
+            "modifications": modifications,
+            "needs_copywriting": payload.needs_copywriting,
+            "confirmed_by": principal.user.id,
+            "confirmed_at": iso_time(now),
+        }
+        result = await self._executor.resume(session_id, human_input)
+        if result is None:
+            raise ApiError(500, 50001, "确认处理失败")
+        updated = await self._store.get_session(session_id)
+        assert updated is not None
+        return {
+            "confirmation_id": result["confirmation_id"],
+            "confirmed_by": principal.user.id,
+            "confirmed_at": result.get("confirmed_at", iso_time(now)),
+            "action": payload.action,
+            "needs_copywriting": payload.needs_copywriting if confirmation_type == "pricing" else None,
+            "session": serialize_session(updated),
+        }
+
+    # ------------------------------------------------------------------ 中断与恢复
+    async def interrupt(self, principal: Any, session_id: int) -> dict[str, Any]:
+        session = await self._load_session(principal, session_id, allow_admin=False)
+        if session.status != "active":
+            raise ApiError(409, 40903, "仅 active 会话可中断")
+        now = self._clock()
+        updated = await self._store.update_session(
+            session.id,
+            {
+                "status": "interrupted",
+                "resumable_phase": session.phase,
+                "current_step": "已中断",
+            },
+            now=now,
+        )
+        if self._publisher is not None:
+            try:
+                await self._publisher.progress(
+                    session_id=session.id,
+                    task_id=session.context.get("task_id") if isinstance(session.context, dict) else None,
+                    status="interrupted",
+                    phase=session.phase,
+                    current_step="已中断",
+                    progress=float(session.progress or 0),
+                )
+            except Exception:  # noqa: BLE001
+                pass
+        return serialize_session(updated)
+
+    async def resume(self, principal: Any, session_id: int) -> dict[str, Any]:
+        session = await self._load_session(principal, session_id, allow_admin=False)
+        if session.status not in {"interrupted", "paused"}:
+            raise ApiError(409, 40903, "仅 interrupted 或 paused 会话可恢复")
+        phase = session.resumable_phase or session.phase
+        now = self._clock()
+        updated = await self._store.update_session(
+            session.id,
+            {
+                "status": "active",
+                "phase": phase,
+                "resumable_phase": None,
+                "current_step": "恢复执行",
+            },
+            now=now,
+        )
+        self._schedule(self._resume_safe(session.id, {"action": "resume"}))
+        return serialize_session(updated)
+
+    @staticmethod
+    def _page(items: list[dict[str, Any]], total: int, page: int, page_size: int) -> dict[str, Any]:
+        total_pages = (total + page_size - 1) // page_size if total else 0
+        return {"items": items, "total": total, "page": page, "page_size": page_size, "total_pages": total_pages}

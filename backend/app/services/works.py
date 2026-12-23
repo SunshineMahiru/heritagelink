@@ -8,6 +8,7 @@
 
 from __future__ import annotations
 
+from collections.abc import Callable
 from dataclasses import dataclass, field
 from datetime import UTC, datetime
 from decimal import Decimal
@@ -97,11 +98,16 @@ class WorkRecord:
     is_certified: bool = False
 
 
-def serialize_image(image: WorkImageRecord) -> dict[str, Any]:
+UrlSigner = Callable[[str | None], str | None]
+
+
+def serialize_image(image: WorkImageRecord, url_signer: UrlSigner | None = None) -> dict[str, Any]:
+    original_url = url_signer(image.original_url) if url_signer else image.original_url
+    thumbnail_url = url_signer(image.thumbnail_url) if url_signer else image.thumbnail_url
     return {
         "image_id": image.id,
-        "original_url": image.original_url,
-        "thumbnail_url": image.thumbnail_url,
+        "original_url": original_url,
+        "thumbnail_url": thumbnail_url,
         "sort_order": image.sort_order,
         "is_primary": image.is_primary,
         "width": image.width,
@@ -111,7 +117,11 @@ def serialize_image(image: WorkImageRecord) -> dict[str, Any]:
 
 
 def serialize_work(
-    record: WorkRecord, images: list[WorkImageRecord] | None = None, *, detail: bool = False
+    record: WorkRecord,
+    images: list[WorkImageRecord] | None = None,
+    *,
+    detail: bool = False,
+    url_signer: UrlSigner | None = None,
 ) -> dict[str, Any]:
     """按 WorkListItem / WorkDetail 口径序列化（不含联系方式与内部提示词）。"""
 
@@ -125,7 +135,7 @@ def serialize_work(
         "style_tags": list(record.style_tags),
         "status": record.status,
         "review_status": record.review_status,
-        "primary_image": serialize_image(primary) if primary else None,
+        "primary_image": serialize_image(primary, url_signer) if primary else None,
         "price_min": format_decimal(record.price_min),
         "price_max": format_decimal(record.price_max),
         "inheritor": {
@@ -145,7 +155,7 @@ def serialize_work(
         payload.update(
             {
                 "description": record.description,
-                "images": [serialize_image(item) for item in work_images],
+                "images": [serialize_image(item, url_signer) for item in work_images],
                 "analysis_summary": None,
                 "version": record.version,
                 "archived_at": format_time(record.archived_at),
@@ -205,9 +215,14 @@ class WorksStore(Protocol):
 class WorksService:
     """作品创建、编辑、删除、下架、详情与列表查询。"""
 
-    def __init__(self, store: WorksStore, *, clock: Any | None = None) -> None:
+    def __init__(self, store: WorksStore, *, clock: Any | None = None, url_signer: UrlSigner | None = None) -> None:
         self._store = store
         self._clock = clock or (lambda: datetime.now(UTC))
+        self._url_signer = url_signer
+
+    @property
+    def url_signer(self) -> UrlSigner | None:
+        return self._url_signer
 
     async def _require_profile(self, principal: Any) -> tuple[int, bool]:
         require_inheritor(principal)
@@ -383,7 +398,12 @@ class WorksService:
         query.update({"owner_user_id": None, "public_only": True, "sort": sort, "page": page, "page_size": page_size})
         items, total = await self._store.list_works(query)
         images = await self._store.images_for_works([item.id for item in items])
-        return self._page([serialize_work(item, images.get(item.id)) for item in items], total, page, page_size)
+        return self._page(
+            [serialize_work(item, images.get(item.id), url_signer=self._url_signer) for item in items],
+            total,
+            page,
+            page_size,
+        )
 
     async def list_mine(
         self,
@@ -422,7 +442,12 @@ class WorksService:
         )
         items, total = await self._store.list_works(query)
         images = await self._store.images_for_works([item.id for item in items])
-        return self._page([serialize_work(item, images.get(item.id)) for item in items], total, page, page_size)
+        return self._page(
+            [serialize_work(item, images.get(item.id), url_signer=self._url_signer) for item in items],
+            total,
+            page,
+            page_size,
+        )
 
     @staticmethod
     def _common_query(
