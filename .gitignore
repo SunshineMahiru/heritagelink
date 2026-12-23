@@ -68,3 +68,6 @@ temp/
 
 # ===== 测试素材生成输出（脚本生成，不入库） =====
 tests/fixtures/out/
+
+# ===== UI 自动化测试产物（截图/跟踪，不入库） =====
+tests/ui/artifacts/
