@@ -7,7 +7,20 @@ from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 
 from app.agent.bootstrap import build_agent_stack
-from app.api import agent, analysis, auth, files, health, knowledge, market, publish, works, ws
+from app.api import (
+    agent,
+    analysis,
+    auth,
+    files,
+    health,
+    intentions,
+    knowledge,
+    market,
+    notifications,
+    publish,
+    works,
+    ws,
+)
 from app.core.config import Settings, get_settings
 from app.core.errors import install_exception_handlers, request_id_middleware
 from app.core.idempotency import InMemoryIdempotencyStore, SqlAlchemyIdempotencyStore
@@ -97,6 +110,8 @@ def create_app(settings: Settings | None = None) -> FastAPI:
     app.include_router(auth.router)
     app.include_router(works.router)
     app.include_router(market.router)
+    app.include_router(intentions.router)
+    app.include_router(notifications.router)
     app.include_router(knowledge.router)
     app.include_router(files.router)
     app.include_router(publish.router)
