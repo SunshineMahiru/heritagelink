@@ -1,0 +1,5 @@
+# 模型训练/导出依赖（训练阶段在 GPU 或 CPU 环境单独安装；生产推理镜像只需要 requirements.txt）
+-r requirements.txt
+torch>=2.2
+onnx>=1.16
+# 风格向量（P2-16）训练可用：按需安装 sentence-transformers / umap-learn，当前未纳入固定依赖

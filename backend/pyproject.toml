@@ -48,7 +48,7 @@ target-version = ["py311"]
 profile = "black"
 line_length = 120
 src_paths = ["app"]
-known_first_party = ["app", "tests"]
+known_first_party = ["app", "tests", "model"]
 
 [tool.ruff]
 line-length = 120
@@ -59,7 +59,7 @@ src = ["app"]
 select = ["E", "F", "I", "B", "UP"]
 
 [tool.ruff.lint.isort]
-known-first-party = ["app", "tests"]
+known-first-party = ["app", "tests", "model"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
