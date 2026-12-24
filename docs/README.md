@@ -5,6 +5,7 @@
 当前已公开文档：
 
 - [testing/defect-management.md](./testing/defect-management.md)：缺陷登记、定级、流转与统计约定。
+- [model/数据集与模型说明.md](./model/数据集与模型说明.md)：工艺分类字典、数据处理、模型设计、推理契约与当前验证状态（P5-07）。
 - 本地开发、Compose 服务与 CI 说明见 [deploy/README.md](../deploy/README.md)。
 
 - 内部协作规范、任务分工与过程记录不在此维护，也不得提交到本仓库。

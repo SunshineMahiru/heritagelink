@@ -19,11 +19,15 @@
 | `test_works.py` | 作品创建（幂等键重放/载荷冲突 `40901`）、我的作品与公开列表、详情与可见性、更新版本冲突 `40903`、删除与下架、图片归属/用途/绑定/过期校验、参数与角色/所有者校验 | AC-02、AC-03（作品部分） | 34 |
 | `test_market.py` | 市场趋势（样本统计、样本不足与空样本限制）、匹配买家列表与所有权、定价建议 `pricing-v1`、确认定价与幂等键、参数与角色校验 | AC-06 | 31 |
 | `test_knowledge.py` | 知识检索（关键词降级 `degraded=true`、子类过滤、空结果）、文档详情、参数校验（`top_k`、工艺-子类一致性）、认证校验 | AC-05 | 19 |
-| `test_publish.py`（待建） | 文案生成、草稿与确认发布 | AC-07 | — |
-| `test_intents.py`（待建） | 意向提交与处理 | AC-08 | — |
-| `test_consistency.py`（待建） | 跨模块状态一致性 | AC-09 | — |
+| `test_publish.py` | 文案生成会话、草稿创建/查询/编辑/拒绝/版本冲突、站内与外部手工确认发布及幂等重放、发布记录；角色/所有者/未配置数据库 `50301` | AC-07 | 18 |
+| `test_intents.py` | 从作品/匹配提交意向、幂等重放与载荷冲突、重复意向 `40902`、列表/详情/回复/状态流转、通知列表筛选与已读、参与者与角色隔离 | AC-08 | 11 |
+| `test_agent.py` | 智能体会话创建/列表/详情、消息幂等、历史与工具记录分页、人工确认（approve/modify/reject）、中断与带幂等键恢复；分析任务受理/查询与结果查询 | AC-03、AC-05 | 12 |
+| `test_files.py` | 短期签名文件读取、签名篡改/过期/缺参 `40102`/`40001`、非法桶与路径穿越 `40401`、私有缓存与 `nosniff` 响应头 | 接口规范 11.2 | 5 |
+| `test_ws_tickets.py` | WebSocket 一次性票据（会话/任务通道）签发、路径格式、参数校验、非所有者/已完成/不存在错误码 | 接口规范第 12 节 | 4 |
 
-`test_*.py` 随对应后端模块合入 `dev` 后滚动补齐（Day 7 起滚动执行，Day 10-11 回归）。截至 2026-12-23：`dev` 已合入健康检查、认证、作品、市场、知识库路由；作品分析任务（接口规范 3.10~3.12）、文案发布（第 7 节）、意向（6.3~6.9）尚无后端实现，对应文件保持待建，不预写假接口断言。
+`test_*.py` 随对应后端模块合入 `dev` 后滚动补齐（Day 7 起滚动执行，Day 10-11 回归）。截至 2026-12-24：`dev` 已合入健康检查、认证、作品、市场、知识库、发布、意向/通知、智能体与分析任务、签名文件与 WebSocket 票据路由；新增用例通过 `flow_support.py` 装配发布、意向/通知内存 Store 与智能体/分析服务记录替身，不连接真实数据库、Redis 与对象存储。
+
+说明：`test_consistency.py` 类跨模块状态一致性由服务层既有测试与故障注入套件（`tests/fault_injection/`）共同覆盖，本目录不重复预写跨 Store 假数据；`test_agent.py` 的会话/任务服务使用路由层记录替身，用于验证鉴权、幂等键、参数校验与响应包装，字段级状态机与权限规则由 `backend/tests/test_agent_*.py`、`test_intentions*.py`、`test_publish.py` 覆盖。
 
 ## 运行
 
@@ -38,7 +42,7 @@ pytest tests/api
 ## 最近执行结果
 
 - 2026-12-23（Day 9，Python 3.13 临时虚拟环境，安装 `backend[dev]`）：`pytest tests/api` → **129 passed**（health 6、auth 39、works 34、market 31、knowledge 19）；`pytest backend/tests` → 119 passed。
-- 同一提交通过 `ruff check`、`black --check`、`isort --check-only`（使用 `backend/pyproject.toml` 配置）。
+- 2026-12-24（Day 10，同一验证环境）：`pytest tests/api` → **179 passed**（health 6、auth 39、works 34、market 31、knowledge 19、publish 18、intents 11、agent 12、files 5、ws_tickets 4）；新增 50 条用例通过 `ruff check`、`black --check`、`isort --check-only --settings-path backend/pyproject.toml`。
 
 ## 权限异常场景说明
 

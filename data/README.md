@@ -9,6 +9,8 @@
 | `scripts/collect_ihchina_docs.py` | 中国非物质文化遗产网公开文章采集脚本（知识库文档） | 是 |
 | `scripts/requirements.txt` | 知识库采集脚本依赖 | 是 |
 | `knowledge/manifest.json` | 知识库文档元数据清单（标题、来源 URL、采集日期、字数、分类） | 是 |
+| `knowledge/chunks_manifest_2026-12-24.json` | 知识库切片统计清单（31 篇 → 666 切片，含切片参数与生成文件 SHA-256，不含正文） | 是 |
+| `scripts/build_knowledge_chunks.py` | 知识库文档切片与切片清单构建脚本（P2-11） | 是 |
 | `seed/` | 市场静态种子数据集（人工整理，含来源链接与数据截止时间）；累计 130 条（batch1 31 条 + batch2 99 条）的字段、来源、构成与局限说明见 `seed/README.md` | 是 |
 | `raw/` | 原始数据与中间产物 | 否（`.gitignore`） |
 | `processed/` | 清洗、标注后的数据集与知识库正文 JSONL | 否（`.gitignore`） |
@@ -25,4 +27,11 @@
 pip install -r data/scripts/requirements.txt
 # 知识库文档：元数据写入 data/knowledge/manifest.json，正文写入 data/processed/
 python data/scripts/collect_ihchina_docs.py --max-docs 34 --max-general 14
+
+# 知识库切片（P2-11）：读取 data/processed/knowledge_docs_*.jsonl，输出切片与统计清单（不入库正文）
+python data/scripts/build_knowledge_chunks.py \
+  --input data/processed/knowledge_docs_2026-12-16.jsonl \
+  --output data/processed/knowledge_chunks_2026-12-24.jsonl \
+  --manifest data/processed/knowledge_chunks_manifest_2026-12-24.json
+# 需要本地 BGE 向量时追加 --embed bge（需自行安装 sentence-transformers 与模型权重，未安装会明确报错）
 ```
