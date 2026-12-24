@@ -117,7 +117,7 @@ pytest model/tests
 | --- | --- | --- |
 | 数据流水线（去重/质量/划分/标注一致率/增强） | 代码完成，合成冒烟执行通过 | `pytest model/tests`；`model/artifacts/smoke_run/smoke_summary.json` |
 | HOG + 线性 SVM 基线 | 代码完成，合成冒烟训练/评估通过；基线为 HOG+SVM（P2-12 二选一，不含 SIFT） | `baseline_metrics.json`、`baseline_report.md`（合成数据，非真实指标） |
-| EfficientNet-B0 + SE 预训练微调 / 级联分类 / 渐进训练 / 困难样本挖掘 / Grad-CAM / 评估 | 代码完成；合成冒烟真实执行通过（含级联推理、ONNX 导出与 ONNX Runtime 推理）；ImageNet 预训练权重映射由 torchvision B0 结构验证（本机 DNS 无法解析 download.pytorch.org，在线下载权重未实测） | `model/tests/test_models_torch.py`；`model/artifacts/smoke_run/smoke_summary.json` |
+| EfficientNet-B0 + SE 预训练微调 / 级联分类 / 渐进训练 / 困难样本挖掘 / Grad-CAM / 评估 | 代码完成；合成冒烟真实执行通过（含级联推理、ONNX 导出与 ONNX Runtime 推理）；ImageNet 预训练权重映射由 torchvision B0 结构离线验证；2026-12-24 晚实测：`download.pytorch.org` 重定向至 `download-r2.pytorch.org`，以 curl 下载 `efficientnet_b0_rwightman-7f5810bc.pth`（21,444,401 字节，SHA-256 `7f5810bc...` 与 torchvision 校验一致）后，`load_imagenet_pretrained` 加载并映射 358 个主干权重键成功（torchvision 内置 urllib 直连下载曾报 WinError 10054，改 curl 下载至 TORCH_HOME 缓存后校验加载）；真实微调与指标仍未执行 | `model/tests/test_models_torch.py`；`model/artifacts/smoke_run/smoke_summary.json` |
 | 风格向量（ViT + 投影）训练与 UMAP | 代码完成；`model/style/train.py` 训练输出 `vit_style.pt`+`style_meta.json`+清单；未训练仍严格返回 `STYLE_MODEL_NOT_READY`；UMAP 可视化需 `umap-learn`，缺依赖明确报错 | `model/tests/test_style.py` |
 | 独立推理服务 | 代码完成，基线后端 + 契约测试通过；ONNX 后端已用冒烟导出权重实际推理验证 | `model/tests/test_inference_app.py`、`test_pipeline_baseline.py`、`test_models_torch.py` |
 | 知识库切片（P2-11） | 脚本与测试完成；本地 31 篇 → 666 切片（正文不入库） | `data/scripts/build_knowledge_chunks.py`、`tests/data/` |
@@ -127,4 +127,4 @@ pytest model/tests
 > 2026-12-24 晚队长整改验证环境：Windows 11 + uv 临时环境（Python 3.12）安装
 > `torch 2.16.0+cpu`、`torchvision 0.29.2+cpu`、`onnx 1.24.0`、`onnxruntime 1.32.0`、`umap-learn`、`numpy`、`Pillow 13`；
 > `model/tests` 全部通过（含预训练 state_dict 映射、级联推理、风格投影训练与 UMAP 可视化）；合成冒烟与旧记录同样
-> **不代表真实工艺分类效果**。真实 ImageNet 权重在线下载、真实数据集与 GPU 训练仍未执行，验收指标（子类 Top-1 ≥80%）保持未验证状态。
+> **不代表真实工艺分类效果**。ImageNet 权重在线下载与映射加载已于 2026-12-24 晚实测（见上表），真实微调、真实数据集与 GPU 训练仍未执行，验收指标（子类 Top-1 ≥80%）保持未验证状态。
