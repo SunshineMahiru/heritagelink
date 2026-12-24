@@ -13,6 +13,9 @@
 docs
 data
 deploy/postgres
+deploy/secrets
+deploy/backups
+deploy/releases
 backend/.venv
 backend/.pytest_cache
 backend/.ruff_cache
@@ -23,3 +26,7 @@ frontend/node_modules
 frontend/dist
 frontend/.prettierignore
 frontend/.prettierrc.json
+model/artifacts
+model/**/__pycache__
+model/tests
+model/requirements-train.txt

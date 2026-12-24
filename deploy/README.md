@@ -15,7 +15,7 @@
 | `backend` | FastAPI Uvicorn 开发服务，挂载 `backend/` 源码 | 8000 |
 | `frontend` | Vue 3 Vite 开发服务，挂载 `frontend/` 源码并将 `/api` 代理到后端 | 5173 |
 | `worker` | 独立 Worker 占位，入口 `python -m app.worker.runner`，归属 `reserved` profile，待镜像构建后启用 | — |
-| `model-inference` | 模型推理服务占位，归属 `reserved` profile，待 P2-22 服务与镜像可用后启用 | — |
+| `model-inference` | 模型推理服务，归属 `reserved` profile，镜像由 `deploy/docker/model-inference.Dockerfile` 构建，权重通过 `INFERENCE_WEIGHTS_HOST_DIR` 只读挂载 | — |
 
 所有端口仅绑定 `127.0.0.1`。默认账号口令只用于本机开发，可通过同名环境变量（如 `POSTGRES_PASSWORD`、`MINIO_ROOT_PASSWORD`）覆盖，不得用于生产环境。
 
@@ -56,9 +56,9 @@ docker compose -f docker-compose.dev.yml --profile reserved config -q
 | 镜像 | Dockerfile | 说明 | 状态 |
 | --- | --- | --- | --- |
 | `heritagelink-backend:dev` | `deploy/docker/backend.Dockerfile` | Python 3.12-slim，非 root 用户运行 `python -m uvicorn app.main:app`（8000），不自动执行迁移 | 已构建并通过容器 `/health/live` 冒烟（2026-12-21）；未配置数据库时 `/health/ready` 按预期返回 503 |
-| `heritagelink-frontend:dev` | `deploy/docker/frontend.Dockerfile` | Node 22 多阶段构建，Nginx 1.27 提供 SPA 静态资源（80） | 已构建并通过容器 `/healthz`、首页与 SPA 回退冒烟（2026-12-21） |
+| `heritagelink-frontend:dev` | `deploy/docker/frontend.Dockerfile` | Node 22 多阶段构建，Nginx（`nginx:stable-alpine`）提供 SPA 静态资源（80） | 已构建并通过容器 `/healthz`、首页与 SPA 回退冒烟（2026-12-21，旧基础镜像；当前 Dockerfile 已改用 `nginx:stable-alpine` 并执行 `apk upgrade`，待重新构建验证） |
 | `heritagelink-worker:dev` | `deploy/docker/worker.Dockerfile` | Python 3.12-slim，非 root 用户运行 `python -m app.worker.runner`，不暴露端口 | 已构建并通过容器导入、非 root 用户与 Redis 消费组冒烟（2026-12-22，构建时使用阿里云 PyPI 镜像） |
-| `heritagelink-model-inference:dev` | 待补 | 内部端口 8100，依赖 P2-22 `model/inference/` 推理服务与只读权重挂载 | 待前置任务完成 |
+| `heritagelink-model-inference:dev` | `deploy/docker/model-inference.Dockerfile` | Python 3.12-slim，非 root 用户运行 `python -m model.inference`（内部端口 8100）；不包含权重，需将宿主权重目录只读挂载到 `/models` | 已提供 Dockerfile；权重缺失或校验失败时 `/health/ready` 与 `/infer` 返回 503（未在本机构建，Docker 守护进程不可达） |
 
 构建命令（仓库根目录执行；网络受限时可用 `--build-arg` 覆盖包源，默认使用官方 PyPI 与 npm registry）：
 
@@ -66,6 +66,7 @@ docker compose -f docker-compose.dev.yml --profile reserved config -q
 docker build -f deploy/docker/backend.Dockerfile -t heritagelink-backend:dev --build-arg PIP_INDEX_URL=https://pypi.org/simple .
 docker build -f deploy/docker/worker.Dockerfile -t heritagelink-worker:dev --build-arg PIP_INDEX_URL=https://pypi.org/simple .
 docker build -f deploy/docker/frontend.Dockerfile -t heritagelink-frontend:dev --build-arg NPM_REGISTRY=https://registry.npmjs.org/ .
+docker build -f deploy/docker/model-inference.Dockerfile -t heritagelink-model-inference:dev --build-arg PIP_INDEX_URL=https://pypi.org/simple .
 ```
 
 后端镜像启动示例（环境变量按 `.env.example` 通过环境变量或 `--env-file` 注入，镜像内不保存凭据）：
@@ -74,7 +75,7 @@ docker build -f deploy/docker/frontend.Dockerfile -t heritagelink-frontend:dev -
 docker run --rm -p 127.0.0.1:8000:8000 --env-file .env heritagelink-backend:dev
 ```
 
-> 2026-12-21 本地已使用可达镜像源拉取基础镜像并完成后端、前端镜像构建与容器冒烟；2026-12-22 补充 Worker Dockerfile 并成功构建 `heritagelink-worker:dev`（328MB），验证非 root 用户、模块导入与 Redis 消费组创建。模型推理 Dockerfile 待 P2-22 `model/inference/` 骨架落地后补齐。
+> 2026-12-21 本地已使用可达镜像源拉取基础镜像并完成后端、前端镜像构建与容器冒烟；2026-12-22 补充 Worker Dockerfile 并成功构建 `heritagelink-worker:dev`（328MB），验证非 root 用户、模块导入与 Redis 消费组创建。模型推理 Dockerfile 已于 2026-12-24 按 P2-22 `model/inference/` 服务补齐；权重不入库，需挂载经 SHA-256 校验的权重目录后才会 `ready`。
 
 ## 生产/单机部署编排（P4-10）
 
@@ -84,7 +85,9 @@ docker run --rm -p 127.0.0.1:8000:8000 --env-file .env heritagelink-backend:dev
 - 将 RS256 JWT 密钥文件放到 `deploy/secrets/jwt_private.pem`、`deploy/secrets/jwt_public.pem`，或通过 `JWT_PRIVATE_KEY_FILE` / `JWT_PUBLIC_KEY_FILE` 指定；`deploy/secrets/` 不提交真实密钥。
 - `migrate` 一次性服务在启动时执行 `alembic upgrade head`；`minio-init` 幂等创建并保持三个私有 Bucket。
 - Prometheus 抓取后端 `/metrics` 与 Exporter；Grafana 仅绑定 `127.0.0.1:3001`，Prometheus 仅绑定 `127.0.0.1:9090`，Alertmanager 仅内网使用。
-- 模型推理服务 `model-inference` 归入 `model` profile，待 P2-22 服务与镜像就绪后启用；当前不提供可构建的模型推理 Dockerfile。
+- 模型推理服务 `model-inference` 归入 `model` profile，镜像由 `deploy/docker/model-inference.Dockerfile` 构建；权重不进入镜像，使用 `INFERENCE_WEIGHTS_HOST_DIR` 指定宿主权重目录并只读挂载到容器 `/models`（默认 `./model/artifacts/weights`）。未挂载有效权重时服务可启动但 `/health/ready` 与 `/infer` 返回 503，不返回伪造预测。
+- 推理服务环境变量：`INFERENCE_API_TOKEN`（与后端共享，配置后请求须带 `X-Internal-Token`）、`INFERENCE_ALLOWED_HOSTS`（仅允许拉取图片的主机白名单，留空时拒绝所有图片获取；需包含签名 URL 的实际主机：使用 MinIO 时为 `minio`，使用本地存储时为 `APP_BASE_URL` 的主机名）、`INFERENCE_BACKEND`（`auto` 默认按 ONNX → PyTorch → HOG+SVM 尝试，权重缺失时以 `auto` 启动才会按约定进入未就绪态）与 `INFERENCE_DEVICE`；模型镜像不安装 PyTorch 训练依赖，主路径为 ONNX Runtime CPU 或 HOG+SVM 基线。
+- 发布脚本限制：`deploy/scripts/deploy.sh`、`rollback.sh` 与 `deploy.yml` 当前只固定/拉取 backend、worker、frontend 三个业务镜像；`model-inference` 由 `release-images.yml` 构建，但未纳入自动发布与回滚固定项，启用 `model` profile 时需通过 `.env` 的 `MODEL_INFERENCE_IMAGE` 指定镜像，待真实权重就绪后再纳入发布记录。
 - 启动命令（仓库根目录）：
 
 ```bash
@@ -109,7 +112,7 @@ docker compose -f docker-compose.yml up -d --build
 ### 1. 镜像发布流水线（`.github/workflows/release-images.yml`）
 
 - **触发**：推送到 `main`，或手动 `workflow_dispatch`。
-- **构建**：使用构建上下文为仓库根目录的 `deploy/docker/` Dockerfile，矩阵构建 `heritagelink-backend`、`heritagelink-worker`、`heritagelink-frontend` 三个镜像，标签为 `sha-<12 位提交前缀>`；可通过仓库变量 `PIP_INDEX_URL`、`NPM_REGISTRY` 覆盖 Python、npm 镜像源。模型推理镜像 `model-inference` 待 P2-22 推理服务与权重就绪后补充，本次不构建。
+- **构建**：使用构建上下文为仓库根目录的 `deploy/docker/` Dockerfile，矩阵构建 `heritagelink-backend`、`heritagelink-worker`、`heritagelink-frontend`、`heritagelink-model-inference` 四个镜像，标签为 `sha-<12 位提交前缀>`；可通过仓库变量 `PIP_INDEX_URL`、`NPM_REGISTRY` 覆盖 Python、npm 镜像源。`model-inference` 镜像不包含模型权重，部署时由主机只读挂载。
 - **扫描**：Trivy 扫描镜像内操作系统与依赖库漏洞（`severity=CRITICAL`、`ignore-unfixed=true`），发现未修复的严重漏洞时该镜像任务失败、不进入后续推送；扫描结果以 SARIF 上传为 Actions 产物。
 - **SBOM**：生成 SPDX JSON SBOM，作为 Actions 产物保存（`sbom-<service>-<sha>`）。
 - **条件推送**：仅在以下条件全部满足时登录 `ghcr.io` 并推送 `ghcr.io/<owner>/heritagelink-<service>:sha-<12 位提交前缀>`：事件为 `push`、分支为 `main`、仓库变量 `GHCR_PUSH_ENABLED` 不为 `false`、登录成功。推送后记录 `ghcr.io/...@sha256:...` 形式的 digest。缺少权限、非 `main` 推送或推送失败时给出提示并降级为只构建、扫描与 SBOM，不阻断工作流；推送失败不会产出 digest 条目。
@@ -143,10 +146,19 @@ docker compose -f docker-compose.yml up -d --build
 
 ### 4. 验证状态与限制
 
-- **已做静态验证**：`bash -n deploy/scripts/*.sh` 通过；`docker compose -f docker-compose.yml config -q`、`--profile model config -q` 与开发编排 `--profile reserved config -q` 通过；监控 YAML 解析通过；`lib.sh` 发布文件读写与非法引用/未知键拒绝通过本地构造测试；GitHub Actions 两个新工作流 YAML 可解析。
+- **已做静态验证（2026-12-24 更新）**：`bash -n deploy/scripts/*.sh` 通过；`docker compose -f docker-compose.yml config -q`、`--profile model config -q` 与开发编排 `--profile reserved config -q` 通过；监控 YAML 解析通过；`lib.sh` 发布文件读写与非法引用/未知键拒绝通过本地构造测试；GitHub Actions 两个新工作流 YAML 可解析；本次新增的 `model-inference` 镜像与编排配置通过 `docker compose --profile model config -q` 静态校验。
 - **已做本地演练验证（2026-12-23，Windows Docker Desktop 29.5.3，详见文末「本地演练验证记录」）**：生产编排 `docker compose up -d`、`smoke.sh`、`backup.sh`、`deploy.sh`（v1→v2）、`rollback.sh`、备份恢复流程均通过；通过本地 registry（`localhost:5000`）验证 `compose pull` 路径。演练中发现并修复 `deploy.sh`/`rollback.sh` 使用 `compose up --wait` 会被正常退出的一次性任务（`migrate`、`minio-init`）判为失败的问题，改为 `up -d` 后由 `lib.sh` 的 `wait_for_services` 轮询核心服务健康状态。
-- **未执行 / 未验证**：未在 GitHub Actions 上实际运行 `release-images.yml` 与 `deploy.yml`（GitHub 镜像尚未同步、未触发工作流）；未实际构建发布镜像或推送 GHCR；未在 ECS 上运行 `deploy.sh`、`rollback.sh`、`backup.sh`、`smoke.sh` 或 SSH 部署；域名 HTTPS、Grafana/Alertmanager 外部通知渠道未验证。
+- **未执行 / 未验证**：未在 GitHub Actions 上实际运行 `deploy.yml`；`release-images.yml` 已在 `main` 实跑但因 Trivy 检出 CRITICAL 漏洞失败（2026-12-24 修复见下文），修复后的重新运行与 `model-inference` 镜像扫描尚未执行；未实际推送 GHCR；未在 ECS 上运行 `deploy.sh`、`rollback.sh`、`backup.sh`、`smoke.sh` 或 SSH 部署；`model-inference` 镜像未在本机构建/启动（2026-12-24 本会话 Docker 守护进程不可达）；域名 HTTPS、Grafana/Alertmanager 外部通知渠道未验证。
 - **后续**：接入 ECS 后配置 Secrets 与 `production` 审批人，在主机完成首次 `docker compose up` 基线部署后，再验证一次发布与回滚演练；P4-04 UI 自动化与 P4-05 性能脚本尚未纳入本流水线，待联调环境可用后补充。
+
+### 5. Release Images 失败原因与修复（2026-12-24）
+
+- 实跑记录：GitHub Actions `Release Images` Run `51534236374`（`main`=`acf1b06`）中 backend、worker、frontend 三个镜像均在 `Scan image with Trivy (CRITICAL, fixed vulnerabilities)` 步骤以退出码 1 失败；产物 `trivy-*.sarif` 显示均为 CRITICAL 漏洞触发门禁：
+  - backend / worker：`Pillow` 12.3.0，5 条 CRITICAL（修复版本 13.0.0），原约束 `Pillow>=10,<13` 阻止升级；
+  - frontend：运行阶段 `nginx:1.27-alpine` 内 `brotli-libs` 1.1.0-r2、`libcrypto3` / `libssl3` 3.3.3-r0 共 3 条 CRITICAL（修复版本分别为 1.1.1-r0、3.3.7-r0）。
+- 修复：`backend/pyproject.toml` 与 `model/requirements.txt` 调整为 `Pillow>=13.0.0,<14`；前端镜像运行阶段改用 `nginx:stable-alpine` 并执行 `apk upgrade --no-cache`；`Release Images` 矩阵加入 `model-inference` 镜像。
+- 2026-12-24 复验：在分支上手动触发 Release Images 后，frontend 镜像已通过；backend / worker / model-inference 的 SARIF 仅剩 MEDIUM/LOW（均为 Python 基础镜像中的 `pip` 25.0.1），但 `aquasecurity/trivy-action@v0.35.0` 在 SARIF 格式下默认清空 `TRIVY_SEVERITY`（`limit-severities-for-sarif=false`），因此任何级别漏洞都会触发 `exit-code: 1`。工作流补充 `limit-severities-for-sarif: true`，使 SARIF 与门禁按 `severity: CRITICAL` 过滤；复验运行待再次触发确认。
+- 验证状态：`docker compose` 配置静态校验通过；本机 Docker 无法连接 Docker Hub 拉取基础镜像，修复后的镜像扫描尚未完成最终确认，待 GitHub Actions 复验。
 
 ## 监控告警（P4-14）
 
@@ -276,7 +288,7 @@ bash deploy/scripts/smoke.sh
 | HTTPS / 域名 / 证书 | 编排内 Nginx 仅监听 HTTP 80，未内置 TLS 证书与 443 端口；`APP_BASE_URL` / `CORS_ORIGINS` 生产校验要求 HTTPS | 正式环境需在 Nginx 前增加 TLS 终止（云负载均衡 / 反向代理 / 扩展 `deploy/docker/nginx.conf` 并挂载证书），本地演练以 HTTP 访问 |
 | ECS 云主机部署 | ECS 接入信息未收到，P4-12 云服务器环境准备与 P4-13 云上首次试部署未执行 | 本机 Docker 演练已覆盖编排与脚本；云上环境、安全组、备份目录与真实 HTTPS 冒烟需接入后补做 |
 | Alertmanager 外部通知 | 仅配置默认 receiver（无邮件 / Webhook / IM 渠道），告警只出现在 Alertmanager 与 Prometheus UI | 按需在 `deploy/monitoring/alertmanager.yml` 增加 receiver 与路由后重载 |
-| 模型推理镜像（`model-inference`） | `deploy/docker/` 尚无模型推理 Dockerfile 与镜像，`model` profile 下仅有占位服务定义 | 待 P2-22 推理服务与权重就绪后补充镜像与 `INFERENCE_*` 配置，否则保持 `model` profile 关闭 |
+| 模型推理镜像（`model-inference`） | 已提供 `deploy/docker/model-inference.Dockerfile` 与编排配置；镜像不含权重，需通过 `INFERENCE_WEIGHTS_HOST_DIR` 挂载有效权重目录 | 未挂载权重时 `/health/ready` 与 `/infer` 返回 503；真实 550 张数据集与经训练权重仍未就绪，`model` profile 默认关闭 |
 | 大模型网关密钥与付费配置 | `.env` 未提供真实 `LLM_API_KEY` 时不调用外部模型；付费方案与 `LLM_PROVIDERS_JSON` 未启用 | 智能体调用按网关降级路径处理；启用付费前填写密钥并把 `LLM_BUDGET_ENABLED` 等预算项配齐 |
 | GHCR 镜像推送与审批部署 | 需在 GitHub 仓库设置 `GHCR_PUSH_ENABLED`、`production` Environment 审批人与 `ECS_*` Secrets 后才实际推送 / 连接服务器 | 默认 dry-run 仅输出计划；未配置时 `release-images.yml` 降级为构建、扫描与 SBOM |
 | 文档中的本地演练 | 单机编排与部署脚本已在本地 Docker Desktop 29.5.3 演练（2026-12-23），未在 ECS 执行；演练时官方 MinIO 镜像在当前网络不可得，用 Bitnami legacy MinIO 镜像本地代替 | 云上部署前按「部署启动清单」在目标主机复核端口、权限与密钥文件，并确认可拉取官方镜像 |

@@ -119,6 +119,9 @@ services:
       MINIO_ENDPOINT: http://minio:9000
       MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:-heritagelink}
       MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:-heritagelink_dev_minio}
+      INFERENCE_BASE_URL: ${INFERENCE_BASE_URL:-}
+      INFERENCE_TIMEOUT_SECONDS: ${INFERENCE_TIMEOUT_SECONDS:-25}
+      INFERENCE_API_TOKEN: ${INFERENCE_API_TOKEN:-}
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
@@ -174,7 +177,7 @@ services:
     networks:
       - heritagelink
 
-  # 以下为独立 Worker 与模型推理服务占位：Worker 镜像可由 P4-09 Dockerfile 构建后移除 profile 启用。
+  # 以下为独立 Worker 与模型推理服务（reserved profile）：镜像分别由对应 Dockerfile 构建，模型推理服务需挂载权重目录。
   worker:
     profiles: ["reserved"]
     image: ${WORKER_IMAGE:-heritagelink-worker:dev}
@@ -201,7 +204,19 @@ services:
 
   model-inference:
     profiles: ["reserved"]
+    build:
+      context: .
+      dockerfile: deploy/docker/model-inference.Dockerfile
     image: ${MODEL_INFERENCE_IMAGE:-heritagelink-model-inference:dev}
+    environment:
+      INFERENCE_WEIGHTS_DIR: /models
+      INFERENCE_BACKEND: ${INFERENCE_BACKEND:-auto}
+      INFERENCE_DEVICE: ${INFERENCE_DEVICE:-cpu}
+      INFERENCE_TIMEOUT_SECONDS: ${INFERENCE_TIMEOUT_SECONDS:-25}
+      INFERENCE_API_TOKEN: ${INFERENCE_API_TOKEN:-}
+      INFERENCE_ALLOWED_HOSTS: ${INFERENCE_ALLOWED_HOSTS:-}
+    volumes:
+      - ${INFERENCE_WEIGHTS_HOST_DIR:-./model/artifacts/weights}:/models:ro
     expose:
       - "8100"
     depends_on:

@@ -27,6 +27,7 @@ from pydantic import BaseModel, ConfigDict, Field
 
 from model.inference.backend import ModelBackend, ModelNotReadyError, build_backend
 from model.utils.image import ImageDecodeError, decode_image_bytes, sha256_bytes
+from model.utils.weights import WeightIntegrityError
 
 
 @dataclass
@@ -208,7 +209,7 @@ def create_app(
             resolved_backend = build_backend(
                 resolved.backend, resolved.weights_dir, device=resolved.device
             )
-        except (ModelNotReadyError, OSError, ValueError) as exc:
+        except (ModelNotReadyError, WeightIntegrityError, OSError, ValueError) as exc:
             backend_error = str(exc)
     app.state.backend = resolved_backend
     app.state.backend_error = backend_error

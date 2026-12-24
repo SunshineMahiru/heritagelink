@@ -54,14 +54,14 @@
 │     │  pgvector  │       │    AOF     │      │  private   │   │  (one-shot) │  │
 │     └────────────┘       └────────────┘      └────────────┘   └─────────────┘  │
 │                                                                                │
-│  reserved profile (placeholders):                                              │
+│  reserved profile:                                                              │
 │  ┌───────────────────────┐            ┌───────────────────────────┐            │
 │  │ worker                │            │ model-inference   :8100   │            │
 │  └───────────────────────┘            └───────────────────────────┘            │
 └────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-`worker` 与 `model-inference` 当前为 `reserved` Compose profile 下的占位服务，待对应镜像交付后启用。
+`worker` 与 `model-inference` 为 `reserved` Compose profile 下的可选服务，镜像由 `deploy/docker/` 下对应 Dockerfile 构建；`model-inference` 不含模型权重，需只读挂载有效权重目录后才会就绪。
 
 ## 快速开始
 
@@ -91,7 +91,7 @@ curl http://localhost:8000/health/live
 bash deploy/scripts/dev-down.sh
 ```
 
-停止脚本保留命名卷。服务清单、健康检查和占位服务说明见 [deploy/README.md](./deploy/README.md)。
+停止脚本保留命名卷。服务清单、健康检查和可选服务说明见 [deploy/README.md](./deploy/README.md)。
 
 ## 技术栈
 
@@ -142,7 +142,7 @@ bash deploy/scripts/dev-down.sh
 
 | 主题 | 内容 | 链接 |
 | --- | --- | --- |
-| 本地开发 | Compose 服务、启动脚本、健康检查与占位服务 | [deploy/README.md](./deploy/README.md) |
+| 本地开发 | Compose 服务、启动脚本、健康检查与可选服务 | [deploy/README.md](./deploy/README.md) |
 | 参与贡献 | 贡献流程、提交格式与检查要求 | [CONTRIBUTING.md](./CONTRIBUTING.md) |
 | 开发规范 | 项目结构、代码风格、测试与安全要求 | [AGENTS.md](./AGENTS.md) |
 | 缺陷管理 | Issue 模板、严重等级、修复流程与统计口径 | [docs/testing/defect-management.md](./docs/testing/defect-management.md) |
