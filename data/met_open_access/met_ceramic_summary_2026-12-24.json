@@ -1,0 +1,165 @@
+{
+  "date": "2026-12-24",
+  "generated_at": "2026-12-24T14:17:41+00:00",
+  "api_base": "https://collectionapi.metmuseum.org/public/collection",
+  "source": "The Metropolitan Museum of Art Open Access (CC0 for isPublicDomain=true)",
+  "filters": {
+    "search": {
+      "departmentId": 6,
+      "medium": "Porcelain",
+      "hasImages": "true",
+      "pagination": "v1.1 search, per_query_limit=300, page_size<=500"
+    },
+    "detail": {
+      "isPublicDomain": true,
+      "culture_contains": "China",
+      "classification_contains": "ceramic",
+      "medium_contains": "porcelain",
+      "department": "Asian Art",
+      "has_primary_image": true
+    },
+    "collected_at": "2026-12-24",
+    "target_per_subclass": 150,
+    "request_interval_seconds": 1.2,
+    "workers": 4
+  },
+  "query_totals": {
+    "blue_and_white": {
+      "blue and white porcelain China": {
+        "total": 1395,
+        "sampled": 300
+      },
+      "Jingdezhen blue and white porcelain": {
+        "total": 1360,
+        "sampled": 300
+      },
+      "Ming blue and white porcelain": {
+        "total": 1237,
+        "sampled": 300
+      },
+      "Qing blue and white porcelain": {
+        "total": 1239,
+        "sampled": 300
+      },
+      "Chinese blue and white porcelain": {
+        "total": 1270,
+        "sampled": 300
+      },
+      "blue and white porcelain": {
+        "total": 2383,
+        "sampled": 300
+      },
+      "underglaze cobalt blue": {
+        "total": 1110,
+        "sampled": 300
+      },
+      "blue-and-white": {
+        "total": 1565,
+        "sampled": 300
+      },
+      "青花瓷": {
+        "total": 124,
+        "sampled": 124
+      },
+      "白地青花": {
+        "total": 5,
+        "sampled": 5
+      },
+      "青花": {
+        "total": 111,
+        "sampled": 111
+      },
+      "blue and white ware": {
+        "total": 1547,
+        "sampled": 300
+      }
+    },
+    "famille_rose": {
+      "famille rose porcelain China": {
+        "total": 92,
+        "sampled": 92
+      },
+      "Chinese famille rose porcelain": {
+        "total": 23,
+        "sampled": 23
+      },
+      "famille rose porcelain": {
+        "total": 137,
+        "sampled": 137
+      },
+      "famille rose": {
+        "total": 13,
+        "sampled": 13
+      },
+      "familie rose": {
+        "total": 13,
+        "sampled": 13
+      },
+      "famille-rose": {
+        "total": 13,
+        "sampled": 13
+      },
+      "粉彩": {
+        "total": 35,
+        "sampled": 35
+      },
+      "rose medallion": {
+        "total": 7,
+        "sampled": 7
+      }
+    }
+  },
+  "subclasses": {
+    "blue_and_white": {
+      "pool_candidates": 869,
+      "details_fetched": 208,
+      "detail_errors": 3,
+      "filtered_out": 49,
+      "cross_or_ambiguous_skipped": 0,
+      "accepted_candidates": 156,
+      "confirmed_candidate": 122,
+      "needs_manual_review": 34,
+      "downloaded": 150,
+      "download_errors": 4,
+      "download_by_status": {
+        "confirmed_candidate": 117,
+        "needs_manual_review": 33
+      },
+      "reused_existing_images": 22,
+      "processed_candidates": 156,
+      "target_gap_after_run": 0
+    },
+    "famille_rose": {
+      "pool_candidates": 169,
+      "details_fetched": 168,
+      "detail_errors": 0,
+      "filtered_out": 15,
+      "cross_or_ambiguous_skipped": 3,
+      "accepted_candidates": 150,
+      "confirmed_candidate": 9,
+      "needs_manual_review": 141,
+      "downloaded": 150,
+      "download_errors": 0,
+      "download_by_status": {
+        "confirmed_candidate": 9,
+        "needs_manual_review": 141
+      },
+      "reused_existing_images": 2,
+      "processed_candidates": 150,
+      "target_gap_after_run": 0
+    }
+  },
+  "totals": {
+    "pool_candidates": 1038,
+    "details_fetched": 376,
+    "detail_errors": 3,
+    "filtered_out": 64,
+    "cross_or_ambiguous_skipped": 3,
+    "accepted_candidates": 306,
+    "confirmed_candidate": 131,
+    "needs_manual_review": 175,
+    "downloaded": 300,
+    "download_errors": 4,
+    "reused_existing_images": 24
+  }
+}
