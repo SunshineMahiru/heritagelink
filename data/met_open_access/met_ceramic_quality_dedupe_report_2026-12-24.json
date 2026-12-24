@@ -1,0 +1,170 @@
+{
+  "generated_at": "2026-12-24T14:45:27.237283+00:00",
+  "manifest": "data/met_open_access/met_ceramic_candidates_2026-12-24.jsonl",
+  "scope": "Met Open Access 陶瓷候选（P2-06 去重 / P2-07 质量过滤；P2-08 人工标注未完成）",
+  "manifest_candidates": 306,
+  "downloaded_images": 300,
+  "passed_quality": 300,
+  "kept_after_dedupe": 268,
+  "quality_report": {
+    "input_count": 300,
+    "kept_count": 268,
+    "rejected": [],
+    "rejected_count": 0,
+    "duplicate_dropped_count": 32,
+    "criteria": {
+      "min_width": 256,
+      "min_height": 256,
+      "min_blur_score": 1.0,
+      "duplicate_threshold": 5
+    }
+  },
+  "dedupe_report": {
+    "threshold": 5,
+    "duplicate_groups": [
+      {
+        "keep": "ceramic-blue_and_white-44745",
+        "duplicates": [
+          "ceramic-blue_and_white-49216"
+        ]
+      },
+      {
+        "keep": "ceramic-blue_and_white-42495",
+        "duplicates": [
+          "ceramic-blue_and_white-39638"
+        ]
+      },
+      {
+        "keep": "ceramic-blue_and_white-42303",
+        "duplicates": [
+          "ceramic-blue_and_white-42302",
+          "ceramic-famille_rose-51112",
+          "ceramic-famille_rose-42321"
+        ]
+      },
+      {
+        "keep": "ceramic-blue_and_white-48597",
+        "duplicates": [
+          "ceramic-famille_rose-48597"
+        ]
+      },
+      {
+        "keep": "ceramic-blue_and_white-47342",
+        "duplicates": [
+          "ceramic-famille_rose-47342"
+        ]
+      },
+      {
+        "keep": "ceramic-blue_and_white-48173",
+        "duplicates": [
+          "ceramic-famille_rose-52921"
+        ]
+      },
+      {
+        "keep": "ceramic-blue_and_white-46274",
+        "duplicates": [
+          "ceramic-blue_and_white-46553",
+          "ceramic-famille_rose-46552"
+        ]
+      },
+      {
+        "keep": "ceramic-blue_and_white-52041",
+        "duplicates": [
+          "ceramic-blue_and_white-47621"
+        ]
+      },
+      {
+        "keep": "ceramic-blue_and_white-42419",
+        "duplicates": [
+          "ceramic-blue_and_white-42420"
+        ]
+      },
+      {
+        "keep": "ceramic-blue_and_white-53775",
+        "duplicates": [
+          "ceramic-famille_rose-45889",
+          "ceramic-famille_rose-48669"
+        ]
+      },
+      {
+        "keep": "ceramic-blue_and_white-46754",
+        "duplicates": [
+          "ceramic-famille_rose-46084",
+          "ceramic-famille_rose-48774"
+        ]
+      },
+      {
+        "keep": "ceramic-famille_rose-46123",
+        "duplicates": [
+          "ceramic-famille_rose-48608",
+          "ceramic-famille_rose-48610",
+          "ceramic-famille_rose-48612"
+        ]
+      },
+      {
+        "keep": "ceramic-famille_rose-45830",
+        "duplicates": [
+          "ceramic-famille_rose-48762"
+        ]
+      },
+      {
+        "keep": "ceramic-famille_rose-46078",
+        "duplicates": [
+          "ceramic-famille_rose-48763",
+          "ceramic-famille_rose-48609",
+          "ceramic-famille_rose-46159",
+          "ceramic-famille_rose-45829",
+          "ceramic-famille_rose-52064"
+        ]
+      },
+      {
+        "keep": "ceramic-famille_rose-46104",
+        "duplicates": [
+          "ceramic-famille_rose-48682"
+        ]
+      },
+      {
+        "keep": "ceramic-famille_rose-48696",
+        "duplicates": [
+          "ceramic-famille_rose-48697"
+        ]
+      },
+      {
+        "keep": "ceramic-famille_rose-50792",
+        "duplicates": [
+          "ceramic-famille_rose-50744"
+        ]
+      },
+      {
+        "keep": "ceramic-famille_rose-42287",
+        "duplicates": [
+          "ceramic-famille_rose-50835"
+        ]
+      },
+      {
+        "keep": "ceramic-famille_rose-42283",
+        "duplicates": [
+          "ceramic-famille_rose-42284"
+        ]
+      },
+      {
+        "keep": "ceramic-famille_rose-46931",
+        "duplicates": [
+          "ceramic-famille_rose-46022"
+        ]
+      },
+      {
+        "keep": "ceramic-famille_rose-42232",
+        "duplicates": [
+          "ceramic-famille_rose-52048"
+        ]
+      }
+    ],
+    "duplicate_count": 32
+  },
+  "notes": [
+    "子类标签来自元数据匹配，未完成 P2-08 人工标注/双人交叉校验前为候选标签；",
+    "needs_manual_review 候选已写入人工核验队列 CSV，review_result 等字段留空由人工填写；",
+    "近重复样本仅生成报告，不自动删除原始图片。"
+  ]
+}
