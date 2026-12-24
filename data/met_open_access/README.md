@@ -45,6 +45,7 @@
 - **相对 150/150（陶瓷 300 张）目标**：图片数量缺口 **0**（150/150）；但子类**已确认**候选仅 131/306（青花 122、粉彩 9），待人工核验 175 条（青花 34、粉彩 141）；**已确认口径下**青花缺 28、粉彩缺 141。
 - **相对 550 张总目标**：当前仅陶瓷两子类 300 张（约 54.5%），刺绣两子类（苏绣 150、湘绣 100）仍为 **0 张**，合计缺口 250 张；本目录不含刺绣。
 - 说明：粉彩瓷多数对象元数据不写 `famille rose`/`粉彩`（如 medium 为“Porcelain painted with colored enamels over transparent glaze”或“overglaze polychrome enamels”），仅 9 条可由元数据直接确认；其余 141 条需人工看图核验子类，未冒充已确认。
+- **P2-06/P2-07 初步检查（2026-12-24，`check_met_ceramics_dataset.py`）**：300 张已下载图片全部通过质量过滤（宽/高 ≥256、清晰度 ≥1.0，拒绝 0 张）；dHash（汉明距离 ≤5）发现 21 个近重复组、32 张重复（青花 6、粉彩 26，含跨子类重复），去重后保留 268 张；报告见 `met_ceramic_quality_dedupe_report_2026-12-24.json`。原始图片未删除，子类标签仍为候选（P2-08 未完成）；175 条 `needs_manual_review` 已生成队列 `manual_review_queue_2026-12-24.csv`。
 
 ## 4. 文件说明
 
@@ -53,6 +54,9 @@
 | `met_ceramic_candidates_2026-12-24.jsonl` | 306 条候选元数据（每行一条）：`object_id`、`subclass`、`match_status`、`match_evidence`、`query_hits`、标题/年代/period/culture/department/classification/medium/dimensions/accession_number/credit_line、`is_public_domain`、`object_url`、`primary_image_url`、`primary_image_small_url`、`license`、`source`、`collected_at`、`download`（`status`、`image_url`、`local_path`、`sha256`、`bytes`、`error`） |
 | `met_ceramic_candidates_2026-12-24_sources.csv` | 来源与下载核对表（13 列）：`object_id`、`subclass`、`match_status`、`title`、`object_date`、`source_url`、`image_url`、`license`、`collected_at`、`download_status`、`image_sha256`、`local_path`、`match_evidence` |
 | `met_ceramic_summary_2026-12-24.json` | 查询词 total/sampled、过滤与结果计数（含 `confirmed_candidate` / `needs_manual_review`、下载与错误统计） |
+| `met_ceramic_quality_dedupe_report_2026-12-24.json` | P2-06/P2-07 初步检查报告：300 张已下载图片质量过滤与 dHash 近重复检测结果（拒绝 0、重复 21 组 32 张、去重后保留 268 张）、参数与说明 |
+| `manual_review_queue_2026-12-24.csv` | 175 条 `needs_manual_review` 人工核验队列（含 object_id、候选子类、本地图片路径、来源 URL、标题/年代/medium/尺寸/匹配依据与待填的 review_result/reviewer/reviewed_at/notes） |
+| `data/scripts/check_met_ceramics_dataset.py` | P2-06/P2-07 初检与人工核验队列生成脚本（复用 `model/data/pipeline.py`） |
 | `data/raw/met_ceramics/` | 图片（`images/<subclass>/`）与对象详情缓存（`details/`）；不入库 |
 
 校核（2026-12-24）：清单 300 个 `local_path` 均存在，SHA-256 与记录一致；磁盘图片文件数与清单记录数一致（300）。
@@ -60,7 +64,7 @@
 ## 5. 尚未完成的步骤与局限
 
 1. 306 条中 175 条 `needs_manual_review` 需人工看图核验子类（尤其粉彩 141 条）；核验前不得计入“已确认真实数据集”规模，也不得作为子类 Top-1 评估数据。
-2. 尚未执行 P2-06 去重（dHash）、P2-07 质量过滤（清晰度/分辨率/非作品图）、P2-08 标注（20 张校准、双人交叉校验、一致率 ≥90%）；待子类人工核验后按 `model/data/pipeline.py` 流程处理。
+2. P2-06/P2-07 已对下载图片执行初检（见第 3 节与 `met_ceramic_quality_dedupe_report_2026-12-24.json`）；P2-08 标注（20 张校准、双人交叉校验、一致率 ≥90%）尚未执行，待 175 条 `needs_manual_review` 人工核验（队列 `manual_review_queue_2026-12-24.csv`）后按 `model/data/pipeline.py` 流程处理；核验前子类标签为候选标签，不得计入“已确认真实数据集”规模或作为子类 Top-1 评估数据。
 3. 4 条下载失败（青花 `confirmed_candidate`）与 2 条超出目标未下载记录可按相同脚本重跑补齐；重跑会读取 `details` 缓存并复用已存在图片。
 4. 刺绣（苏绣 150、湘绣 100）未在本目录处理，另由刺绣来源复测记录跟进；550 张总目标仍未达成，口径不降级。
 5. 搜索每词最多取回 300 个 ID（`per_query_limit`），仅为可调上限；提高该值或追加查询可扩大候选池。
@@ -79,3 +83,9 @@ python data/scripts/collect_met_ceramics.py \
 - 只采集一个子类追加 `--subclass blue_and_white` 或 `--subclass famille_rose`。
 - 已有 `data/raw/met_ceramics/details` 缓存与 `images` 文件会被复用（状态记为 `downloaded_existing`），支持中断续跑。
 - 输出目录默认 `data/met_open_access/`，原始目录默认 `data/raw/met_ceramics/`。
+
+P2-06/P2-07 初检与人工核验队列（需 numpy、Pillow，与 `model/requirements.txt` 中的推理基础依赖一致）：
+
+```bash
+python -m data.scripts.check_met_ceramics_dataset
+```
