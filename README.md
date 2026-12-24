@@ -54,14 +54,14 @@ Development topology from `docker-compose.dev.yml`:
 │     │  pgvector  │       │    AOF     │      │  private   │   │  (one-shot) │  │
 │     └────────────┘       └────────────┘      └────────────┘   └─────────────┘  │
 │                                                                                │
-│  reserved profile (placeholders):                                              │
+│  reserved profile:                                                              │
 │  ┌───────────────────────┐            ┌───────────────────────────┐            │
 │  │ worker                │            │ model-inference   :8100   │            │
 │  └───────────────────────┘            └───────────────────────────┘            │
 └────────────────────────────────────────────────────────────────────────────────┘
 ```
 
-The `worker` and `model-inference` services are placeholders under the `reserved` Compose profile until their images are delivered.
+The `worker` and `model-inference` services are under the `reserved` Compose profile with Dockerfiles under `deploy/docker/`; `model-inference` does not include model weights and requires a read-only weights mount before it becomes ready.
 
 ## Quick Start
 
@@ -91,7 +91,7 @@ Open `http://localhost:5173` for the frontend dev server. Stop the environment w
 bash deploy/scripts/dev-down.sh
 ```
 
-The stop script keeps named volumes. See [deploy/README.md](./deploy/README.md) for service details, health checks, and optional placeholder services.
+The stop script keeps named volumes. See [deploy/README.md](./deploy/README.md) for service details, health checks, and optional services.
 
 ## Tech Stack
 
@@ -142,7 +142,7 @@ The repository currently ships minimal frontend and backend skeletons, the devel
 
 | Topic | What it covers | Link |
 | --- | --- | --- |
-| Local development | Compose services, scripts, health checks, and placeholders | [deploy/README.md](./deploy/README.md) |
+| Local development | Compose services, scripts, health checks, and optional services | [deploy/README.md](./deploy/README.md) |
 | Contributing | Contribution workflow, commit format, and checks | [CONTRIBUTING.md](./CONTRIBUTING.md) |
 | Development guidelines | Project structure, code style, testing, and security rules | [AGENTS.md](./AGENTS.md) |
 | Defect management | Issue template, severity levels, workflow, and statistics conventions | [docs/testing/defect-management.md](./docs/testing/defect-management.md) |

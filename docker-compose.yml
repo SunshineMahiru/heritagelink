@@ -48,6 +48,9 @@ x-backend-env: &backend-env
   LLM_USER_DAILY_TOKEN_LIMIT: ${LLM_USER_DAILY_TOKEN_LIMIT:-100000}
   LLM_USER_DAILY_COST_LIMIT: ${LLM_USER_DAILY_COST_LIMIT:-1.00}
   LLM_GLOBAL_DAILY_COST_LIMIT: ${LLM_GLOBAL_DAILY_COST_LIMIT:-100.00}
+  INFERENCE_BASE_URL: ${INFERENCE_BASE_URL:-}
+  INFERENCE_TIMEOUT_SECONDS: ${INFERENCE_TIMEOUT_SECONDS:-25}
+  INFERENCE_API_TOKEN: ${INFERENCE_API_TOKEN:-}
 
 services:
   nginx:
@@ -334,16 +337,41 @@ services:
     networks:
       - heritagelink
 
-  # 模型推理镜像待 P2-22 model/inference 服务与权重就绪后提供；使用 --profile model 启用。
+  # 模型推理服务（P2-22 / P3-26）：权重不进入镜像，通过 INFERENCE_WEIGHTS_HOST_DIR 只读挂载；
+  # 使用 --profile model 启用，未挂载有效权重时 /health/ready 与 /infer 返回 503。
   model-inference:
     profiles: ["model"]
+    build:
+      context: .
+      dockerfile: deploy/docker/model-inference.Dockerfile
     image: ${MODEL_INFERENCE_IMAGE:-heritagelink-model-inference:latest}
     restart: unless-stopped
+    environment:
+      INFERENCE_WEIGHTS_DIR: /models
+      INFERENCE_BACKEND: ${INFERENCE_BACKEND:-auto}
+      INFERENCE_DEVICE: ${INFERENCE_DEVICE:-cpu}
+      INFERENCE_TIMEOUT_SECONDS: ${INFERENCE_TIMEOUT_SECONDS:-25}
+      INFERENCE_API_TOKEN: ${INFERENCE_API_TOKEN:-}
+      INFERENCE_ALLOWED_HOSTS: ${INFERENCE_ALLOWED_HOSTS:-}
+    volumes:
+      - ${INFERENCE_WEIGHTS_HOST_DIR:-./model/artifacts/weights}:/models:ro
     expose:
       - "8100"
     depends_on:
       minio:
         condition: service_healthy
+    healthcheck:
+      test:
+        [
+          "CMD",
+          "python",
+          "-c",
+          "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/health/live', timeout=2)",
+        ]
+      interval: 30s
+      timeout: 3s
+      start_period: 15s
+      retries: 3
     logging: *default-logging
     networks:
       - heritagelink

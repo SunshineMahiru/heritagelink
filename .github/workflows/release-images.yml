@@ -31,10 +31,13 @@ jobs:
           - service: frontend
             dockerfile: deploy/docker/frontend.Dockerfile
             image_suffix: frontend
+          - service: model-inference
+            dockerfile: deploy/docker/model-inference.Dockerfile
+            image_suffix: model-inference
     steps:
       - uses: actions/checkout@v4
 
-      # 模型推理镜像待 P2-22 model/inference 服务与权重就绪后补充；当前构建 backend、worker、frontend 三个镜像。
+      # 构建 backend、worker、frontend 与 model-inference 四个镜像；模型权重不进入镜像，由部署主机只读挂载。
       - name: Resolve image names
         id: meta
         env:
@@ -172,7 +175,7 @@ jobs:
           cat image-digests.txt >> "$GITHUB_STEP_SUMMARY"
           {
             echo ""
-            echo "> 模型推理镜像 \`model-inference\` 待 P2-22 与权重就绪后补充，本次未构建。"
+            echo "> \`model-inference\` 镜像不包含模型权重；部署时通过 \`INFERENCE_WEIGHTS_HOST_DIR\` 只读挂载，权重缺失时 \`/health/ready\` 返回 503。"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload digest manifest
