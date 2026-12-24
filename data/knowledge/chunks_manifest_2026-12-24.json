@@ -1,0 +1,26 @@
+{
+  "schema_version": "kb-chunks-v1",
+  "chunking": {
+    "chunk_size": 400,
+    "overlap": 60,
+    "unit": "characters"
+  },
+  "document_count": 31,
+  "indexed_document_count": 31,
+  "chunk_count": 666,
+  "skipped": [],
+  "chunks_by_craft_type": {
+    "ceramic": 236,
+    "embroidery": 102,
+    "general": 328
+  },
+  "embedding": {
+    "enabled": false,
+    "model": null,
+    "note": "仅切分；向量化由 embed 步骤按 BGE 配置另行执行"
+  },
+  "generated_at": "2026-12-24T06:12:52.386574+00:00",
+  "output_file": "knowledge_chunks_2026-12-24.jsonl",
+  "output_sha256": "1041d315c8ee0b815834ec09ea6d55e32597388a94900f3bc714de7308fb638e",
+  "note": "切片正文不入库；仅提交统计清单与校验值，正文可按 data/README.md 的切片命令从本地处理后数据重建。"
+}
