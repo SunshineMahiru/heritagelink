@@ -296,7 +296,8 @@ onMounted(() => {
           <div class="inset-box">
             <div class="metric-label">期望数量 / 单价</div>
             <div>
-              {{ selected.quantity ?? "—" }} / {{ selected.intended_price ? formatPrice(selected.intended_price) : "—" }}
+              {{ selected.quantity ?? "—" }} /
+              {{ selected.intended_price ? formatPrice(selected.intended_price) : "—" }}
             </div>
           </div>
           <div class="inset-box">
@@ -335,12 +336,7 @@ onMounted(() => {
               show-word-limit
               placeholder="输入回复内容（1～2000 字符）"
             />
-            <el-button
-              class="mt-8"
-              data-testid="intention-reply-button"
-              :loading="actionLoading"
-              @click="handleReply"
-            >
+            <el-button class="mt-8" data-testid="intention-reply-button" :loading="actionLoading" @click="handleReply">
               发送回复
             </el-button>
           </div>
