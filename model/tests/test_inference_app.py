@@ -355,6 +355,27 @@ def test_infer_maps_fetch_errors_and_model_unready() -> None:
         )
 
 
+def test_explicit_backend_with_missing_weights_stays_not_ready(tmp_path) -> None:
+    app = create_app(
+        InferenceSettings(
+            weights_dir=str(tmp_path / "missing-weights"),
+            backend="hog_svm",
+        ),
+        image_fetcher=None,
+    )
+    with TestClient(app) as client:
+        ready = client.get("/health/ready")
+        assert ready.status_code == 503
+        assert ready.json()["checks"]["model"] != "ok"
+        infer = client.post(
+            "/infer", json=_payload(), headers={"X-Internal-Token": "secret-token"}
+        )
+        assert (
+            infer.status_code == 503
+            and infer.json()["error"]["code"] == "MODEL_NOT_READY"
+        )
+
+
 def test_infer_timeout_maps_to_504() -> None:
     class SlowBackend(StubBackend):
         def predict(self, image: Image.Image) -> dict:
