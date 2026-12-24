@@ -157,7 +157,8 @@ docker compose -f docker-compose.yml up -d --build
   - backend / worker：`Pillow` 12.3.0，5 条 CRITICAL（修复版本 13.0.0），原约束 `Pillow>=10,<13` 阻止升级；
   - frontend：运行阶段 `nginx:1.27-alpine` 内 `brotli-libs` 1.1.0-r2、`libcrypto3` / `libssl3` 3.3.3-r0 共 3 条 CRITICAL（修复版本分别为 1.1.1-r0、3.3.7-r0）。
 - 修复：`backend/pyproject.toml` 与 `model/requirements.txt` 调整为 `Pillow>=13.0.0,<14`；前端镜像运行阶段改用 `nginx:stable-alpine` 并执行 `apk upgrade --no-cache`；`Release Images` 矩阵加入 `model-inference` 镜像。
-- 验证状态：`docker compose` 配置静态校验通过；本会话 Docker 守护进程不可达，修复后的 GitHub Actions 重跑与 `model-inference` 镜像扫描尚未执行，待推送 `main` 或手动 `workflow_dispatch` 后核实。
+- 2026-12-24 复验：在分支上手动触发 Release Images 后，frontend 镜像已通过；backend / worker / model-inference 的 SARIF 仅剩 MEDIUM/LOW（均为 Python 基础镜像中的 `pip` 25.0.1），但 `aquasecurity/trivy-action@v0.35.0` 在 SARIF 格式下默认清空 `TRIVY_SEVERITY`（`limit-severities-for-sarif=false`），因此任何级别漏洞都会触发 `exit-code: 1`。工作流补充 `limit-severities-for-sarif: true`，使 SARIF 与门禁按 `severity: CRITICAL` 过滤；复验运行待再次触发确认。
+- 验证状态：`docker compose` 配置静态校验通过；本机 Docker 无法连接 Docker Hub 拉取基础镜像，修复后的镜像扫描尚未完成最终确认，待 GitHub Actions 复验。
 
 ## 监控告警（P4-14）
 

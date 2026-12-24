@@ -73,6 +73,7 @@ jobs:
           format: sarif
           output: trivy-${{ matrix.service }}.sarif
           severity: CRITICAL
+          limit-severities-for-sarif: true
           ignore-unfixed: true
           vuln-type: os,library
           exit-code: "1"
