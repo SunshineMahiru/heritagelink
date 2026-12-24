@@ -12,7 +12,9 @@ RUN npm ci --no-audit --no-fund --registry="$NPM_REGISTRY"
 COPY frontend/ ./
 RUN npm run build
 
-FROM nginx:1.27-alpine
+FROM nginx:stable-alpine
+
+RUN apk upgrade --no-cache
 
 COPY deploy/docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /workspace/frontend/dist/ /usr/share/nginx/html/
