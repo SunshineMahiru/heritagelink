@@ -38,11 +38,40 @@ def test_efficientnet_se_forward_shapes_and_parameters() -> None:
     inputs = torch.randn(1, 3, 224, 224)
     outputs = model(inputs)
     assert outputs["craft"].shape == (1, 2)
-    assert outputs["subtype"].shape == (1, 4)
+    assert outputs["subtypes"]["ceramic"].shape == (1, 2)
+    assert outputs["subtypes"]["embroidery"].shape == (1, 2)
     assert outputs["style"].shape == (1, 10)
     assert model.embedding(inputs).shape == (1, 1280)
     parameter_count = sum(parameter.numel() for parameter in model.parameters())
     assert parameter_count > 4_000_000
+
+
+def test_torchvision_pretrained_state_dict_mapping() -> None:
+    pytest.importorskip("torchvision")
+    from torchvision.models import efficientnet_b0
+
+    from model.train.efficientnet_se import map_torchvision_state_dict
+
+    reference = efficientnet_b0(weights=None)
+    model = build_efficientnet_b0_se()
+    mapped = map_torchvision_state_dict(reference.state_dict())
+    own_state = model.state_dict()
+    assert mapped
+    for key, tensor in mapped.items():
+        assert key in own_state
+        assert tuple(tensor.shape) == tuple(own_state[key].shape)
+    incompatible = model.load_state_dict(mapped, strict=False)
+    assert not incompatible.unexpected_keys
+    assert all(
+        key.startswith(("craft_head.", "subtype_heads.", "style_head."))
+        for key in incompatible.missing_keys
+    )
+    assert torch.equal(model.stem[0].weight, reference.features[0][0].weight)
+    assert torch.equal(
+        model.features[0].block[1].reduce.weight,
+        reference.features[1][0].block[1].fc1.weight,
+    )
+    assert torch.equal(model.head_conv[0].weight, reference.features[8][0].weight)
 
 
 def test_dataset_returns_tensors_and_style_targets(
@@ -72,8 +101,10 @@ def test_progressive_training_evaluation_and_gradcam_smoke(
         device="cpu",
         export_onnx=True,
         max_train_samples=8,
+        pretrained=False,
     )
     assert summary["train_count"] == 8
+    assert summary["pretrained"] is False
     assert len(summary["history"]["stage1_craft"]) == 1
     assert len(summary["history"]["stage2_subtype"]) == 1
     stage2 = summary["history"]["stage2_subtype"][0]

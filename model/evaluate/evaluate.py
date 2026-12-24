@@ -15,7 +15,11 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
-from model.taxonomy import SUB_TYPE_LABEL_NAMES
+from model.taxonomy import (
+    CRAFT_SUB_TYPES,
+    CRAFT_TYPES,
+    SUB_TYPE_LABEL_NAMES,
+)
 from model.train.dataset import read_jsonl
 from model.utils.image import load_rgb, preprocess_image
 from model.utils.metrics import classification_report, error_analysis
@@ -30,7 +34,7 @@ def _softmax(values: np.ndarray) -> np.ndarray:
     return exp / exp.sum(axis=-1, keepdims=True)
 
 
-def _load_torch_model(weights_dir: Path) -> Any:
+def _load_torch_model(weights_dir: Path) -> tuple[Any, dict[str, Any]]:
     import torch
 
     from model.train.efficientnet_se import EfficientNetB0SE
@@ -39,12 +43,11 @@ def _load_torch_model(weights_dir: Path) -> Any:
     checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
     model = EfficientNetB0SE(
         num_craft=len(checkpoint["craft_labels"]),
-        num_subtype=len(checkpoint["subtype_labels"]),
         num_style=sum(len(tags) for tags in checkpoint["style_labels"].values()),
     )
     model.load_state_dict(checkpoint["state_dict"])
     model.eval()
-    return model
+    return model, checkpoint
 
 
 def evaluate_model(
@@ -72,7 +75,14 @@ def evaluate_model(
 
     import torch
 
-    model = _load_torch_model(weights_path)
+    model, checkpoint = _load_torch_model(weights_path)
+    craft_labels = list(checkpoint.get("craft_labels") or CRAFT_TYPES)
+    subtype_by_craft = {
+        craft: list(subs) for craft, subs in CRAFT_SUB_TYPES.items()
+    }
+    for craft, subs in (checkpoint.get("subtype_by_craft") or {}).items():
+        if craft in subtype_by_craft:
+            subtype_by_craft[craft] = list(subs)
     y_true: list[str] = []
     y_pred: list[str] = []
     subtype_probs: list[np.ndarray] = []
@@ -80,12 +90,20 @@ def evaluate_model(
         for item in items:
             image: Image.Image = load_rgb(root / item["image"])
             batch = torch.from_numpy(preprocess_image(image)).float().unsqueeze(0)
-            logits = model(batch)["subtype"].numpy()[0]
+            outputs = model(batch)
+            craft_probabilities = _softmax(outputs["craft"].numpy()[0])
+            craft_type = craft_labels[int(craft_probabilities.argmax())]
+            # 级联分类：按工艺头结果选用对应子类分类器
+            logits = outputs["subtypes"][craft_type].numpy()[0]
             probabilities = _softmax(logits)
-            predicted = SUB_TYPE_LABEL_NAMES[int(probabilities.argmax())]
+            sub_types = subtype_by_craft[craft_type]
+            predicted = sub_types[int(probabilities.argmax())]
+            full_probabilities = np.zeros(len(SUB_TYPE_LABEL_NAMES), dtype=np.float64)
+            for local_index, sub_type in enumerate(sub_types):
+                full_probabilities[SUB_TYPE_LABEL_NAMES.index(sub_type)] = probabilities[local_index]
             y_true.append(str(item["sub_type"]))
             y_pred.append(predicted)
-            subtype_probs.append(probabilities)
+            subtype_probs.append(full_probabilities)
 
     labels = list(SUB_TYPE_LABEL_NAMES)
     report = classification_report(y_true, y_pred, labels)
@@ -103,7 +121,7 @@ def evaluate_model(
     analysis = error_analysis(items, y_true, y_pred)
     meets_target = report["accuracy"] >= TARGET_TOP1
     result: dict[str, Any] = {
-        "model_version": "efficientnet_b0_se-v1",
+        "model_version": str(checkpoint.get("model_version") or "efficientnet_b0_se-v2"),
         "evaluated_at": datetime.now(UTC).isoformat(),
         "dataset_manifest": str(manifest_path),
         "split": split,

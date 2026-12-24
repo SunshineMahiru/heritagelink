@@ -87,6 +87,7 @@ def run_smoke(
                 device="cpu",
                 export_onnx=True,
                 max_train_samples=max_train_samples,
+                pretrained=False,  # 合成冒烟不下载 ImageNet 预训练权重
             )
             evaluation = evaluate_model(
                 dataset_root=dataset_dir,
