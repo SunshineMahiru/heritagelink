@@ -72,10 +72,7 @@ export const marketApi = {
       body: { message },
     });
   },
-  updateIntentionStatus(
-    intentionId: number,
-    payload: IntentionStatusUpdateRequest,
-  ): Promise<Intention> {
+  updateIntentionStatus(intentionId: number, payload: IntentionStatusUpdateRequest): Promise<Intention> {
     return request<Intention>(`/market/interests/${intentionId}/status`, {
       method: "PATCH",
       body: payload,
