@@ -127,14 +127,18 @@ class TorchEfficientNetBackend:
         )
         self._model = EfficientNetB0SE(
             num_craft=len(checkpoint["craft_labels"]),
-            num_subtype=len(checkpoint["subtype_labels"]),
             num_style=sum(len(tags) for tags in checkpoint["style_labels"].values()),
         ).to(device)
         self._model.load_state_dict(checkpoint["state_dict"])
         self._model.eval()
         self._device = device
-        self._sub_labels = list(checkpoint["subtype_labels"])
         self._craft_labels = list(checkpoint["craft_labels"])
+        self._subtype_by_craft = {
+            craft: list(subs) for craft, subs in CRAFT_SUB_TYPES.items()
+        }
+        for craft, subs in (checkpoint.get("subtype_by_craft") or {}).items():
+            if craft in self._subtype_by_craft:
+                self._subtype_by_craft[craft] = list(subs)
         self._style_labels = checkpoint["style_labels"]
         self.model_version = str(
             manifest.get("model_version") or checkpoint.get("model_version") or "v1"
@@ -153,13 +157,15 @@ class TorchEfficientNetBackend:
         )
         with torch.no_grad():
             outputs = self._model(tensor)
-            subtype_probs = torch.softmax(outputs["subtype"], dim=1)[0].cpu().numpy()
             craft_probs = torch.softmax(outputs["craft"], dim=1)[0].cpu().numpy()
             style_probs = torch.sigmoid(outputs["style"])[0].cpu().numpy()
+        craft_index = int(craft_probs.argmax())
+        craft_type = self._craft_labels[craft_index]
+        # 级联分类：按工艺头结果选用对应子类分类器
+        subtype_logits = outputs["subtypes"][craft_type]
+        subtype_probs = torch.softmax(subtype_logits, dim=1)[0].cpu().numpy()
         sub_index = int(subtype_probs.argmax())
-        sub_type = self._sub_labels[sub_index]
-        craft_type = SUB_TYPE_TO_CRAFT[sub_type]
-        craft_index = self._craft_labels.index(craft_type)
+        sub_type = self._subtype_by_craft[craft_type][sub_index]
         style_pairs = [
             (craft, code)
             for craft, codes in self._style_labels.items()
@@ -222,9 +228,15 @@ class OnnxEfficientNetBackend:
             raise ModelNotReadyError(f"ONNX 权重加载失败：{exc}") from exc
         self._input_name = self._session.get_inputs()[0].name
         labels = manifest.get("labels") or {}
-        self._sub_labels = list(labels.get("subtype", {}).keys())
         self._craft_labels = list(labels.get("craft", {}).keys())
-        if not self._sub_labels or not self._craft_labels:
+        self._subtype_by_craft = {
+            craft: list(subs) for craft, subs in CRAFT_SUB_TYPES.items()
+        }
+        manifest_by_craft = labels.get("subtype_by_craft") or {}
+        for craft, subs in manifest_by_craft.items():
+            if craft in self._subtype_by_craft:
+                self._subtype_by_craft[craft] = list(subs)
+        if not self._craft_labels:
             raise ModelNotReadyError("权重清单缺少分类标签映射")
         self.model_version = str(manifest.get("model_version") or "v1")
         self._extra = manifest
@@ -238,14 +250,19 @@ class OnnxEfficientNetBackend:
         named: dict[str, np.ndarray] = {}
         for meta, value in zip(self._session.get_outputs(), outputs, strict=False):
             named[meta.name] = np.asarray(value)
-        subtype_logits = self._pick(named, "subtype", index=0)
-        craft_logits = self._pick(named, "craft", index=1)
-        subtype_probs = _softmax(subtype_logits.astype(np.float64))[0]
+        craft_logits = self._pick(named, "craft", index=2)
+        ceramic_logits = self._pick(named, "subtype_ceramic", index=0)
+        embroidery_logits = self._pick(named, "subtype_embroidery", index=1)
         craft_probs = _softmax(craft_logits.astype(np.float64))[0]
+        craft_index = int(craft_probs.argmax())
+        craft_type = self._craft_labels[craft_index]
+        # 级联分类：按工艺头结果选用对应子类分类器
+        routed_logits = (
+            ceramic_logits if craft_type == "ceramic" else embroidery_logits
+        )
+        subtype_probs = _softmax(routed_logits.astype(np.float64))[0]
         best = int(subtype_probs.argmax())
-        sub_type = self._sub_labels[best]
-        craft_type = SUB_TYPE_TO_CRAFT[sub_type]
-        craft_index = self._craft_labels.index(craft_type)
+        sub_type = self._subtype_by_craft[craft_type][best]
         return {
             "craft_type": craft_type,
             "craft_confidence": round(float(craft_probs[craft_index]), 4),
@@ -318,6 +335,9 @@ def labels_for_manifest(extra: dict[str, Any] | None = None) -> dict[str, Any]:
     payload: dict[str, Any] = {
         "craft": CRAFT_LABELS,
         "subtype": SUB_TYPE_LABELS,
+        "subtype_by_craft": {
+            craft: list(subs) for craft, subs in CRAFT_SUB_TYPES.items()
+        },
         "style": {craft: list(tags) for craft, tags in STYLE_TAGS.items()},
     }
     if extra:

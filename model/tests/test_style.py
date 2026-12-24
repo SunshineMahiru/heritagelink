@@ -73,3 +73,61 @@ def test_style_ready_meta_without_torch_is_reported(tmp_path: Path) -> None:
         load_style_encoder(
             ready
         )  # 占位权重不是合法 checkpoint 或缺 torch 时均应失败，不输出随机向量
+
+
+def test_style_projection_training_and_umap_visualization(
+    smoke_dataset: Path, smoke_manifest: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    pytest.importorskip("torch")
+    from model.scripts.visualize_style_umap import project_style_umap
+    from model.style.train import train_style_projection
+    from model.utils.weights import require_weights
+
+    output = tmp_path / "style_train"
+    summary = train_style_projection(
+        dataset_root=smoke_dataset,
+        manifest_dir=smoke_manifest,
+        output_dir=output,
+        epochs=1,
+        batch_size=4,
+        seed=20261224,
+        max_train_samples=4,
+        device="cpu",
+    )
+    weights_dir = Path(summary["weights_dir"])
+    meta = json.loads((weights_dir / "style_meta.json").read_text(encoding="utf-8"))
+    assert meta["trained"] is True and meta["projection_trained"] is True
+    manifest = require_weights(weights_dir)
+    assert manifest["model_type"] == "vit_style_projection"
+    _, loaded_meta = load_style_encoder(weights_dir)
+    assert loaded_meta["projection_trained"] is True
+    image = _draw_synthetic(("ceramic", "blue_and_white"), 31, size=320)
+    extracted = extract_style_vector(image, weights_dir=weights_dir)
+    assert style_vector_is_valid(extracted["style_vector"]) is True
+
+    monkeypatch.setitem(__import__("sys").modules, "umap", None)
+    with pytest.raises(RuntimeError) as exc_info:
+        project_style_umap(
+            dataset_root=smoke_dataset,
+            manifest_dir=smoke_manifest,
+            weights_dir=weights_dir,
+            output_dir=tmp_path / "umap_missing",
+            split="validation",
+            max_samples=4,
+        )
+    assert "umap-learn" in str(exc_info.value)
+    monkeypatch.undo()
+
+    pytest.importorskip("umap")
+    result = project_style_umap(
+        dataset_root=smoke_dataset,
+        manifest_dir=smoke_manifest,
+        weights_dir=weights_dir,
+        output_dir=tmp_path / "umap_out",
+        split="validation",
+        max_samples=4,
+        n_neighbors=3,
+    )
+    assert result["sample_count"] == 4
+    assert Path(result["umap_json"]).is_file()
+    assert Path(result["umap_image"]).is_file()

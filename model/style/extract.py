@@ -1,5 +1,7 @@
 """风格特征提取（P2-16）：ViT 编码器 + 512 维投影层。
 
+投影层训练见 ``model/style/train.py``（输出 ``vit_style.pt`` 与 ``style_meta.json``），
+UMAP 可视化见 ``model/scripts/visualize_style_umap.py``（``umap-learn`` 按需依赖）。
 投影层未训练完成或权重缺失时抛出 ``StyleModelNotReady``（STYLE_MODEL_NOT_READY），
 不生成随机向量；只有清单声明 ``projection_trained=true`` 且权重校验通过才返回向量。
 """

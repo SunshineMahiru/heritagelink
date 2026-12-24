@@ -12,7 +12,11 @@ from typing import Any
 import numpy as np
 from PIL import Image
 
-from model.taxonomy import SUB_TYPE_LABEL_NAMES
+from model.taxonomy import (
+    CRAFT_SUB_TYPES,
+    SUB_TYPE_LABEL_NAMES,
+    SUB_TYPE_TO_CRAFT,
+)
 from model.utils.image import load_rgb, preprocess_image
 from model.utils.weights import require_weights
 
@@ -34,10 +38,16 @@ def compute_gradcam(
     target_index: int,
     device: str = "cpu",
 ) -> tuple[np.ndarray, float]:
-    """返回 (归一化热力图 H×W，目标类置信度)；调用方负责 ``torch.no_grad`` 之外的梯度计算。"""
+    """返回 (归一化热力图 H×W，目标类置信度)；target_index 为全局子类索引（0~3）。
+
+    级联分类下按目标子类所属工艺大类选择对应的子类分类器计算 Grad-CAM 梯度。
+    """
 
     import torch
 
+    target_sub_type = SUB_TYPE_LABEL_NAMES[target_index]
+    craft_type = SUB_TYPE_TO_CRAFT[target_sub_type]
+    local_target = CRAFT_SUB_TYPES[craft_type].index(target_sub_type)
     input_tensor = (
         torch.from_numpy(preprocess_image(image)).float().unsqueeze(0).to(device)
     )
@@ -54,10 +64,10 @@ def compute_gradcam(
     handle_backward = model.head_conv.register_full_backward_hook(backward_hook)
     try:
         model.zero_grad(set_to_none=True)
-        logits = model(input_tensor)["subtype"]
-        score = logits[0, target_index]
+        logits = model(input_tensor)["subtypes"][craft_type]
+        score = logits[0, local_target]
         score.backward()
-        confidence = float(torch.softmax(logits.detach(), dim=1)[0, target_index])
+        confidence = float(torch.softmax(logits.detach(), dim=1)[0, local_target])
     finally:
         handle_forward.remove()
         handle_backward.remove()
@@ -113,7 +123,6 @@ def run_gradcam_for_image(
         weights_path / "efficientnet_b0_se.pt", map_location="cpu", weights_only=False
     )
     model = EfficientNetB0SE(
-        num_subtype=len(checkpoint["subtype_labels"]),
         num_craft=len(checkpoint["craft_labels"]),
         num_style=sum(len(tags) for tags in checkpoint["style_labels"].values()),
     )
