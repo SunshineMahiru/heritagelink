@@ -93,7 +93,13 @@ def build_agent_stack(
     publish_store = SqlAlchemyPublishStore(database)
     market_store = SqlAlchemyMarketStore(database)
     market_service = MarketService(market_store, clock=resolved_clock, url_signer=url_signer)
-    knowledge_service = KnowledgeService(SqlAlchemyKnowledgeStore(database), clock=resolved_clock)
+    from app.services.embedding import build_embedder
+
+    knowledge_service = KnowledgeService(
+        SqlAlchemyKnowledgeStore(database),
+        embedder=build_embedder(settings),
+        clock=resolved_clock,
+    )
     resolved_publish_service = publish_service or PublishService(
         publish_store,
         app_base_url=settings.app_base_url,

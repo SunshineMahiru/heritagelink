@@ -1,0 +1,78 @@
+{
+  "generated_at": "2026-12-25T05:48:49.373580+00:00",
+  "source_chunks": "knowledge_chunks_2026-12-25.jsonl",
+  "chunk_count": 666,
+  "model": "BAAI/bge-base-zh-v1.5",
+  "model_version": "bge-base-zh-v1.5",
+  "dimension": 768,
+  "batches": 21,
+  "vectors": 666,
+  "output_file": "knowledge_vectors_2026-12-25.jsonl",
+  "output_sha256": "2db3136be24608c830c8a6595daabc5af91f7e465e0ffb01053e03e5929b557d",
+  "embedding_seconds": 196.13,
+  "database_import": {
+    "documents": 31,
+    "chunks": 666
+  },
+  "verification": {
+    "query": "青花瓷分水技法",
+    "top_k": 5,
+    "results": [
+      {
+        "doc_id": 100,
+        "parent_doc_id": 85,
+        "title": "李文跃：现当代景德镇传统彩瓷的艺术发展与创新",
+        "source": "中国非物质文化遗产网·文旅中国",
+        "source_url": "https://www.ihchina.cn/luntan_details/24788.html",
+        "craft_type": "ceramic",
+        "sub_type": null,
+        "chunk_index": 14,
+        "similarity": 0.548566
+      },
+      {
+        "doc_id": 88,
+        "parent_doc_id": 85,
+        "title": "李文跃：现当代景德镇传统彩瓷的艺术发展与创新",
+        "source": "中国非物质文化遗产网·文旅中国",
+        "source_url": "https://www.ihchina.cn/luntan_details/24788.html",
+        "craft_type": "ceramic",
+        "sub_type": null,
+        "chunk_index": 2,
+        "similarity": 0.542924
+      },
+      {
+        "doc_id": 99,
+        "parent_doc_id": 85,
+        "title": "李文跃：现当代景德镇传统彩瓷的艺术发展与创新",
+        "source": "中国非物质文化遗产网·文旅中国",
+        "source_url": "https://www.ihchina.cn/luntan_details/24788.html",
+        "craft_type": "ceramic",
+        "sub_type": null,
+        "chunk_index": 13,
+        "similarity": 0.53114
+      },
+      {
+        "doc_id": 166,
+        "parent_doc_id": 143,
+        "title": "郭丹英 沈国琴：文献、图像、考古视野下的历代茶器演变",
+        "source": "中国非物质文化遗产网·“中国非物质文化遗产”微信公众号",
+        "source_url": "https://www.ihchina.cn/luntan_details/28104.html",
+        "craft_type": "ceramic",
+        "sub_type": null,
+        "chunk_index": 22,
+        "similarity": 0.522239
+      },
+      {
+        "doc_id": 104,
+        "parent_doc_id": 85,
+        "title": "李文跃：现当代景德镇传统彩瓷的艺术发展与创新",
+        "source": "中国非物质文化遗产网·文旅中国",
+        "source_url": "https://www.ihchina.cn/luntan_details/24788.html",
+        "craft_type": "ceramic",
+        "sub_type": null,
+        "chunk_index": 18,
+        "similarity": 0.521551
+      }
+    ]
+  }
+}

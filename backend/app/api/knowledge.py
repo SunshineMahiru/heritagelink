@@ -10,6 +10,7 @@ from app.api.auth import get_current_principal
 from app.core.errors import ApiError, success_response
 from app.db.knowledge_store import SqlAlchemyKnowledgeStore
 from app.services.auth import Principal
+from app.services.embedding import build_embedder
 from app.services.knowledge import KnowledgeService
 
 router = APIRouter(prefix="/api/v1/knowledge", tags=["knowledge"])
@@ -19,7 +20,8 @@ def get_knowledge_service(request: Request) -> KnowledgeService:
     database = request.app.state.database
     if not database.configured:
         raise ApiError(503, 50301, "数据库服务暂不可用")
-    return KnowledgeService(SqlAlchemyKnowledgeStore(database))
+    embedder = build_embedder(request.app.state.settings)
+    return KnowledgeService(SqlAlchemyKnowledgeStore(database), embedder=embedder)
 
 
 @router.get("/search", status_code=200)
