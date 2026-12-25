@@ -224,6 +224,8 @@ class AuthStore:
 
     async def get_user(self, user_id: int) -> UserRecord | None: ...
 
+    async def is_session_active(self, *, user_id: int, sid: str) -> bool: ...
+
     async def identifier_exists(self, field: str, value: str) -> bool: ...
 
     async def get_inheritor_profile(self, user_id: int) -> InheritorProfileRecord | None: ...
@@ -780,6 +782,10 @@ class AuthService:
         if claims.role != user.role:
             raise ApiError(401, 40102, "Token 无效")
         if not allow_stale_version and claims.token_version != user.token_version:
+            raise ApiError(401, 40102, "Token 无效")
+        # Access Token 绑定签发时的会话 sid；Refresh 重放触发家族撤销、登出或会话失效后，
+        # 对应会话 revoked_at 非空，既有 Access Token 必须立即失效（架构 10.1）。
+        if not allow_revoked and not await self._store.is_session_active(user_id=claims.user_id, sid=claims.sid):
             raise ApiError(401, 40102, "Token 无效")
         return Principal(user=user, claims=claims)
 

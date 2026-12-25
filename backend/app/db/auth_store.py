@@ -91,6 +91,15 @@ class SqlAlchemyAuthStore(AuthStore):
             row = (await session.execute(query, {"user_id": user_id})).mappings().one_or_none()
         return _user_from_row(row) if row else None
 
+    async def is_session_active(self, *, user_id: int, sid: str) -> bool:
+        query = text(
+            "SELECT 1 FROM auth_sessions "
+            "WHERE user_id = :user_id AND sid::text = :sid AND revoked_at IS NULL LIMIT 1"
+        )
+        async with self._session_factory()() as session:
+            row = (await session.execute(query, {"user_id": user_id, "sid": sid})).first()
+        return row is not None
+
     async def identifier_exists(self, field: str, value: str) -> bool:
         if field not in _IDENTIFIER_FIELDS:
             raise ValueError(f"不支持的唯一字段：{field}")
