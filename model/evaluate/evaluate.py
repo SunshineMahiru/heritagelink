@@ -77,9 +77,7 @@ def evaluate_model(
 
     model, checkpoint = _load_torch_model(weights_path)
     craft_labels = list(checkpoint.get("craft_labels") or CRAFT_TYPES)
-    subtype_by_craft = {
-        craft: list(subs) for craft, subs in CRAFT_SUB_TYPES.items()
-    }
+    subtype_by_craft = {craft: list(subs) for craft, subs in CRAFT_SUB_TYPES.items()}
     for craft, subs in (checkpoint.get("subtype_by_craft") or {}).items():
         if craft in subtype_by_craft:
             subtype_by_craft[craft] = list(subs)
@@ -112,7 +110,7 @@ def evaluate_model(
             sum(
                 1
                 for truth, row in zip(y_true, subtype_probs, strict=False)
-                if truth in _top_k(row, 2)
+                if SUB_TYPE_LABEL_NAMES.index(truth) in _top_k(row, 2)
             )
             / len(y_true),
             4,
@@ -140,12 +138,8 @@ def evaluate_model(
             "baseline_macro_f1": baseline_test.get("macro_f1"),
             "main_accuracy": report["accuracy"],
             "main_macro_f1": report["macro_f1"],
-            "accuracy_delta": round(
-                report["accuracy"] - float(baseline_test.get("accuracy", 0.0)), 4
-            ),
-            "macro_f1_delta": round(
-                report["macro_f1"] - float(baseline_test.get("macro_f1", 0.0)), 4
-            ),
+            "accuracy_delta": round(report["accuracy"] - float(baseline_test.get("accuracy", 0.0)), 4),
+            "macro_f1_delta": round(report["macro_f1"] - float(baseline_test.get("macro_f1", 0.0)), 4),
         }
     (out / "model_evaluation.json").write_text(
         json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
@@ -172,20 +166,14 @@ def _render_markdown(result: dict[str, Any]) -> str:
         f"Top-2 准确率：{metrics['top_k']['k2']}",
         "- P0 目标（子类 Top-1 ≥ {}）：{}".format(
             result["target_top1"],
-            (
-                "达标"
-                if result["meets_top1_target"]
-                else "未达标（按 R-07/RSK-03 如实报告，不调整口径）"
-            ),
+            ("达标" if result["meets_top1_target"] else "未达标（按 R-07/RSK-03 如实报告，不调整口径）"),
         ),
         "",
         "| 子类 | precision | recall | f1 | support |",
         "| --- | --- | --- | --- | --- |",
     ]
     for label, item in metrics["per_label"].items():
-        lines.append(
-            f"| {label} | {item['precision']} | {item['recall']} | {item['f1']} | {item['support']} |"
-        )
+        lines.append(f"| {label} | {item['precision']} | {item['recall']} | {item['f1']} | {item['support']} |")
     lines.extend(
         [
             "",

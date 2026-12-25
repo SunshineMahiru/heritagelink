@@ -122,6 +122,10 @@ services:
       INFERENCE_BASE_URL: ${INFERENCE_BASE_URL:-}
       INFERENCE_TIMEOUT_SECONDS: ${INFERENCE_TIMEOUT_SECONDS:-25}
       INFERENCE_API_TOKEN: ${INFERENCE_API_TOKEN:-}
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-}
+      EMBEDDING_TIMEOUT_SECONDS: ${EMBEDDING_TIMEOUT_SECONDS:-10}
+      EMBEDDING_API_TOKEN: ${EMBEDDING_API_TOKEN:-}
+      EMBEDDING_DIMENSION: ${EMBEDDING_DIMENSION:-768}
     ports:
       - "127.0.0.1:8000:8000"
     volumes:
@@ -225,11 +229,32 @@ services:
     networks:
       - heritagelink
 
+  model-embedding:
+    profiles: ["reserved"]
+    build:
+      context: .
+      dockerfile: deploy/docker/model-embedding.Dockerfile
+    image: ${MODEL_EMBEDDING_IMAGE:-heritagelink-model-embedding:dev}
+    environment:
+      EMBEDDING_MODEL: ${EMBEDDING_SERVICE_MODEL:-BAAI/bge-base-zh-v1.5}
+      EMBEDDING_MODEL_VERSION: ${EMBEDDING_SERVICE_MODEL_VERSION:-bge-base-zh-v1.5}
+      EMBEDDING_DEVICE: ${EMBEDDING_DEVICE:-cpu}
+      EMBEDDING_API_TOKEN: ${EMBEDDING_API_TOKEN:-}
+      EMBEDDING_DIMENSION: ${EMBEDDING_DIMENSION:-768}
+      HF_HOME: /models
+    volumes:
+      - model_embedding_cache_dev:/models
+    expose:
+      - "8101"
+    networks:
+      - heritagelink
+
 volumes:
   postgres_data:
   redis_data:
   minio_data:
   frontend_node_modules:
+  model_embedding_cache_dev:
 
 networks:
   heritagelink:

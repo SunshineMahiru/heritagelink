@@ -124,6 +124,8 @@ pytest model/tests
 | 真实 550 张数据集与真实模型指标 | **未完成（外部阻塞）**：合规替代来源未确认、未下载/标注真实图片 | 见公开过程记录与交付报告，不编造数据与指标 |
 | GPU 真实训练与 TOP-1 ≥80% 验证 | **未执行**：受真实数据集与 GPU 环境阻塞 | 不得将合成冒烟指标当作验收指标 |
 
+> **2026-12-25 真实数据训练与评估（成员A）**：基于 `data/releases/2026-12-25/` 550 张（388/81/81）实跑：HOG+SVM 基线 test accuracy 0.4815 / macro-F1 0.4611；EfficientNet-B0+SE 预训练微调+级联（2 轮大类 + 8 轮子类，CPU，seed 20261224）test accuracy **0.6296** / macro-F1 **0.6041** / Top-2 **0.8148**；**未达 Top-1 ≥0.80 目标**（R-07 如实记录，不调整口径）。真实权重（PT/ONNX+SHA-256）、评估报告与 Grad-CAM 位于忽略目录 `model/artifacts/real_2026-12-25/` 与 `model/artifacts/weights/`；`style_tags` 为空，P2-16 风格投影未做有标签训练（返回 `STYLE_MODEL_NOT_READY`）。详见 `docs/testing/P2-12-P2-21-真实数据训练与评估记录-2026-12-25.md`、`docs/testing/P2-22-推理服务真实权重集成记录-2026-12-25.md`。
+>
 > 2026-12-24 晚队长整改验证环境：Windows 11 + uv 临时环境（Python 3.12）安装
 > `torch 2.16.0+cpu`、`torchvision 0.29.2+cpu`、`onnx 1.24.0`、`onnxruntime 1.32.0`、`umap-learn`、`numpy`、`Pillow 13`；
 > `model/tests` 全部通过（含预训练 state_dict 映射、级联推理、风格投影训练与 UMAP 可视化）；合成冒烟与旧记录同样

@@ -58,6 +58,13 @@ class Settings(BaseSettings):
     inference_timeout_seconds: float = 25.0
     inference_api_token: str | None = None
 
+    # 知识库 Embedding 服务（P2-11）：POST /embed，未配置时知识检索降级关键词模式。
+    embedding_base_url: str | None = None
+    embedding_timeout_seconds: float = 10.0
+    embedding_api_token: str | None = None
+    embedding_dimension: int = 768
+    embedding_model_name: str = "bge-base-zh-v1.5"
+
     # 对象存储与图片上传（P3-03）：开发默认本地目录，部署切换 MinIO/S3。
     storage_backend: Literal["local", "s3"] = "local"
     upload_dir: str | None = None

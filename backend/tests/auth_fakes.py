@@ -59,6 +59,11 @@ class InMemoryAuthStore(AuthStore):
     async def get_user(self, user_id: int) -> UserRecord | None:
         return self.users.get(user_id)
 
+    async def is_session_active(self, *, user_id: int, sid: str) -> bool:
+        return any(
+            item.user_id == user_id and item.sid == sid and item.revoked_at is None for item in self.sessions.values()
+        )
+
     async def identifier_exists(self, field: str, value: str) -> bool:
         return self._find_user(field, value) is not None
 

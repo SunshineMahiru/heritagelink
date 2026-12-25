@@ -9,7 +9,6 @@ from __future__ import annotations
 from dataclasses import replace
 
 from api_support import ApiEnv, auth_header
-
 from app.core.security import REFRESH_COOKIE_NAME
 from tests.auth_support import (
     TEST_ORIGIN,
@@ -39,7 +38,7 @@ def _work_payload(**overrides) -> dict:
 def test_fi05_buyer_and_other_inheritor_cannot_access_foreign_work() -> None:
     env = ApiEnv()
     try:
-        owner_uid, owner_token = env.register_inheritor(1)
+        _owner_uid, owner_token = env.register_inheritor(1)
         _, other_token = env.register_inheritor(2)
         _, buyer_token = env.register_buyer(1)
 
@@ -232,6 +231,7 @@ def test_fi06_refresh_reuse_revokes_whole_family() -> None:
         assert registered.status_code == 201, registered.text
         token_1 = refresh_token_from(registered)
         assert token_1
+        old_access = registered.json()["data"]["access_token"]
 
         rotated = _refresh(env, token_1)
         assert rotated.status_code == 200, rotated.text
@@ -251,16 +251,12 @@ def test_fi06_refresh_reuse_revokes_whole_family() -> None:
         after_family = _refresh(env, token_2)
         assert after_family.status_code == 401 and after_family.json()["code"] == 40102
 
-        # 已签发 Access Token 在有效期内仍可访问（现有实现按 jti 撤销而不按会话家族校验，见文件末尾 xfail 说明）
-        me = env.client.get(
-            "/api/v1/auth/me", headers={"Authorization": f"Bearer {new_access}"}
-        )
-        assert me.status_code == 200
-        env.clock.advance(seconds=16 * 60)
-        expired_me = env.client.get(
-            "/api/v1/auth/me", headers={"Authorization": f"Bearer {new_access}"}
-        )
-        assert expired_me.status_code == 401 and expired_me.json()["code"] == 40101
+        # 家族撤销后，已签发 Access Token 与旧 Access Token 均须立即失效（架构 10.1）
+        for token in (old_access, new_access):
+            me = env.client.get(
+                "/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"}
+            )
+            assert me.status_code == 401 and me.json()["code"] == 40102
     finally:
         env.close()
 

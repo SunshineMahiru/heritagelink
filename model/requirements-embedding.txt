@@ -1,0 +1,6 @@
+# BGE Embedding 服务依赖（P2-11）；torch 由镜像/环境单独按 CPU 源安装，避免默认拉取 CUDA 版本。
+fastapi>=0.115,<1.0
+uvicorn>=0.30,<1.0
+pydantic>=2.4,<3.0
+numpy>=2.0
+sentence-transformers>=3.0
