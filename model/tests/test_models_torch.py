@@ -62,10 +62,7 @@ def test_torchvision_pretrained_state_dict_mapping() -> None:
         assert tuple(tensor.shape) == tuple(own_state[key].shape)
     incompatible = model.load_state_dict(mapped, strict=False)
     assert not incompatible.unexpected_keys
-    assert all(
-        key.startswith(("craft_head.", "subtype_heads.", "style_head."))
-        for key in incompatible.missing_keys
-    )
+    assert all(key.startswith(("craft_head.", "subtype_heads.", "style_head.")) for key in incompatible.missing_keys)
     assert torch.equal(model.stem[0].weight, reference.features[0][0].weight)
     assert torch.equal(
         model.features[0].block[1].reduce.weight,
@@ -74,9 +71,7 @@ def test_torchvision_pretrained_state_dict_mapping() -> None:
     assert torch.equal(model.head_conv[0].weight, reference.features[8][0].weight)
 
 
-def test_dataset_returns_tensors_and_style_targets(
-    smoke_dataset: Path, smoke_manifest: Path
-) -> None:
+def test_dataset_returns_tensors_and_style_targets(smoke_dataset: Path, smoke_manifest: Path) -> None:
     items = read_jsonl(smoke_manifest / "train.jsonl")
     dataset = WorkImageDataset(items, smoke_dataset, train=False)
     sample = dataset[0]
@@ -144,12 +139,11 @@ def test_progressive_training_evaluation_and_gradcam_smoke(
     )
     assert evaluation["sample_count"] == 4
     assert 0.0 <= evaluation["metrics"]["accuracy"] <= 1.0
+    assert evaluation["metrics"]["top_k"]["k2"] >= evaluation["metrics"]["accuracy"]
     assert evaluation["metrics"]["sample_count"] == 4
     assert "baseline_comparison" in evaluation
     assert (tmp_path / "eval" / "model_evaluation_report.md").is_file()
-    report_json = json.loads(
-        (tmp_path / "eval" / "model_evaluation.json").read_text(encoding="utf-8")
-    )
+    report_json = json.loads((tmp_path / "eval" / "model_evaluation.json").read_text(encoding="utf-8"))
     assert report_json["metrics"]["accuracy"] == evaluation["metrics"]["accuracy"]
 
     image_path = smoke_dataset / "ceramic" / "blue_and_white" / "blue_and_white_001.jpg"
@@ -172,9 +166,6 @@ def test_gradcam_requires_weights(smoke_dataset: Path, tmp_path: Path) -> None:
     with pytest.raises((WeightIntegrityError, FileNotFoundError)):
         run_gradcam_for_image(
             weights_dir=tmp_path / "missing",
-            image_path=smoke_dataset
-            / "ceramic"
-            / "blue_and_white"
-            / "blue_and_white_001.jpg",
+            image_path=smoke_dataset / "ceramic" / "blue_and_white" / "blue_and_white_001.jpg",
             output_path=tmp_path / "out.png",
         )
