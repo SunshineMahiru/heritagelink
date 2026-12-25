@@ -94,6 +94,8 @@ services:
     image: ${BACKEND_IMAGE:-heritagelink-backend:latest}
     restart: "no"
     command: ["alembic", "upgrade", "head"]
+    healthcheck:
+      disable: true
     environment:
       <<: *backend-env
       APP_ENV: production
