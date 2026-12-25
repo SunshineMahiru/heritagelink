@@ -118,18 +118,13 @@ if [[ "${MODEL_PROFILE_ENABLED}" == "true" ]]; then
   pull_services+=(model-inference model-embedding)
 fi
 
-if [[ "${skip_pull}" == "true" ]]; then
-  log "按 --no-pull 跳过镜像拉取，使用本机已构建镜像"
-else
-  log "拉取目标镜像（版本 ${version}）"
-  compose_cmd pull "${pull_services[@]}"
-fi
-
 auto_rollback() {
   local reason="$1"
   log "${reason}"
   if [[ "${has_previous}" != "1" ]]; then
-    die "首次发布失败且无上一版本可回滚，请人工排查"
+    # 首次发布尚未形成可用基线；清理本次写入的失败记录，避免下次误当“上一可用版本”回滚。
+    rm -f "${CURRENT_RELEASE}"
+    die "首次发布失败且无上一版本可回滚，已清除失败的 current.env，请人工排查"
   fi
   log "尝试自动回滚到上一版本"
   load_release_file "${PREVIOUS_RELEASE}"
@@ -140,6 +135,15 @@ auto_rollback() {
   fi
   die "发布失败，自动回滚后仍未通过检查，请人工介入"
 }
+
+if [[ "${skip_pull}" == "true" ]]; then
+  log "按 --no-pull 跳过镜像拉取，使用本机已构建镜像"
+else
+  log "拉取目标镜像（版本 ${version}）"
+  if ! compose_cmd pull "${pull_services[@]}"; then
+    auto_rollback "拉取目标镜像失败"
+  fi
+fi
 
 log "启动/更新服务并等待健康检查"
 if ! up_release_services || ! wait_for_services 240; then
