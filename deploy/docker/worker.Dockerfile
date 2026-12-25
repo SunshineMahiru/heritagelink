@@ -20,6 +20,9 @@ COPY backend/alembic.ini ./
 
 RUN pip install --no-cache-dir --index-url "$PIP_INDEX_URL" . && chown -R app:app /app
 
+# 与 backend 共享同一上传命名卷时，保证新卷根目录属主为 uid 10001。
+RUN mkdir -p /data/uploads && chown -R app:app /data/uploads
+
 USER app
 
 # Worker 状态以 PostgreSQL 为准，Redis Streams 仅负责唤醒；入口为 app.worker.runner。

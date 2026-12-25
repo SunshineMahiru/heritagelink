@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # P4-12/P4-13 运维预建演示账号：生产短信网关未接入时，供服务器管理员预先创建可走密码登录的账号。
 # 密码仅通过 exec 环境变量传入后端容器，由后端 hash_password（argon2id）哈希，不写入镜像、Git 或日志。
-# 用法：bash deploy/scripts/seed-demo-account.sh --username <用户名> --password <密码> --role inheritor|buyer [--real-name <姓名或公司>] [--update-password]
+# 用法：bash deploy/scripts/seed-demo-account.sh --username <用户名> --password <密码> --role inheritor|buyer [--real-name <姓名或公司>] [--update-password] [--certify-inheritor]
 set -euo pipefail
 
 SCRIPT_DIR="$(cd "$(dirname "${BASH_SOURCE[0]}")" && pwd)"
@@ -13,9 +13,10 @@ password=""
 role=""
 real_name=""
 update_password="false"
+certify_inheritor="false"
 
 usage() {
-  echo "用法：$0 --username <用户名> --password <密码> --role inheritor|buyer [--real-name <姓名或公司>] [--update-password]" >&2
+  echo "用法：$0 --username <用户名> --password <密码> --role inheritor|buyer [--real-name <姓名或公司>] [--update-password] [--certify-inheritor]" >&2
   exit 2
 }
 
@@ -45,6 +46,10 @@ while [[ $# -gt 0 ]]; do
       update_password="true"
       shift
       ;;
+    --certify-inheritor)
+      certify_inheritor="true"
+      shift
+      ;;
     -h | --help) usage ;;
     *) usage ;;
   esac
@@ -64,6 +69,7 @@ compose_cmd exec -T \
   -e DEMO_SEED_ROLE="${role}" \
   -e DEMO_SEED_REAL_NAME="${real_name}" \
   -e DEMO_SEED_UPDATE_PASSWORD="${update_password}" \
+  -e DEMO_SEED_CERTIFY_INHERITOR="${certify_inheritor}" \
   backend python - <<'PY'
 import json
 import os
@@ -76,6 +82,7 @@ password = os.environ["DEMO_SEED_PASSWORD"]
 role = os.environ["DEMO_SEED_ROLE"]
 real_name = os.environ["DEMO_SEED_REAL_NAME"].strip()
 update_password = os.environ.get("DEMO_SEED_UPDATE_PASSWORD") == "true"
+certify_inheritor = os.environ.get("DEMO_SEED_CERTIFY_INHERITOR") == "true"
 dsn = os.environ["DATABASE_URL"].replace("postgresql+psycopg://", "postgresql://", 1)
 password_hash = hash_password(password)
 
@@ -83,8 +90,22 @@ with psycopg.connect(dsn) as conn:
     with conn.cursor() as cur:
         cur.execute("SELECT id FROM users WHERE username = %s FOR UPDATE", (username,))
         row = cur.fetchone()
+        certified_updated = False
+        if row is not None:
+            user_id = row[0]
+            if certify_inheritor and role == "inheritor":
+                cur.execute(
+                    """
+                    INSERT INTO inheritor_profiles (user_id, real_name, cert_status, is_certified, created_at, updated_at)
+                    VALUES (%s, %s, 'verified', true, now(), now())
+                    ON CONFLICT (user_id) DO UPDATE SET cert_status = 'verified', is_certified = true, updated_at = now()
+                    """,
+                    (user_id, real_name or username),
+                )
+                certified_updated = True
         if row is not None and not update_password:
-            print(json.dumps({"status": "exists", "username": username, "role": role}, ensure_ascii=False))
+            status = "exists_certified" if certified_updated else "exists"
+            print(json.dumps({"status": status, "username": username, "role": role}, ensure_ascii=False))
         else:
             if row is None:
                 cur.execute(
@@ -98,7 +119,10 @@ with psycopg.connect(dsn) as conn:
                 user_id = cur.fetchone()[0]
                 if role == "inheritor":
                     cur.execute(
-                        "INSERT INTO inheritor_profiles (user_id, real_name, created_at, updated_at) VALUES (%s, %s, now(), now())",
+                        """
+                        INSERT INTO inheritor_profiles (user_id, real_name, cert_status, is_certified, created_at, updated_at)
+                        VALUES (%s, %s, 'verified', true, now(), now())
+                        """,
                         (user_id, real_name or username),
                     )
                 else:
