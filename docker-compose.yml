@@ -67,6 +67,7 @@ services:
       dockerfile: deploy/docker/frontend.Dockerfile
       args:
         NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org/}
+        APK_MIRROR: ${APK_MIRROR:-}
     image: ${FRONTEND_IMAGE:-heritagelink-frontend:latest}
     restart: unless-stopped
     ports:
@@ -365,6 +366,7 @@ services:
       dockerfile: deploy/docker/model-inference.Dockerfile
       args:
         PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
+        APT_MIRROR: ${APT_MIRROR:-}
     image: ${MODEL_INFERENCE_IMAGE:-heritagelink-model-inference:latest}
     restart: unless-stopped
     environment:
@@ -406,6 +408,7 @@ services:
       args:
         PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
         PYTORCH_CPU_INDEX_URL: ${PYTORCH_CPU_INDEX_URL:-https://download.pytorch.org/whl/cpu}
+        APT_MIRROR: ${APT_MIRROR:-}
     image: ${MODEL_EMBEDDING_IMAGE:-heritagelink-model-embedding:latest}
     restart: unless-stopped
     environment:

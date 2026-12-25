@@ -131,7 +131,7 @@ docker compose -f docker-compose.yml up -d --build
 ### 1. 镜像发布流水线（`.github/workflows/release-images.yml`）
 
 - **触发**：推送到 `main`，或手动 `workflow_dispatch`。
-- **构建**：使用构建上下文为仓库根目录的 `deploy/docker/` Dockerfile，矩阵构建 `heritagelink-backend`、`heritagelink-worker`、`heritagelink-frontend`、`heritagelink-model-inference`、`heritagelink-model-embedding` 五个镜像，标签为 `sha-<12 位提交前缀>`；可通过仓库变量 `PIP_INDEX_URL`、`NPM_REGISTRY`、`PYTORCH_CPU_INDEX_URL` 覆盖包源。两个模型镜像都不内置模型权重，推理权重由主机挂载，BGE 运行时下载或挂载离线目录。
+- **构建**：使用构建上下文为仓库根目录的 `deploy/docker/` Dockerfile，矩阵构建 `heritagelink-backend`、`heritagelink-worker`、`heritagelink-frontend`、`heritagelink-model-inference`、`heritagelink-model-embedding` 五个镜像，标签为 `sha-<12 位提交前缀>`；可通过仓库变量 `PIP_INDEX_URL`、`NPM_REGISTRY`、`PYTORCH_CPU_INDEX_URL` 覆盖包源。Dockerfile 另支持可选构建参数 `APT_MIRROR`（Debian 镜像源根，如 `http://mirrors.aliyun.com`）与 `APK_MIRROR`（Alpine 镜像源根，如 `https://mirrors.aliyun.com`），默认留空保持官方源，国内 ECS 或受限网络构建时可在 `.env` 中设置由 Compose `build.args` 透传。两个模型镜像都不内置模型权重，推理权重由主机挂载，BGE 运行时下载或挂载离线目录。
 - **扫描**：Trivy 扫描镜像内操作系统与依赖库漏洞（`severity=CRITICAL`、`ignore-unfixed=true`），发现未修复的严重漏洞时该镜像任务失败、不进入后续推送；扫描结果以 SARIF 上传为 Actions 产物。
 - **SBOM**：生成 SPDX JSON SBOM，作为 Actions 产物保存（`sbom-<service>-<sha>`）。
 - **条件推送**：仅在以下条件全部满足时登录 `ghcr.io` 并推送 `ghcr.io/<owner>/heritagelink-<service>:sha-<12 位提交前缀>`：事件为 `push`、分支为 `main`、仓库变量 `GHCR_PUSH_ENABLED` 不为 `false`、登录成功。推送后记录 `ghcr.io/...@sha256:...` 形式的 digest。缺少权限、非 `main` 推送或推送失败时给出提示并降级为只构建、扫描与 SBOM，不阻断工作流；推送失败不会产出 digest 条目。
