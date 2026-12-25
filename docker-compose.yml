@@ -29,6 +29,10 @@ x-backend-env: &backend-env
   VERIFICATION_CODE_PROVIDER: gateway
   VERIFICATION_CODE_TTL_SECONDS: ${VERIFICATION_CODE_TTL_SECONDS:-300}
   VERIFICATION_CODE_RESEND_SECONDS: ${VERIFICATION_CODE_RESEND_SECONDS:-60}
+  STORAGE_BACKEND: ${STORAGE_BACKEND:-local}
+  UPLOAD_DIR: ${UPLOAD_DIR:-/data/uploads}
+  FILE_SIGNING_SECRET: ${FILE_SIGNING_SECRET:?FILE_SIGNING_SECRET is required}
+  MINIO_SECURE: ${MINIO_SECURE:-false}
   MINIO_ENDPOINT: http://minio:9000
   MINIO_ACCESS_KEY: ${MINIO_ROOT_USER:?MINIO_ROOT_USER is required}
   MINIO_SECRET_KEY: ${MINIO_ROOT_PASSWORD:?MINIO_ROOT_PASSWORD is required}
@@ -61,6 +65,9 @@ services:
     build:
       context: .
       dockerfile: deploy/docker/frontend.Dockerfile
+      args:
+        NPM_REGISTRY: ${NPM_REGISTRY:-https://registry.npmjs.org/}
+        APK_MIRROR: ${APK_MIRROR:-}
     image: ${FRONTEND_IMAGE:-heritagelink-frontend:latest}
     restart: unless-stopped
     ports:
@@ -82,9 +89,13 @@ services:
     build:
       context: .
       dockerfile: deploy/docker/backend.Dockerfile
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
     image: ${BACKEND_IMAGE:-heritagelink-backend:latest}
     restart: "no"
     command: ["alembic", "upgrade", "head"]
+    healthcheck:
+      disable: true
     environment:
       <<: *backend-env
       APP_ENV: production
@@ -99,6 +110,8 @@ services:
     build:
       context: .
       dockerfile: deploy/docker/backend.Dockerfile
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
     image: ${BACKEND_IMAGE:-heritagelink-backend:latest}
     restart: unless-stopped
     environment:
@@ -106,6 +119,7 @@ services:
     volumes:
       - ${JWT_PRIVATE_KEY_FILE:-./deploy/secrets/jwt_private.pem}:/run/secrets/jwt_private.pem:ro
       - ${JWT_PUBLIC_KEY_FILE:-./deploy/secrets/jwt_public.pem}:/run/secrets/jwt_public.pem:ro
+      - upload_data:/data/uploads
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -137,10 +151,14 @@ services:
     build:
       context: .
       dockerfile: deploy/docker/worker.Dockerfile
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
     image: ${WORKER_IMAGE:-heritagelink-worker:latest}
     restart: unless-stopped
     environment:
       <<: *backend-env
+    volumes:
+      - upload_data:/data/uploads
     depends_on:
       migrate:
         condition: service_completed_successfully
@@ -348,15 +366,20 @@ services:
     build:
       context: .
       dockerfile: deploy/docker/model-inference.Dockerfile
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
+        APT_MIRROR: ${APT_MIRROR:-}
     image: ${MODEL_INFERENCE_IMAGE:-heritagelink-model-inference:latest}
     restart: unless-stopped
     environment:
       INFERENCE_WEIGHTS_DIR: /models
       INFERENCE_BACKEND: ${INFERENCE_BACKEND:-auto}
       INFERENCE_DEVICE: ${INFERENCE_DEVICE:-cpu}
+      OMP_NUM_THREADS: ${OMP_NUM_THREADS:-1}
+      MKL_NUM_THREADS: ${MKL_NUM_THREADS:-1}
       INFERENCE_TIMEOUT_SECONDS: ${INFERENCE_TIMEOUT_SECONDS:-25}
       INFERENCE_API_TOKEN: ${INFERENCE_API_TOKEN:-}
-      INFERENCE_ALLOWED_HOSTS: ${INFERENCE_ALLOWED_HOSTS:-}
+      INFERENCE_ALLOWED_HOSTS: ${INFERENCE_ALLOWED_HOSTS:-minio}
     volumes:
       - ${INFERENCE_WEIGHTS_HOST_DIR:-./model/artifacts/weights}:/models:ro
     expose:
@@ -386,17 +409,24 @@ services:
     build:
       context: .
       dockerfile: deploy/docker/model-embedding.Dockerfile
+      args:
+        PIP_INDEX_URL: ${PIP_INDEX_URL:-https://pypi.org/simple}
+        PYTORCH_CPU_INDEX_URL: ${PYTORCH_CPU_INDEX_URL:-https://download.pytorch.org/whl/cpu}
+        APT_MIRROR: ${APT_MIRROR:-}
     image: ${MODEL_EMBEDDING_IMAGE:-heritagelink-model-embedding:latest}
     restart: unless-stopped
     environment:
       EMBEDDING_MODEL: ${EMBEDDING_SERVICE_MODEL:-BAAI/bge-base-zh-v1.5}
       EMBEDDING_MODEL_VERSION: ${EMBEDDING_SERVICE_MODEL_VERSION:-bge-base-zh-v1.5}
       EMBEDDING_DEVICE: ${EMBEDDING_DEVICE:-cpu}
+      OMP_NUM_THREADS: ${OMP_NUM_THREADS:-1}
+      MKL_NUM_THREADS: ${MKL_NUM_THREADS:-1}
       EMBEDDING_API_TOKEN: ${EMBEDDING_API_TOKEN:-}
       EMBEDDING_DIMENSION: ${EMBEDDING_DIMENSION:-768}
       EMBEDDING_MAX_BATCH_SIZE: ${EMBEDDING_MAX_BATCH_SIZE:-64}
       EMBEDDING_MAX_TEXT_CHARS: ${EMBEDDING_MAX_TEXT_CHARS:-4000}
       HF_HOME: /models
+      HF_ENDPOINT: ${HF_ENDPOINT:-https://huggingface.co}
     volumes:
       - model_embedding_cache:/models
     expose:
@@ -419,6 +449,7 @@ services:
 
 volumes:
   postgres_data:
+  upload_data:
   redis_data:
   minio_data:
   prometheus_data:

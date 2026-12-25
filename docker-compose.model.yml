@@ -1,0 +1,42 @@
+# 模型服务覆盖配置：与 docker-compose.yml 联用并启用 --profile model。
+# 用法：docker compose -f docker-compose.yml -f docker-compose.model.yml --profile model up -d
+services:
+  backend:
+    environment:
+      INFERENCE_BASE_URL: ${INFERENCE_BASE_URL:-http://model-inference:8100}
+      INFERENCE_API_TOKEN: ${INFERENCE_API_TOKEN:-}
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-http://model-embedding:8101}
+      EMBEDDING_API_TOKEN: ${EMBEDDING_API_TOKEN:-}
+      EMBEDDING_DIMENSION: ${EMBEDDING_DIMENSION:-768}
+    depends_on:
+      model-inference:
+        condition: service_healthy
+      model-embedding:
+        condition: service_healthy
+
+  worker:
+    environment:
+      INFERENCE_BASE_URL: ${INFERENCE_BASE_URL:-http://model-inference:8100}
+      INFERENCE_API_TOKEN: ${INFERENCE_API_TOKEN:-}
+      EMBEDDING_BASE_URL: ${EMBEDDING_BASE_URL:-http://model-embedding:8101}
+      EMBEDDING_API_TOKEN: ${EMBEDDING_API_TOKEN:-}
+      EMBEDDING_DIMENSION: ${EMBEDDING_DIMENSION:-768}
+    depends_on:
+      model-inference:
+        condition: service_healthy
+      model-embedding:
+        condition: service_healthy
+
+  model-inference:
+    environment:
+      INFERENCE_ALLOWED_HOSTS: ${INFERENCE_ALLOWED_HOSTS:-minio}
+      INFERENCE_API_TOKEN: ${INFERENCE_API_TOKEN:-}
+
+  model-embedding:
+    environment:
+      HF_ENDPOINT: ${HF_ENDPOINT:-https://huggingface.co}
+      EMBEDDING_API_TOKEN: ${EMBEDDING_API_TOKEN:-}
+      EMBEDDING_DIMENSION: ${EMBEDDING_DIMENSION:-768}
+    volumes:
+      # 可选离线 BGE 模型目录：预置模型文件后设置 EMBEDDING_SERVICE_MODEL=/opt/bge-model
+      - ${EMBEDDING_MODEL_HOST_DIR:-./model/artifacts/embedding_models}:/opt/bge-model:ro

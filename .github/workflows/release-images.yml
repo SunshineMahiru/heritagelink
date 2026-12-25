@@ -34,10 +34,13 @@ jobs:
           - service: model-inference
             dockerfile: deploy/docker/model-inference.Dockerfile
             image_suffix: model-inference
+          - service: model-embedding
+            dockerfile: deploy/docker/model-embedding.Dockerfile
+            image_suffix: model-embedding
     steps:
       - uses: actions/checkout@v4
 
-      # 构建 backend、worker、frontend 与 model-inference 四个镜像；模型权重不进入镜像，由部署主机只读挂载。
+      # 构建 backend、worker、frontend、model-inference 与 model-embedding 五个镜像；权重与 BGE 缓存不打包进镜像。
       - name: Resolve image names
         id: meta
         env:
@@ -55,11 +58,15 @@ jobs:
           IMAGE_LOCAL: ${{ steps.meta.outputs.local }}
           PIP_INDEX_URL: ${{ vars.PIP_INDEX_URL }}
           NPM_REGISTRY: ${{ vars.NPM_REGISTRY }}
+          PYTORCH_CPU_INDEX_URL: ${{ vars.PYTORCH_CPU_INDEX_URL }}
         run: |
           set -euo pipefail
           args=()
           if [ -n "${PIP_INDEX_URL:-}" ]; then
             args+=(--build-arg "PIP_INDEX_URL=${PIP_INDEX_URL}")
+          fi
+          if [ "${{ matrix.service }}" = "model-embedding" ] && [ -n "${PYTORCH_CPU_INDEX_URL:-}" ]; then
+            args+=(--build-arg "PYTORCH_CPU_INDEX_URL=${PYTORCH_CPU_INDEX_URL}")
           fi
           if [ -n "${NPM_REGISTRY:-}" ]; then
             args+=(--build-arg "NPM_REGISTRY=${NPM_REGISTRY}")
@@ -177,6 +184,7 @@ jobs:
           {
             echo ""
             echo "> \`model-inference\` 镜像不包含模型权重；部署时通过 \`INFERENCE_WEIGHTS_HOST_DIR\` 只读挂载，权重缺失时 \`/health/ready\` 返回 503。"
+            echo "> \`model-embedding\` 镜像不内置 BGE 权重；首次启动下载 \`BAAI/bge-base-zh-v1.5\` 到缓存卷（可用 \`HF_ENDPOINT\` 镜像端点或 \`EMBEDDING_MODEL_HOST_DIR\` 离线目录）。"
           } >> "$GITHUB_STEP_SUMMARY"
 
       - name: Upload digest manifest

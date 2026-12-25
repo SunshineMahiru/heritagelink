@@ -14,7 +14,12 @@ RUN npm run build
 
 FROM nginx:stable-alpine
 
-RUN apk upgrade --no-cache
+ARG APK_MIRROR=""
+
+RUN if [ -n "${APK_MIRROR}" ]; then \
+        sed -i "s|https://dl-cdn.alpinelinux.org|${APK_MIRROR}|g; s|http://dl-cdn.alpinelinux.org|${APK_MIRROR}|g" /etc/apk/repositories; \
+    fi \
+    && apk upgrade --no-cache
 
 COPY deploy/docker/nginx.conf /etc/nginx/conf.d/default.conf
 COPY --from=build /workspace/frontend/dist/ /usr/share/nginx/html/

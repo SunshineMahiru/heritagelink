@@ -30,6 +30,26 @@ on:
         required: false
         default: ""
         type: string
+      model_inference_image:
+        description: "模型推理镜像引用（enable_model_profile=true 时默认 ghcr.io/<owner>/heritagelink-model-inference:<version>）"
+        required: false
+        default: ""
+        type: string
+      model_embedding_image:
+        description: "BGE Embedding 镜像引用（enable_model_profile=true 时默认 ghcr.io/<owner>/heritagelink-model-embedding:<version>）"
+        required: false
+        default: ""
+        type: string
+      enable_model_profile:
+        description: "启用 model profile 并同步发布/回滚两个模型镜像（默认 false）"
+        required: false
+        type: boolean
+        default: false
+      skip_image_pull:
+        description: "跳过远端拉取，直接使用主机本地已构建镜像（本机构建部署时设为 true，默认 false）"
+        required: false
+        type: boolean
+        default: false
       dry_run:
         description: "仅校验并输出部署计划，不连接服务器（默认开启）"
         required: false
@@ -62,9 +82,13 @@ jobs:
           MINIO_ROOT_USER: ci-placeholder
           MINIO_ROOT_PASSWORD: ci-placeholder-minio
           GRAFANA_ADMIN_PASSWORD: ci-placeholder-grafana
+          FILE_SIGNING_SECRET: ci-placeholder-signing
         run: |
           docker compose -f docker-compose.yml config -q
           docker compose -f docker-compose.yml --profile model config -q
+          docker compose -f docker-compose.yml -f docker-compose.model.yml --profile model config -q
+          docker compose -f docker-compose.yml -f docker-compose.tls.yml config -q
+          docker compose -f docker-compose.yml -f docker-compose.model.yml -f docker-compose.tls.yml --profile model config -q
 
   deploy:
     name: ${{ inputs.action }} (production)
@@ -82,6 +106,9 @@ jobs:
           BACKEND_INPUT: ${{ inputs.backend_image }}
           WORKER_INPUT: ${{ inputs.worker_image }}
           FRONTEND_INPUT: ${{ inputs.frontend_image }}
+          MODEL_INFERENCE_INPUT: ${{ inputs.model_inference_image }}
+          MODEL_EMBEDDING_INPUT: ${{ inputs.model_embedding_image }}
+          ENABLE_MODEL_PROFILE: ${{ inputs.enable_model_profile }}
           REPO_OWNER: ${{ github.repository_owner }}
         run: |
           set -euo pipefail
@@ -89,6 +116,12 @@ jobs:
           backend=""
           worker=""
           frontend=""
+          model_inference=""
+          model_embedding=""
+          if [ "${ENABLE_MODEL_PROFILE}" != "true" ] && [ "${ENABLE_MODEL_PROFILE}" != "false" ]; then
+            echo "::error::enable_model_profile 必须为 true 或 false"
+            exit 1
+          fi
           if [ "${ACTION}" = "deploy" ]; then
             if ! [[ "${VERSION}" =~ ^[A-Za-z0-9._-]{1,80}$ ]]; then
               echo "::error::deploy 需要合法的 version（字母、数字、点、下划线、短横线，1-80 字符）"
@@ -97,7 +130,13 @@ jobs:
             backend="${BACKEND_INPUT:-ghcr.io/${owner}/heritagelink-backend:${VERSION}}"
             worker="${WORKER_INPUT:-ghcr.io/${owner}/heritagelink-worker:${VERSION}}"
             frontend="${FRONTEND_INPUT:-ghcr.io/${owner}/heritagelink-frontend:${VERSION}}"
-            for ref in "${backend}" "${worker}" "${frontend}"; do
+            refs=("${backend}" "${worker}" "${frontend}")
+            if [ "${ENABLE_MODEL_PROFILE}" = "true" ]; then
+              model_inference="${MODEL_INFERENCE_INPUT:-ghcr.io/${owner}/heritagelink-model-inference:${VERSION}}"
+              model_embedding="${MODEL_EMBEDDING_INPUT:-ghcr.io/${owner}/heritagelink-model-embedding:${VERSION}}"
+              refs+=("${model_inference}" "${model_embedding}")
+            fi
+            for ref in "${refs[@]}"; do
               if ! [[ "${ref}" =~ ^[A-Za-z0-9._/@:-]+$ && ${#ref} -le 300 ]]; then
                 echo "::error::镜像引用含非法字符或过长：${ref}"
                 exit 1
@@ -109,6 +148,9 @@ jobs:
             echo "backend=${backend}"
             echo "worker=${worker}"
             echo "frontend=${frontend}"
+            echo "model_inference=${model_inference}"
+            echo "model_embedding=${model_embedding}"
+            echo "enable_model_profile=${ENABLE_MODEL_PROFILE}"
           } >> "$GITHUB_OUTPUT"
 
       - name: Show deployment plan (dry-run)
@@ -119,6 +161,9 @@ jobs:
           BACKEND_REF: ${{ steps.target.outputs.backend }}
           WORKER_REF: ${{ steps.target.outputs.worker }}
           FRONTEND_REF: ${{ steps.target.outputs.frontend }}
+          MODEL_INFERENCE_REF: ${{ steps.target.outputs.model_inference }}
+          MODEL_EMBEDDING_REF: ${{ steps.target.outputs.model_embedding }}
+          ENABLE_MODEL_PROFILE: ${{ steps.target.outputs.enable_model_profile }}
         run: |
           set -euo pipefail
           {
@@ -128,6 +173,13 @@ jobs:
             echo "- backend：\`${BACKEND_REF:-（使用主机 previous.env 中的版本）}\`"
             echo "- worker：\`${WORKER_REF:-（使用主机 previous.env 中的版本）}\`"
             echo "- frontend：\`${FRONTEND_REF:-（使用主机 previous.env 中的版本）}\`"
+            if [ "${ACTION}" = "deploy" ]; then
+              echo "- enable_model_profile：\`${ENABLE_MODEL_PROFILE}\`"
+              if [ "${ENABLE_MODEL_PROFILE}" = "true" ]; then
+                echo "- model_inference：\`${MODEL_INFERENCE_REF}\`"
+                echo "- model_embedding：\`${MODEL_EMBEDDING_REF}\`"
+              fi
+            fi
             echo "- 实际执行前需在仓库 Settings → Environments 配置 production 审批人，并在 Secrets 配置 ECS_HOST、ECS_USER、ECS_SSH_KEY、ECS_APP_DIR；主机需已部署仓库脚本并以 docker login ghcr.io 配置镜像拉取凭据。"
           } >> "$GITHUB_STEP_SUMMARY"
 
@@ -139,10 +191,14 @@ jobs:
           BACKEND_REF: ${{ steps.target.outputs.backend }}
           WORKER_REF: ${{ steps.target.outputs.worker }}
           FRONTEND_REF: ${{ steps.target.outputs.frontend }}
+          MODEL_INFERENCE_REF: ${{ steps.target.outputs.model_inference }}
+          MODEL_EMBEDDING_REF: ${{ steps.target.outputs.model_embedding }}
+          ENABLE_MODEL_PROFILE: ${{ steps.target.outputs.enable_model_profile }}
           ECS_HOST: ${{ secrets.ECS_HOST }}
           ECS_USER: ${{ secrets.ECS_USER }}
           ECS_SSH_KEY: ${{ secrets.ECS_SSH_KEY }}
           ECS_APP_DIR: ${{ secrets.ECS_APP_DIR }}
+          SKIP_IMAGE_PULL: ${{ inputs.skip_image_pull }}
         run: |
           set -euo pipefail
           for name in ECS_HOST ECS_USER ECS_SSH_KEY ECS_APP_DIR; do
@@ -166,10 +222,17 @@ jobs:
           trap 'rm -f "${HOME}/.ssh/deploy_key"' EXIT
           printf '%s\n' "${ECS_SSH_KEY}" > "${HOME}/.ssh/deploy_key"
           chmod 600 "${HOME}/.ssh/deploy_key"
+          pull_args=""
+          if [ "${SKIP_IMAGE_PULL}" = "true" ]; then
+            pull_args=" --no-pull"
+          fi
           if [ "${DEPLOY_ACTION}" = "deploy" ]; then
-            remote_cmd="cd '${ECS_APP_DIR}' && bash deploy/scripts/deploy.sh --version '${TARGET_VERSION}' --backend-image '${BACKEND_REF}' --worker-image '${WORKER_REF}' --frontend-image '${FRONTEND_REF}'"
+            remote_cmd="cd '${ECS_APP_DIR}' && bash deploy/scripts/deploy.sh --version '${TARGET_VERSION}' --backend-image '${BACKEND_REF}' --worker-image '${WORKER_REF}' --frontend-image '${FRONTEND_REF}'${pull_args}"
+            if [ "${ENABLE_MODEL_PROFILE}" = "true" ]; then
+              remote_cmd="${remote_cmd} --enable-model-profile --model-inference-image '${MODEL_INFERENCE_REF}' --model-embedding-image '${MODEL_EMBEDDING_REF}'"
+            fi
           else
-            remote_cmd="cd '${ECS_APP_DIR}' && bash deploy/scripts/rollback.sh"
+            remote_cmd="cd '${ECS_APP_DIR}' && bash deploy/scripts/rollback.sh${pull_args}"
           fi
           ssh -i "${HOME}/.ssh/deploy_key" \
             -o StrictHostKeyChecking=accept-new \

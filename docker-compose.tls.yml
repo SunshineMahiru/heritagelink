@@ -1,0 +1,9 @@
+# 可选 HTTPS 覆盖配置：证书默认放在 deploy/secrets/tls/（已忽略，不入库）。
+# 用法：docker compose -f docker-compose.yml -f docker-compose.tls.yml up -d
+services:
+  nginx:
+    ports:
+      - "${HTTPS_PORT:-443}:443"
+    volumes:
+      - ./deploy/docker/nginx-tls.conf:/etc/nginx/conf.d/default.conf:ro
+      - ${TLS_CERT_HOST_DIR:-./deploy/secrets/tls}:/etc/nginx/tls:ro
