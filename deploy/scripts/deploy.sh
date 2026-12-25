@@ -133,7 +133,13 @@ auto_rollback() {
     chmod 600 "${CURRENT_RELEASE}"
     die "发布失败，已自动回滚到上一版本（${RELEASE_VERSION:-unknown}）"
   fi
-  die "发布失败，自动回滚后仍未通过检查，请人工介入"
+  if [[ -f "${CURRENT_RELEASE}" ]]; then
+    cp -p "${CURRENT_RELEASE}" "${RELEASE_DIR}/failed.env"
+    chmod 600 "${RELEASE_DIR}/failed.env"
+  fi
+  cp -p "${PREVIOUS_RELEASE}" "${CURRENT_RELEASE}"
+  chmod 600 "${CURRENT_RELEASE}"
+  die "发布失败且自动回滚未通过检查；失败版本已转存 failed.env，current.env 已恢复为上一版本记录，请人工核查服务状态"
 }
 
 if [[ "${skip_pull}" == "true" ]]; then
