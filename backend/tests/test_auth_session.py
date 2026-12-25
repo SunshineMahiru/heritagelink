@@ -56,6 +56,10 @@ def test_refresh_rotation_and_replay_revokes_family(env: AuthEnv) -> None:
     assert data["access_token"] != access_1
     assert data["user"]["username"] == "buyer_01"
     assert data["user"]["email"] == "b***@example.com"
+    new_access = data["access_token"]
+    # 旋转后的新 Access Token 在其会话有效期内可访问
+    me_rotated = env.client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {new_access}"})
+    assert me_rotated.status_code == 200
     # 新 Refresh Token Cookie 仍带完整安全属性与路径限定
     cookies = rotated.headers.get_list("set-cookie")
     assert len(cookies) == 3
@@ -80,7 +84,11 @@ def test_refresh_rotation_and_replay_revokes_family(env: AuthEnv) -> None:
     sessions = sorted(env.store.sessions.values(), key=lambda item: item.id)
     assert sessions[1].revoke_reason == "reuse_detected"
     assert sessions[1].revoked_at is not None
-    # 家族被撤销后，新 Refresh Token 也立即失效
+    # 家族被撤销后，新旧 Access Token 与最新 Refresh Token 均立即失效
+    for token in (access_1, new_access):
+        rejected = env.client.get("/api/v1/auth/me", headers={"Authorization": f"Bearer {token}"})
+        assert rejected.status_code == 401
+        assert rejected.json()["code"] == 40102
     after_family_revoke = _post_with_refresh(env, "/api/v1/auth/refresh", token_2)
     assert after_family_revoke.status_code == 401
     assert after_family_revoke.json()["code"] == 40102

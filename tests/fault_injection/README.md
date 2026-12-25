@@ -22,7 +22,7 @@ pytest tests/fault_injection
 | FI-03 | 同一任务重复投递 / ACK 失败 | 同一 `task_id` 发布两次；ACK 抛错保留消息后重投 | 业务处理器仅执行一次、尝试历史 1 条；重复消息被安全 ACK | `test_fi_task_faults.py::test_fi03_*` |
 | FI-04 | 连续注入可重试错误至上限 / 死信 | 处理器持续抛错 / 抛 `TaskPermanentError` / 未注册任务类型 | 3 次尝试后 `failed`，退避 5s、10s，尝试历史与错误信息完整；永久错误 1 次即失败 | `test_fi_task_faults.py::test_fi04_*` |
 | FI-05 | 越权访问与路径 ID 篡改（EV-03） | 买家/其他传承人访问他人作品、匹配、定价与图片 | 全部被拒（`40301`/`40303`/`40401`）；公开列表不泄露草稿；身份字段篡改被 400 拒绝 | `test_fi_security_faults.py::test_fi05_*` |
-| FI-06 | JWT 刷新并发/重放、登出、禁用账号 | 旧 Refresh Token 重放；登出后访问；禁用后访问/刷新；令牌过期 | 家族撤销、重放 `40102`、登出 `40102`、禁用 `40103`、过期 `40101` | `test_fi_security_faults.py::test_fi06_*` |
+| FI-06 | JWT 刷新并发/重放、登出、禁用账号 | 旧 Refresh Token 重放；登出后访问；禁用后访问/刷新；令牌过期 | 家族撤销、新旧 Access 立即失效 `40102`、重放 `40102`、登出 `40102`、禁用 `40103`、过期 `40101` | `test_fi_security_faults.py::test_fi06_*` |
 | FI-07 | 大模型超时、Embedding 失败、WebSocket 断开 | 主模型 503 / 全部超时；Embedding 抛错；事件窗口裁剪后断线重连 | 自动切备用模型（`used_fallback=true`）；全部失败抛 `LLMGatewayError` 不编造内容；关键词降级 `degraded=true`；断线缺口由快照补偿 | `test_fi_degradation_faults.py::test_fi07_*` |
 | FI-08 | 市场真实性（空/少量/陈旧/正常样本） | 空样本、3 条样本、超期样本、6 条正常样本 | 空样本无结论；少量样本仅展示区间且 `demand_level=null`；陈旧样本被时间窗过滤；正常样本含 `data_deadline`、`sources` 与免责声明 | `test_fi_degradation_faults.py::test_fi08_*` |
 | FI-09 | 数据库/Redis 不可用（依赖降级） | 不配置数据库 + 无效 Redis 地址启动应用 | `/health/live` 200；`/health/ready` 503 `database=not_configured`；业务接口 `50301`；进程不崩溃 | `test_fi_degradation_faults.py::test_fi09_*` |
@@ -48,5 +48,5 @@ pytest tests/fault_injection
    ```
 2. **Redis 入队失败 / 重复投递（FI-02、FI-03）**：本套件通过 `InjectionQueue` 注入发布/ACK 异常；真实环境可短暂停止 Redis 容器或 `redis-cli XADD` 重复投递同一 `task_id`，核对 `async_tasks`、`async_task_attempts` 与业务结果表无重复。
 3. **故障注入范围**：FI-05/FI-06/FI-08 已在接口层与故障套件中验证；`/ws/agent/{session_id}` 真实网络断连重连、浏览器轮询补偿由成员C 的 UI 自动化与前端断线逻辑覆盖，本套件验证后端事件重放与快照接口。
-4. **已知观察（不阻塞，待后端评估）**：JWT 家族因重放被撤销后，已签发的 Access Token 在 15 分钟有效期内仍可通过 `jti` 校验（`test_fi06_refresh_reuse_revokes_whole_family` 按现行为断言），与架构 10.1「撤销后 Access/Refresh 按设计失效」的完整语义存在差异；已记录为缺陷观察项，由认证模块负责人评估。
+4. **JWT 家族撤销已修复**：Refresh 重放触发家族撤销后，`authenticate` 会校验 Access Token 绑定会话是否仍活跃（`auth_sessions.revoked_at IS NULL`），新旧 Access Token 均立即返回 `40102`；`test_fi06_refresh_reuse_revokes_whole_family` 已按新语义断言。登出幂等接口通过 `allow_revoked=True` 保留重复调用能力。
 5. **真实环境补齐待办**：Docker 可用后按上面命令补录 `async_tasks`/尝试表查询输出、Worker 日志与恢复耗时，并在测试报告标注实际执行日期与执行人。

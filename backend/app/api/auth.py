@@ -70,7 +70,7 @@ async def get_current_principal(
     service: Annotated[AuthService, Depends(get_auth_service)],
     authorization: Annotated[str | None, Header()] = None,
 ) -> Principal:
-    """标准登录态校验：签名、有效期、撤销标记、token_version 与账号启用状态。"""
+    """标准登录态校验：签名、有效期、撤销标记、token_version、账号状态与会话活跃状态。"""
 
     return await service.authenticate(_extract_bearer(authorization))
 
