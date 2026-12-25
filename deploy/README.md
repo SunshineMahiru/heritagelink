@@ -59,6 +59,7 @@ docker compose -f docker-compose.dev.yml --profile reserved config -q
 | `heritagelink-frontend:dev` | `deploy/docker/frontend.Dockerfile` | Node 22 多阶段构建，Nginx（`nginx:stable-alpine`）提供 SPA 静态资源（80） | 已构建并通过容器 `/healthz`、首页与 SPA 回退冒烟（2026-12-21，旧基础镜像；当前 Dockerfile 已改用 `nginx:stable-alpine` 并执行 `apk upgrade`，待重新构建验证） |
 | `heritagelink-worker:dev` | `deploy/docker/worker.Dockerfile` | Python 3.12-slim，非 root 用户运行 `python -m app.worker.runner`，不暴露端口 | 已构建并通过容器导入、非 root 用户与 Redis 消费组冒烟（2026-12-22，构建时使用阿里云 PyPI 镜像） |
 | `heritagelink-model-inference:dev` | `deploy/docker/model-inference.Dockerfile` | Python 3.12-slim，非 root 用户运行 `python -m model.inference`（内部端口 8100）；不包含权重，需将宿主权重目录只读挂载到 `/models` | 已提供 Dockerfile；权重缺失或校验失败时 `/health/ready` 与 `/infer` 返回 503（未在本机构建，Docker 守护进程不可达） |
+| `heritagelink-model-embedding:dev` | `deploy/docker/model-embedding.Dockerfile` | Python 3.12-slim，非 root 用户运行 `python -m model.embedding`（内部端口 8101）；镜像不内置 BGE 权重，首次启动将 `BAAI/bge-base-zh-v1.5` 缓存到命名卷 `/models`（CPU torch 安装） | 已提供 Dockerfile 与 Compose `model-embedding` 服务（profiles: model/reserved），YAML 静态校验通过；本机无 Docker 未实构建 |
 
 构建命令（仓库根目录执行；网络受限时可用 `--build-arg` 覆盖包源，默认使用官方 PyPI 与 npm registry）：
 
@@ -86,6 +87,7 @@ docker run --rm -p 127.0.0.1:8000:8000 --env-file .env heritagelink-backend:dev
 - `migrate` 一次性服务在启动时执行 `alembic upgrade head`；`minio-init` 幂等创建并保持三个私有 Bucket。
 - Prometheus 抓取后端 `/metrics` 与 Exporter；Grafana 仅绑定 `127.0.0.1:3001`，Prometheus 仅绑定 `127.0.0.1:9090`，Alertmanager 仅内网使用。
 - 模型推理服务 `model-inference` 归入 `model` profile，镜像由 `deploy/docker/model-inference.Dockerfile` 构建；权重不进入镜像，使用 `INFERENCE_WEIGHTS_HOST_DIR` 指定宿主权重目录并只读挂载到容器 `/models`（默认 `./model/artifacts/weights`）。未挂载有效权重时服务可启动但 `/health/ready` 与 `/infer` 返回 503，不返回伪造预测。
+- 知识库 Embedding 服务 `model-embedding` 与 `model-inference` 同属 `model` profile：镜像由 `deploy/docker/model-embedding.Dockerfile` 构建，初始模型缓存写入命名卷 `model_embedding_cache:/models`（`HF_HOME=/models`）；首次启动会下载 `BAAI/bge-base-zh-v1.5`（约 400MB，需网络或预置卷）。后端通过 `EMBEDDING_BASE_URL=http://model-embedding:8101`、`EMBEDDING_API_TOKEN`、`EMBEDDING_DIMENSION=768` 接入；`EMBEDDING_BASE_URL` 留空时知识检索保持关键词降级。P2-11 本地端到端验证（pgserver + 真实 BGE 服务 + 666 切片向量化落库 + 后端 `degraded=false` 检索）见公开仓 `docs/testing/P2-11-Embedding向量检索验证记录-2026-12-25.md`。
 - 推理服务环境变量：`INFERENCE_API_TOKEN`（与后端共享，配置后请求须带 `X-Internal-Token`）、`INFERENCE_ALLOWED_HOSTS`（仅允许拉取图片的主机白名单，留空时拒绝所有图片获取；需包含签名 URL 的实际主机：使用 MinIO 时为 `minio`，使用本地存储时为 `APP_BASE_URL` 的主机名）、`INFERENCE_BACKEND`（`auto` 默认按 ONNX → PyTorch → HOG+SVM 尝试，权重缺失时以 `auto` 启动才会按约定进入未就绪态）与 `INFERENCE_DEVICE`；模型镜像不安装 PyTorch 训练依赖，主路径为 ONNX Runtime CPU 或 HOG+SVM 基线。
 - 发布脚本限制：`deploy/scripts/deploy.sh`、`rollback.sh` 与 `deploy.yml` 当前只固定/拉取 backend、worker、frontend 三个业务镜像；`model-inference` 由 `release-images.yml` 构建，但未纳入自动发布与回滚固定项，启用 `model` profile 时需通过 `.env` 的 `MODEL_INFERENCE_IMAGE` 指定镜像，待真实权重就绪后再纳入发布记录。
 - 启动命令（仓库根目录）：

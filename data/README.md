@@ -10,6 +10,7 @@
 | `scripts/requirements.txt` | 知识库采集脚本依赖 | 是 |
 | `knowledge/manifest.json` | 知识库文档元数据清单（标题、来源 URL、采集日期、字数、分类） | 是 |
 | `knowledge/chunks_manifest_2026-12-24.json` | 知识库切片统计清单（31 篇 → 666 切片，含切片参数与生成文件 SHA-256，不含正文） | 是 |
+| `knowledge/vectors_manifest_2026-12-25.json` | 知识库 BGE 向量化与 PgVector 落库清单（666 切片、768 维、模型版本、输出 SHA-256、落库与检索自检结果；不含正文） | 是 |
 | `scripts/build_knowledge_chunks.py` | 知识库文档切片与切片清单构建脚本（P2-11） | 是 |
 | `seed/` | 市场静态种子数据集（人工整理，含来源链接与数据截止时间）；累计 130 条（batch1 31 条 + batch2 99 条）的字段、来源、构成与局限说明见 `seed/README.md` | 是 |
 | `scripts/collect_met_ceramics.py` | Met Open Access 陶瓷候选采集脚本（P2-02/P2-03 合规替代来源，青花瓷/粉彩瓷；2026-12-24 E1 选型）；元数据与汇总写入 `met_open_access/`，图片与详情缓存写入 `raw/met_ceramics/` | 是 |
@@ -45,6 +46,17 @@ python data/scripts/build_knowledge_chunks.py \
   --output data/processed/knowledge_chunks_2026-12-24.jsonl \
   --manifest data/processed/knowledge_chunks_manifest_2026-12-24.json
 # 需要本地 BGE 向量时追加 --embed bge（需自行安装 sentence-transformers 与模型权重，未安装会明确报错）
+
+# P2-11 Embedding 服务与 PgVector 向量化（2026-12-25）：
+# 1) 启动独立服务：EMBEDDING_MODEL=BAAI/bge-base-zh-v1.5 EMBEDDING_API_TOKEN=... python -m model.embedding
+# 2) 分批向量化并写入 PostgreSQL/PgVector（需已执行 alembic upgrade head）：
+python data/scripts/index_knowledge_vectors.py \
+  --chunks data/processed/knowledge_chunks_2026-12-25.jsonl \
+  --documents data/processed/knowledge_docs_2026-12-16.jsonl \
+  --out data/processed/knowledge_vectors_2026-12-25.jsonl \
+  --manifest data/knowledge/vectors_manifest_2026-12-25.json \
+  --embedding-url http://127.0.0.1:8101 --api-token "$EMBEDDING_API_TOKEN" \
+  --database-url "$DATABASE_URL" --verify-query "青花瓷分水技法"
 
 # Met Open Access 青花瓷/粉彩瓷候选（E1 选型，2026-12-24）：仅用标准库，图片另存 data/raw/met_ceramics/
 python data/scripts/collect_met_ceramics.py --limit-per-subclass 150 --max-details-per-subclass 600 --per-query-limit 300 --request-interval 1.2
