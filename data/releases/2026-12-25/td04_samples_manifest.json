@@ -1,0 +1,91 @@
+{
+  "date": "2026-12-25",
+  "purpose": "TD-04 四子类样图（每子类 3 张，小体积样例，输出在 data/processed 不入库）",
+  "count": 12,
+  "items": [
+    {
+      "sub_type": "blue_and_white",
+      "td04_file": "data/processed/td04_samples_2026-12-25/td04_blue_and_white_1.jpg",
+      "source_image": "data/raw/met_ceramics/images/blue_and_white/39666.jpg",
+      "sha256": "15b3ee665a126ab0fa3a438342e73dc3da003acc53861ebc94f5999f3aaa0526",
+      "bytes": 106779
+    },
+    {
+      "sub_type": "blue_and_white",
+      "td04_file": "data/processed/td04_samples_2026-12-25/td04_blue_and_white_2.jpg",
+      "source_image": "data/raw/met_ceramics/images/blue_and_white/40518.jpg",
+      "sha256": "48297ee2a9a7a593759b76c5f11e2f3d9ab1ffeaaa1232236de44d9e12aea4f0",
+      "bytes": 69416
+    },
+    {
+      "sub_type": "blue_and_white",
+      "td04_file": "data/processed/td04_samples_2026-12-25/td04_blue_and_white_3.jpg",
+      "source_image": "data/raw/met_ceramics/images/blue_and_white/42191.jpg",
+      "sha256": "f6ca8611ac71f02d8b006b970608358dc1ac7b2fa7be96e98fb240f168b8fe3e",
+      "bytes": 135929
+    },
+    {
+      "sub_type": "famille_rose",
+      "td04_file": "data/processed/td04_samples_2026-12-25/td04_famille_rose_4.jpg",
+      "source_image": "data/raw/met_ceramics/images/famille_rose/39532.jpg",
+      "sha256": "f5328d58b60540cb01abb9cb9f7c20ac914e45fd50a9540367913089812a9975",
+      "bytes": 56385
+    },
+    {
+      "sub_type": "famille_rose",
+      "td04_file": "data/processed/td04_samples_2026-12-25/td04_famille_rose_5.jpg",
+      "source_image": "data/raw/met_ceramics/images/famille_rose/42207.jpg",
+      "sha256": "f663894a3724611425a8b3db94789dea4387d318bdee72765644ee039eb6c511",
+      "bytes": 108280
+    },
+    {
+      "sub_type": "famille_rose",
+      "td04_file": "data/processed/td04_samples_2026-12-25/td04_famille_rose_6.jpg",
+      "source_image": "data/raw/met_ceramics/images/famille_rose/42250.jpg",
+      "sha256": "2954e904accd6a2e4cffb542dde45bbaafa44b9e43d664f043497eb00a02c355",
+      "bytes": 81761
+    },
+    {
+      "sub_type": "su_xiu",
+      "td04_file": "data/processed/td04_samples_2026-12-25/td04_su_xiu_7.jpg",
+      "source_image": "data/raw/web/embroidery/su_xiu/f4911e78a4d0c303.jpg",
+      "sha256": "f4911e78a4d0c30311d1a24ea8691d77e0b7aa5e5e7a4be604d3d28a64c882f9",
+      "bytes": 658358
+    },
+    {
+      "sub_type": "su_xiu",
+      "td04_file": "data/processed/td04_samples_2026-12-25/td04_su_xiu_8.jpg",
+      "source_image": "data/raw/web/embroidery/su_xiu/ca3c0e51934538c7.jpg",
+      "sha256": "ca3c0e51934538c762ae765b47e80d1949c3da5a43db525182cbf328f01125aa",
+      "bytes": 711835
+    },
+    {
+      "sub_type": "su_xiu",
+      "td04_file": "data/processed/td04_samples_2026-12-25/td04_su_xiu_9.jpg",
+      "source_image": "data/raw/web/embroidery/su_xiu/23ed09b17628f7b9.jpg",
+      "sha256": "23ed09b17628f7b939f05db34a3fdf9eb270105fb18aa736a5f1013bbfeacaa7",
+      "bytes": 1933208
+    },
+    {
+      "sub_type": "xiang_xiu",
+      "td04_file": "data/processed/td04_samples_2026-12-25/td04_xiang_xiu_10.jpg",
+      "source_image": "data/raw/web/embroidery/xiang_xiu/21a67c5aa957e6df.jpg",
+      "sha256": "21a67c5aa957e6dfe24c95bc9d269e02298dc2b4a6ad00855e6f6c3497e05f99",
+      "bytes": 1398583
+    },
+    {
+      "sub_type": "xiang_xiu",
+      "td04_file": "data/processed/td04_samples_2026-12-25/td04_xiang_xiu_11.jpg",
+      "source_image": "data/raw/web/embroidery/xiang_xiu/d181ce09fab822e4.jpg",
+      "sha256": "d181ce09fab822e4ad6610523c4859d8b06de6be1d86f2d0ff106d530415ab68",
+      "bytes": 393085
+    },
+    {
+      "sub_type": "xiang_xiu",
+      "td04_file": "data/processed/td04_samples_2026-12-25/td04_xiang_xiu_12.jpg",
+      "source_image": "data/raw/web/embroidery/xiang_xiu/bd4501c9818a326d.jpg",
+      "sha256": "bd4501c9818a326da216950d41cdab84a374bc4459728a74306d8096f5b68c84",
+      "bytes": 2121809
+    }
+  ]
+}

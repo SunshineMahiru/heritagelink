@@ -1,0 +1,46 @@
+{
+  "date": "2026-12-25",
+  "task": "P2-10 数据增强执行证据（真实数据集训练集）",
+  "train_total": 388,
+  "augmented_count": 388,
+  "epochs_generated": 1,
+  "plan": [
+    {
+      "epoch": 1,
+      "seed": 20261225,
+      "transforms": [
+        "horizontal_flip(p=0.5)",
+        "rotation(±12°, p=0.5)",
+        "brightness(±15%, p=0.5)",
+        "contrast(±15%, p=0.5)",
+        "resize_center_crop(224)"
+      ]
+    },
+    {
+      "epoch": 2,
+      "seed": 20261226,
+      "transforms": [
+        "horizontal_flip(p=0.5)",
+        "rotation(±12°, p=0.5)",
+        "brightness(±15%, p=0.5)",
+        "contrast(±15%, p=0.5)",
+        "resize_center_crop(224)"
+      ]
+    },
+    {
+      "epoch": 3,
+      "seed": 20261227,
+      "transforms": [
+        "horizontal_flip(p=0.5)",
+        "rotation(±12°, p=0.5)",
+        "brightness(±15%, p=0.5)",
+        "contrast(±15%, p=0.5)",
+        "resize_center_crop(224)"
+      ]
+    }
+  ],
+  "seed_used": 20261225,
+  "output_dir": "data/processed/augmented_2026-12-25/epoch1",
+  "output_sha256_digest": "c36ac23d7585028a67b676cec57a287c08bd341720e413ce1a753b30a1545d7b",
+  "note": "输出图片不入库；训练期按 augmentation_plan 在 3 个 epoch 使用随机增强，本次落地 epoch 1 作为执行证据。"
+}
