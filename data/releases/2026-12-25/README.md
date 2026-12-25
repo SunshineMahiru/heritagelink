@@ -16,7 +16,7 @@
 
 - 划分：按子类分层 70/15/15（`seed=20261214`），测试集仅用于最终评估（`manifest.json`）。
 - 质量过滤与去重：逐张解码校验 + 宽度/高度 ≥256 + 拉普拉斯清晰度 ≥1.0 + dHash 64 位（汉明距离阈值 5）；最终 550 张通过（`quality_report.json`、`dedupe_report.json`）。
-- 文件：`annotations.jsonl`（550 条标注：sample_id/image/craft_type/sub_type/style_tags + 来源与证据）、`train.jsonl`、`validation.jsonl`、`test.jsonl`（含 width/height/dhash/blur_score）、`label_provenance.csv`、`met_review_rejected.csv`、`calibration_20.csv`、`agreement_report.json`、`augment_summary.json`、`backup_info.json`、`manifest.json`。
+- 文件：`annotations.jsonl`（550 条标注：sample_id/image/craft_type/sub_type/style_tags + 来源与证据）、`train.jsonl`、`validation.jsonl`、`test.jsonl`（含 width/height/dhash/blur_score）、`label_provenance.csv`、`met_review_rejected.csv`、`calibration_20.csv`、`agreement_report.json`、`augment_summary.json`、`backup_info.json`、`td04_samples_manifest.json`、`manifest.json`。
 
 ## 2. 来源与合规说明（如实记录）
 
