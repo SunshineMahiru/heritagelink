@@ -1,0 +1,21 @@
+sample_id,image,sub_type_primary,label_source,label_evidence,second_pass_label,second_pass_method,agree
+ceramic-blue_and_white-042ad7eab8ba,data/raw/web/ceramic/blue_and_white/042ad7eab8ba0e4f.jpg,blue_and_white,web_search_query,query=青花瓷; title=清乾隆 青花缠枝莲纹梅瓶_清乾隆 青花缠枝莲纹梅瓶估价_清乾隆 青花,blue_and_white,网页检索词/标题子类关键词匹配,yes
+ceramic-blue_and_white-42531,data/raw/met_ceramics/images/blue_and_white/42531.jpg,blue_and_white,met_metadata_match,text:['cobalt blue'],blue_and_white,Met 元数据子类关键词匹配,yes
+ceramic-blue_and_white-47628,data/raw/met_ceramics/images/blue_and_white/47628.jpg,blue_and_white,met_metadata_match,"text:['underglaze cobalt', 'cobalt blue']",blue_and_white,Met 元数据子类关键词匹配,yes
+ceramic-blue_and_white-4d968483502a,data/raw/web/ceramic/blue_and_white/4d968483502a5223.jpg,blue_and_white,web_search_query,query=青花瓷; title=十二生肖现代青花瓷版,blue_and_white,网页检索词/标题子类关键词匹配,yes
+ceramic-blue_and_white-698517b1b774,data/raw/web/ceramic/blue_and_white/698517b1b7746380.jpg,blue_and_white,web_search_query,query=青花瓷; title=天赞青花瓷油瓶,blue_and_white,网页检索词/标题子类关键词匹配,yes
+ceramic-famille_rose-00704752b9f9,data/raw/web/ceramic/famille_rose/00704752b9f9134e.jpg,famille_rose,web_search_query,query=粉彩瓷; title=精品收藏 清 咸丰年制粉彩花卉瓜果纹赏盘. 尺寸:高度:3.5㎝ 直径:18.,famille_rose,网页检索词/标题子类关键词匹配,yes
+ceramic-famille_rose-42250,data/raw/met_ceramics/images/famille_rose/42250.jpg,famille_rose,manual_review_2026-12-25,胭脂红地粉彩开光花卉瓶：粉色地 + 彩釉,famille_rose,Met 人工核验记录 review_result 与发布标签一致,yes
+ceramic-famille_rose-49865,data/raw/met_ceramics/images/famille_rose/49865.jpg,famille_rose,manual_review_2026-12-25,黄地粉彩花卉碗：yellow ground + pink flowers,famille_rose,Met 人工核验记录 review_result 与发布标签一致,yes
+ceramic-famille_rose-6c5ae80d8d4c,data/raw/web/ceramic/famille_rose/6c5ae80d8d4c747a.jpg,famille_rose,web_search_query,query=粉彩瓷; title=中国瓷器里的“贵妇人”粉彩瓷:曾拍出破纪录的5.54亿元高价,famille_rose,网页检索词/标题子类关键词匹配,yes
+ceramic-famille_rose-b693c3bc2558,data/raw/web/ceramic/famille_rose/b693c3bc2558ca07.jpg,famille_rose,web_search_query,query=粉彩瓷; title=清代陶瓷烧造的创举--粉彩瓷_搜狐文化_搜狐网,famille_rose,网页检索词/标题子类关键词匹配,yes
+embroidery-su_xiu-0086e7627592,data/raw/web/embroidery/su_xiu/0086e7627592f254.jpg,su_xiu,web_search_query,query=苏绣 非遗; title=苏绣四臻 非遗大师俞元芬创作金玉满堂松鹤延年中国神骏马天下第一福苏绣艺术臻品收藏送礼_中金艺宝,su_xiu,网页检索词/标题子类关键词匹配,yes
+embroidery-su_xiu-29e1109888ea,data/raw/web/embroidery/su_xiu/29e1109888eaae5b.jpg,su_xiu,web_search_query,query=苏绣; title=【苏绣教程】紫玉金章第18集 快来绣一幅美妙的苏绣好物,su_xiu,网页检索词/标题子类关键词匹配,yes
+embroidery-su_xiu-4980eb413d08,data/raw/web/embroidery/su_xiu/4980eb413d086594.jpg,su_xiu,web_search_query,query=苏绣; title=ONE/只有一个 手工苏州刺绣苏绣《孔雀》送礼佳品摆件,su_xiu,网页检索词/标题子类关键词匹配,yes
+embroidery-su_xiu-77f2ef6adf35,data/raw/web/embroidery/su_xiu/77f2ef6adf352152.jpg,su_xiu,web_search_query,"query=苏绣; title=换种心情,咱今天来欣赏欣赏苏绣,你看人家这小鸟绣的太太漂亮了吧.",su_xiu,网页检索词/标题子类关键词匹配,yes
+embroidery-su_xiu-b4d1e1bb0bd7,data/raw/web/embroidery/su_xiu/b4d1e1bb0bd7f952.jpg,su_xiu,web_search_query,query=苏绣 双面绣; title=娇古苏绣双面绣摆件|精品双面手工刺绣牡丹花台屏|紫檀木框架高端苏绣商务礼品,su_xiu,网页检索词/标题子类关键词匹配,yes
+embroidery-xiang_xiu-01461f117da2,data/raw/web/embroidery/xiang_xiu/01461f117da2a189.jpg,xiang_xiu,web_search_query,"query=湘绣; title=在长沙的一次偶然探访中,我邂逅了一家湘绣馆,那里的一只绣虎作品立刻",xiang_xiu,网页检索词/标题子类关键词匹配,yes
+embroidery-xiang_xiu-32e9413f20ef,data/raw/web/embroidery/xiang_xiu/32e9413f20ef57f8.jpg,xiang_xiu,web_search_query,"query=沙坪湘绣; title=高清舒心的风景图片大全高清原图下载,高清舒心的风景图片大全,高清图片,壁纸,自然风景-桌面城市",xiang_xiu,网页检索词/标题子类关键词匹配,yes
+embroidery-xiang_xiu-85179f2c91d2,data/raw/web/embroidery/xiang_xiu/85179f2c91d2f679.jpg,xiang_xiu,web_search_query,"query=湘绣; title=湘西宝藏手艺苗绣,高级感配色与苗族图腾的神秘气息",xiang_xiu,网页检索词/标题子类关键词匹配,yes
+embroidery-xiang_xiu-b68f404b8f3e,data/raw/web/embroidery/xiang_xiu/b68f404b8f3e71fd.jpg,xiang_xiu,web_search_query,"query=沙坪湘绣; title=花卉山水风景图片大全,花卉图片大全,花朵风景莲花_大山谷图库",xiang_xiu,网页检索词/标题子类关键词匹配,yes
+embroidery-xiang_xiu-e002410d65a3,data/raw/web/embroidery/xiang_xiu/e002410d65a31717.jpg,xiang_xiu,web_search_query,query=湘绣; title=晚清湘绣古玩收藏,xiang_xiu,网页检索词/标题子类关键词匹配,yes

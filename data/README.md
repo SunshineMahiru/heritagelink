@@ -13,6 +13,13 @@
 | `scripts/build_knowledge_chunks.py` | 知识库文档切片与切片清单构建脚本（P2-11） | 是 |
 | `seed/` | 市场静态种子数据集（人工整理，含来源链接与数据截止时间）；累计 130 条（batch1 31 条 + batch2 99 条）的字段、来源、构成与局限说明见 `seed/README.md` | 是 |
 | `scripts/collect_met_ceramics.py` | Met Open Access 陶瓷候选采集脚本（P2-02/P2-03 合规替代来源，青花瓷/粉彩瓷；2026-12-24 E1 选型）；元数据与汇总写入 `met_open_access/`，图片与详情缓存写入 `raw/met_ceramics/` | 是 |
+| `scripts/review_met_ceramics.py` | Met 陶瓷候选待人工核验队列（175 条）的看图 + 元数据复核脚本（P2-08），输出 `met_open_access/manual_review_result_2026-12-25.csv` 与汇总 | 是 |
+| `scripts/collect_web_images.py` | 公开网页图片补采（Bing 图片公开搜索；P2-03 刺绣与 P2-02 陶瓷缺口；2026-12-25 组长会议同意课程非商业使用） | 是 |
+| `scripts/collect_360_images.py` | 公开网页图片补采（360 图片公开搜索；同上） | 是 |
+| `scripts/build_dataset_release.py` | 合并 Met 审核结果与网页补采、质量过滤/dHash 去重、补足至 550 张并生成分层划分与发布包（P2-02/03/06~09） | 是 |
+| `scripts/init_test_data.py` | 测试数据初始化脚本（TD-01/02/03/10：传承人/买家/对照账号与种子意向，需已迁移的真实 PostgreSQL 与 `TEST_DATA_PASSWORD` 环境变量；本机无 PG 未执行） | 是 |
+| `web_sources/` | 公开网页图片补采清单（来源页面/图片 URL、sha256、检索词，2026-12-25） | 是 |
+| `releases/2026-12-25/` | 550 张数据集发布包元数据（annotations/train/validation/test、manifest、label_provenance、校准/一致率、增强摘要、备份信息；图片不入库） | 是 |
 | `met_open_access/` | Met Open Access 青花瓷/粉彩瓷候选元数据清单、来源表与汇总（不含图片；`collected_at=2026-12-24`） | 是 |
 | `raw/met_ceramics/` | Met 候选图片下载与对象详情缓存 | 否（`.gitignore`） |
 | `raw/` | 原始数据与中间产物 | 否（`.gitignore`） |
@@ -43,3 +50,10 @@ python data/scripts/build_knowledge_chunks.py \
 python data/scripts/collect_met_ceramics.py --limit-per-subclass 150 --max-details-per-subclass 600 --per-query-limit 300 --request-interval 1.2
 # 只采集一个子类可追加 --subclass blue_and_white 或 --subclass famille_rose
 ```
+
+# 2026-12-25 数据发布（P2-02/P2-03/P2-06~P2-10）：
+# 1) 人工核验：python data/scripts/review_met_ceramics.py
+# 2) 网页补采（可选重跑，需联网）：python data/scripts/collect_360_images.py --group ceramic --subtypes blue_and_white famille_rose --target 230
+# 3) 构建发布包：python data/scripts/build_dataset_release.py --release-date 2026-12-25
+# 4) 一致性测试：pytest tests/data/test_dataset_release.py -q
+# 说明：原始图片在 data/raw/（不入库），双份备份与 SHA-256 见 data/releases/2026-12-25/backup_info.json
