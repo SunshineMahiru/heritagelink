@@ -1,0 +1,15 @@
+{
+  "date": "2026-12-25",
+  "n": 20,
+  "agreement_rate": 1.0,
+  "primary_labeler": "成员B（看图核验 + 来源核验，见 manual_review_result_2026-12-25.csv 与 label_provenance.csv）",
+  "second_pass": "规则复核脚本（Met 人工核验/元数据关键词；网页检索词与标题关键词）",
+  "second_pass_agreement": "20/20",
+  "by_subtype": {
+    "blue_and_white": 5,
+    "famille_rose": 5,
+    "su_xiu": 5,
+    "xiang_xiu": 5
+  },
+  "limit": "第二遍为规则复核，不等同于成员C 独立人工双人交叉校验；成员C 交叉校验签署待后续完成，本记录不冒充双人人工一致率。"
+}

@@ -1,0 +1,66 @@
+{
+  "date": "2026-12-25",
+  "queue": "manual_review_queue_2026-12-24.csv",
+  "reviewer": "成员B（LuoYuJie）",
+  "method": "逐条看图（6 张 30 图拼图 + 1 张放大复核）+ Met 对象 medium/title/period 元数据核对；reviewer 为成员B 会话内完成",
+  "total": 175,
+  "results": {
+    "rejected_not_blue_and_white": 23,
+    "rejected_not_famille_rose": 115,
+    "confirmed_famille_rose": 34,
+    "confirmed_blue_and_white": 1,
+    "rejected_other": 2
+  },
+  "by_candidate": {
+    "blue_and_white->confirmed_blue_and_white": 1,
+    "blue_and_white->confirmed_famille_rose": 3,
+    "blue_and_white->rejected_not_blue_and_white": 23,
+    "blue_and_white->rejected_not_famille_rose": 6,
+    "blue_and_white->rejected_other": 1,
+    "famille_rose->confirmed_famille_rose": 31,
+    "famille_rose->rejected_not_famille_rose": 109,
+    "famille_rose->rejected_other": 1
+  },
+  "accepted_blue_and_white": [
+    "53854"
+  ],
+  "accepted_famille_rose": [
+    "39532",
+    "42207",
+    "42250",
+    "42255",
+    "42315",
+    "42316",
+    "42317",
+    "42318",
+    "42319",
+    "42321",
+    "46059",
+    "46083",
+    "46086",
+    "46100",
+    "46105",
+    "46905",
+    "47320",
+    "47336",
+    "47342",
+    "47446",
+    "48348",
+    "48764",
+    "49191",
+    "49865",
+    "49866",
+    "50034",
+    "51110",
+    "51112",
+    "51176",
+    "52024",
+    "52947",
+    "52955",
+    "53774"
+  ],
+  "confirmed_candidate_base": {
+    "blue_and_white": 122,
+    "famille_rose": 9
+  }
+}

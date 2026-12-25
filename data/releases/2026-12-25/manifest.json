@@ -1,0 +1,71 @@
+{
+  "dataset_version": "dataset-2026-12-25",
+  "seed": 20261214,
+  "ratios": {
+    "train": 0.7,
+    "validation": 0.15,
+    "test": 0.15
+  },
+  "total_kept": 550,
+  "by_sub_type": {
+    "blue_and_white": 150,
+    "famille_rose": 150,
+    "su_xiu": 150,
+    "xiang_xiu": 100
+  },
+  "splits": {
+    "train": {
+      "total": 388,
+      "by_label": {
+        "blue_and_white": 106,
+        "famille_rose": 106,
+        "su_xiu": 106,
+        "xiang_xiu": 70
+      }
+    },
+    "validation": {
+      "total": 81,
+      "by_label": {
+        "blue_and_white": 22,
+        "famille_rose": 22,
+        "su_xiu": 22,
+        "xiang_xiu": 15
+      }
+    },
+    "test": {
+      "total": 81,
+      "by_label": {
+        "blue_and_white": 22,
+        "famille_rose": 22,
+        "su_xiu": 22,
+        "xiang_xiu": 15
+      }
+    }
+  },
+  "files": {
+    "train": "train.jsonl",
+    "validation": "validation.jsonl",
+    "test": "test.jsonl",
+    "dedupe_report": "dedupe_report.json",
+    "quality_report": "quality_report.json"
+  },
+  "notes": "仅元数据清单入库；原始图片需按 image 相对路径另行准备，不提交 Git。",
+  "release_date": "2026-12-25",
+  "targets": {
+    "blue_and_white": 150,
+    "famille_rose": 150,
+    "su_xiu": 150,
+    "xiang_xiu": 100
+  },
+  "met_accepted_after_dedupe": {
+    "blue_and_white": 113,
+    "famille_rose": 39
+  },
+  "web_surplus_available_after_dedupe": {
+    "blue_and_white": 221,
+    "famille_rose": 206,
+    "su_xiu": 377,
+    "xiang_xiu": 372
+  },
+  "met_review_rejected_count": 139
+}
