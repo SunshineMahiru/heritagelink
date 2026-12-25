@@ -33,6 +33,20 @@ stages:
           - ~/.cache/pip
         commands:
           - bash -n deploy/scripts/*.sh
+          - |
+            if command -v docker >/dev/null 2>&1 && docker compose version >/dev/null 2>&1; then
+              (
+                export APP_BASE_URL=https://example.invalid CORS_ORIGINS=https://example.invalid
+                export POSTGRES_PASSWORD=ci-placeholder REDIS_PASSWORD=ci-placeholder
+                export MINIO_ROOT_USER=ci-placeholder MINIO_ROOT_PASSWORD=ci-placeholder
+                export GRAFANA_ADMIN_PASSWORD=ci-placeholder FILE_SIGNING_SECRET=ci-placeholder-signing
+                docker compose -f docker-compose.yml config -q
+                docker compose -f docker-compose.yml -f docker-compose.model.yml --profile model config -q
+                docker compose -f docker-compose.yml -f docker-compose.tls.yml config -q
+              )
+            else
+              echo "docker compose CLI 不可用，跳过 compose config 静态校验"
+            fi
           - cd backend
           - python3 -m pip install --user -i https://mirrors.aliyun.com/pypi/simple/ --default-timeout=120 --retries 5 -e '.[dev]'
           - python3 -m ruff check .
@@ -41,6 +55,20 @@ stages:
           - python3 -m pytest -q
           - cd ..
           - python3 -m pytest tests/api -o addopts="" -q
+        strategy:
+          retry: '0'
+
+      # Gitee Go 不固定提供 CPU PyTorch 源，避免从 PyPI 拉入 CUDA 大包；此处运行不依赖 torch 的模型测试（torch 用例自动跳过）与离线数据测试。
+      - step: build@python
+        name: model_and_data_tests
+        displayName: Model (non-torch) and data tests
+        pythonVersion: '3.12'
+        caches:
+          - ~/.cache/pip
+        commands:
+          - python3 -m pip install --user -i https://mirrors.aliyun.com/pypi/simple/ --default-timeout=120 --retries 5 -r model/requirements.txt pytest requests
+          - python3 -m pytest model/tests -q -o addopts=""
+          - python3 -m pytest tests/data -o addopts="" -q
         strategy:
           retry: '0'
 
