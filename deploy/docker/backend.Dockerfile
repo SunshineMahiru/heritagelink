@@ -20,6 +20,9 @@ COPY backend/alembic.ini ./
 
 RUN pip install --no-cache-dir --index-url "$PIP_INDEX_URL" . && chown -R app:app /app
 
+# 预建上传目录使新建的命名卷继承 app 属主（否则卷根目录为 root:root 755，uid 10001 无法写入）。
+RUN mkdir -p /data/uploads && chown -R app:app /data/uploads
+
 USER app
 
 EXPOSE 8000
