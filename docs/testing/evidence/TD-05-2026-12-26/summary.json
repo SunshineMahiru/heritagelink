@@ -13,10 +13,10 @@
   "selection_rule": "仅将 confidence < 0.6 与 0.6 <= confidence < 0.8 的样本写入 td05_low_confidence_samples.csv；confidence >= 0.8 仅在 summary 计数，不入低置信度清单",
   "source": {
     "dir": "docs/testing/evidence/v4-per-sample-predictions-2026-12-26",
-    "summary_sha256": "99b48c2cdaf9634e256fe7f8f3bc05fffc30aeca634546d92b82f86e5ecf296e",
+    "summary_sha256": "cb92bb71e1b119cf45dea5f086cd4293d190f15ab9c6c87f9d4b7ece08ac8156",
     "csv_sha256": {
-      "test_predictions.csv": "c181db21ec87c602fcbff32c7133e4e1d526667a2cc1f41a8802d903186e62aa",
-      "validation_predictions.csv": "c6ce28526632462ae2ec57512fb2970fde3b48a593bb62bc132928c96ae107ce"
+      "test_predictions.csv": "a1785cfb6ebc1520d777e5d0a3d04438cd9089734a4bc72d4c710a7994558258",
+      "validation_predictions.csv": "07877e65f98b5a8f5dbf0e6649ad1b5d38be570bd318896b96d200b3bc268068"
     }
   },
   "total_low_confidence": 26,

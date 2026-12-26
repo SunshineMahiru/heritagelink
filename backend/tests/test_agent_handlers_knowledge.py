@@ -59,9 +59,7 @@ def test_search_knowledge_returns_true_chunk_and_doc_ids() -> None:
     )
     handlers = _handlers(knowledge)
     result = asyncio.run(
-        handlers.search_knowledge(
-            ToolContext(user_id=1, role="inheritor"), {"query": "分水技法", "top_k": 3}
-        )
+        handlers.search_knowledge(ToolContext(user_id=1, role="inheritor"), {"query": "分水技法", "top_k": 3})
     )
 
     item = result["results"][0]
@@ -93,9 +91,7 @@ def test_search_knowledge_keyword_degrade_reports_keyword_version() -> None:
         }
     )
     result = asyncio.run(
-        _handlers(knowledge).search_knowledge(
-            ToolContext(user_id=1, role="inheritor"), {"query": "劈丝"}
-        )
+        _handlers(knowledge).search_knowledge(ToolContext(user_id=1, role="inheritor"), {"query": "劈丝"})
     )
 
     assert result["degraded"] is True
