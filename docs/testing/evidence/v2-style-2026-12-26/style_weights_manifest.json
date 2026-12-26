@@ -1,0 +1,37 @@
+{
+  "model_version": "vit-b16-style-v2",
+  "files": {
+    "style_meta.json": {
+      "sha256": "684be137f0a4e651f2c0e4ffcc2b24db7c8ebbbc292206620bb43d29e5a14702",
+      "size": 831
+    },
+    "vit_style.pt": {
+      "sha256": "66e6b93effdf986dcb06ee4d1fdf8134b962ce675d0b7c042396bbb172d75c69",
+      "size": 344831243
+    }
+  },
+  "model_type": "vit_style_projection",
+  "architecture": "vit_b_16_style_projection",
+  "pretrained": true,
+  "projection_trained": true,
+  "labels": {
+    "style": {
+      "ceramic": [
+        "traditional_pattern",
+        "modern_minimalist",
+        "antique_replica",
+        "artistic_innovation",
+        "functional_ware"
+      ],
+      "embroidery": [
+        "realistic_delicate",
+        "freehand_abstract",
+        "traditional_theme",
+        "modern_theme",
+        "double_sided"
+      ]
+    }
+  },
+  "trained_epochs": 4,
+  "dataset_manifest": "data\\releases\\2026-12-26"
+}
