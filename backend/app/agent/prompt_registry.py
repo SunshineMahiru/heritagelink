@@ -11,8 +11,9 @@
 - 提示词内容任何改动都必须发布新版本（如 ``v0.3``）并登记新哈希与变更原因，
   不得原地修改已注册版本；加载时哈希不一致会直接报错，避免静默漂移。
 - ``status`` 只描述已完成的验证层级：v0.2 已完成静态走查，并于 2026-12-22 按 P3-30
-  补充真实大模型运行证据（图像推理使用替身输入，见公开测试记录 `docs/testing/`），状态置为
-  “运行验证中”；在真实推理服务与完整部署环境闭环前不标记“已验证”。
+  补充真实大模型运行证据（图像推理使用替身输入，见公开测试记录 `docs/testing/`）；v0.3
+  于 2026-12-26 采纳队长 4 份提示词评审提案（私有仓 2026-12-25 captain-prompt-*）并同步
+  IL6638 分块字段修复，状态保持“运行验证中”；在真实推理服务与完整部署环境闭环前不标记“已验证”。
 """
 
 from __future__ import annotations
@@ -30,7 +31,7 @@ AgentType = Literal["analysis", "market_match", "copywriting", "chat"]
 PromptStatus = Literal["静态走查通过", "运行验证中", "已验证"]
 
 PROMPTS_DIR = Path(__file__).resolve().parent / "prompts"
-CURRENT_PROMPT_VERSION = "v0.2"
+CURRENT_PROMPT_VERSION = "v0.3"
 
 VALID_PROMPT_STATUSES: frozenset[str] = frozenset({"静态走查通过", "运行验证中", "已验证"})
 
@@ -80,40 +81,54 @@ class _PromptRegistration:
     baseline_cases: tuple[str, ...]
 
 
-# v0.2 登记信息：内容来自《智能体方案设计》3.1~3.4 节系统提示词。
-# 哈希在提示词文件首次入库时按规范化文本计算；任何内容改动都必须升版。
+# v0.3 登记信息：在 v0.2 基础上采纳 2026-12-25 队长提示词评审提案（analysis/market_match/
+# copywriting/chat 四组，见私有仓 docs/research/llm-interactions/2026-12-25-day11-captain-prompt-*），
+# 并同步 IL6638 修复后的 search_knowledge 字段说明（doc_id 原文档 ID、chunk_id 分块标识、
+# search_mode/query_version 降级披露）。哈希按规范化文本计算；任何内容改动都必须升版。
 _REGISTRATIONS: Mapping[AgentType, _PromptRegistration] = MappingProxyType(
     {
         "analysis": _PromptRegistration(
-            prompt_version="v0.2",
-            content_hash="b96e9e90c6a1479bf7b95c426ba8b02ca44815a194232eec36a3f7c6fb598233",
-            created_at="2026-12-18T06:02:21Z",
-            change_reason="初始入库：作品分析智能体系统提示词 v0.2（智能体方案设计 3.1 节）",
+            prompt_version="v0.3",
+            content_hash="4ce3f39a2136b9718213813480990b35de1935383f4825b350269ac9808a3d1a",
+            created_at="2026-12-26T02:50:00Z",
+            change_reason=(
+                "采纳队长 analysis 提示词评审提案：去内部节点名/框架名；概率不等于准确率，"
+                "0.8+ 严禁写识别可靠；grad_cam/style 空字段如实标注未提供或未训练，"
+                "区分 VL 降级与模型未输出；引用 doc_id 与 chunk_id"
+            ),
             status="运行验证中",
             baseline_cases=("P-01", "P-04", "P-05", "P-08"),
         ),
         "market_match": _PromptRegistration(
-            prompt_version="v0.2",
-            content_hash="a5d8cfeaf73e7557ca6b87a5ba48d008396db881a8541296884196c99d0a64c5",
-            created_at="2026-12-18T06:02:21Z",
-            change_reason="初始入库：市场匹配智能体系统提示词 v0.2（智能体方案设计 3.2 节）",
+            prompt_version="v0.3",
+            content_hash="a8cd61411c89d0d3933393476fe153bedc0b93412f6bd07087878662e865e7d6",
+            created_at="2026-12-26T02:50:00Z",
+            change_reason=(
+                "采纳队长 market_match 提示词评审提案：去内部标识；强制披露"
+                "样本价格区间中点中位数（含流拍起拍价与估价）口径、数据截止时间与非实时声明"
+            ),
             status="运行验证中",
             baseline_cases=("P-02", "P-03", "P-08"),
         ),
         "copywriting": _PromptRegistration(
-            prompt_version="v0.2",
-            content_hash="1372c54dd1682d7993abf8afd0304b5920aef1f600a67bdb902cded689091ab3",
-            created_at="2026-12-18T06:02:21Z",
-            change_reason="初始入库：文案生成智能体系统提示词 v0.2（智能体方案设计 3.3 节）",
+            prompt_version="v0.3",
+            content_hash="4f732f863d8304f82fa1ee04b2e32259ec856a25af4b27ee64b234ff404d7944",
+            created_at="2026-12-26T02:50:00Z",
+            change_reason=(
+                "采纳队长 copywriting 提示词评审提案：修正 publish_work 为 6 个必填参数并移除"
+                "content_type 错误参数；补 generate_copywriting 英文枚举映射；未证实卖点拒写并解释"
+            ),
             status="运行验证中",
             baseline_cases=("P-07", "P-08"),
         ),
-        # 通用对话为 P1 范围：文件先入库登记，P0 不做运行验证（EV-09 标注未验证）
         "chat": _PromptRegistration(
-            prompt_version="v0.2",
-            content_hash="23aede5d8b135e54090fdfd41fe6e50c589ae42859fd186ed868ba0c01806437",
-            created_at="2026-12-18T06:02:21Z",
-            change_reason="初始入库：通用对话 ReAct 系统提示词 v0.2（智能体方案设计 3.4 节，P1 范围）",
+            prompt_version="v0.3",
+            content_hash="73b443bf70a30892db7daa70fa32efee0ba8474f5c2b512549710be995566b0e",
+            created_at="2026-12-26T02:50:00Z",
+            change_reason=(
+                "采纳队长 chat 提示词评审提案：工艺概念先检索再答；披露 degraded/search_mode/"
+                "query_version 降级；按修复后的 doc_id 与 chunk_id 区分引用；不引用截断片段"
+            ),
             status="运行验证中",
             baseline_cases=("P-06",),
         ),
