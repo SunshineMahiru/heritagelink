@@ -1,0 +1,13 @@
+{
+  "input_count": 550,
+  "kept_count": 550,
+  "rejected": [],
+  "rejected_count": 0,
+  "duplicate_dropped_count": 0,
+  "criteria": {
+    "min_width": 256,
+    "min_height": 256,
+    "min_blur_score": 1.0,
+    "duplicate_threshold": 5
+  }
+}

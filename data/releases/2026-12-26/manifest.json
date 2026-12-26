@@ -1,0 +1,115 @@
+{
+  "dataset_version": "dataset-2026-12-26",
+  "seed": 20261214,
+  "ratios": {
+    "train": 0.7,
+    "validation": 0.15,
+    "test": 0.15
+  },
+  "total_kept": 550,
+  "by_sub_type": {
+    "blue_and_white": 150,
+    "famille_rose": 150,
+    "su_xiu": 150,
+    "xiang_xiu": 100
+  },
+  "splits": {
+    "train": {
+      "total": 388,
+      "by_label": {
+        "blue_and_white": 106,
+        "famille_rose": 106,
+        "su_xiu": 106,
+        "xiang_xiu": 70
+      }
+    },
+    "validation": {
+      "total": 81,
+      "by_label": {
+        "blue_and_white": 22,
+        "famille_rose": 22,
+        "su_xiu": 22,
+        "xiang_xiu": 15
+      }
+    },
+    "test": {
+      "total": 81,
+      "by_label": {
+        "blue_and_white": 22,
+        "famille_rose": 22,
+        "su_xiu": 22,
+        "xiang_xiu": 15
+      }
+    }
+  },
+  "files": {
+    "train": "train.jsonl",
+    "validation": "validation.jsonl",
+    "test": "test.jsonl",
+    "dedupe_report": "dedupe_report.json",
+    "quality_report": "quality_report.json"
+  },
+  "notes": "仅元数据清单入库；原始图片需按 image 相对路径另行准备，不提交 Git。",
+  "release_date": "2026-12-26",
+  "targets": {
+    "blue_and_white": 150,
+    "famille_rose": 150,
+    "su_xiu": 150,
+    "xiang_xiu": 100
+  },
+  "supersedes": "dataset-2026-12-25",
+  "origin_counts": {
+    "met_open_access": 152,
+    "web_search": 398
+  },
+  "web_label_review_2026_12_26": {
+    "reviewed_original_web": 398,
+    "kept_original": 305,
+    "rejected_original": 93,
+    "backfilled_from_candidates": 93,
+    "by_sub_type": {
+      "blue_and_white": {
+        "keep": 20,
+        "reject": 17,
+        "backfill_accept": 17
+      },
+      "famille_rose": {
+        "keep": 97,
+        "reject": 14,
+        "backfill_accept": 14
+      },
+      "su_xiu": {
+        "keep": 130,
+        "reject": 20,
+        "backfill_accept": 20
+      },
+      "xiang_xiu": {
+        "keep": 58,
+        "reject": 42,
+        "backfill_accept": 42
+      }
+    },
+    "met_unchanged_note": "Met Open Access 152 张子类标签保持 2026-12-25 版本不变（本轮仅清洗网页 398 张）"
+  },
+  "style_tags_2026_12_26": {
+    "annotated": 550,
+    "non_empty": 550,
+    "by_craft": {
+      "ceramic": {
+        "antique_replica": 2,
+        "artistic_innovation": 2,
+        "functional_ware": 142,
+        "modern_minimalist": 2,
+        "traditional_pattern": 296
+      },
+      "embroidery": {
+        "double_sided": 60,
+        "freehand_abstract": 84,
+        "modern_theme": 19,
+        "realistic_delicate": 166,
+        "traditional_theme": 250
+      }
+    },
+    "method": "成员B 单标注员看图粗粒度多标签标注；非双人签署，未做人工一致率"
+  }
+}
