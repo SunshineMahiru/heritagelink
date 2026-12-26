@@ -46,8 +46,9 @@ def build_vit_style_encoder(
 
     - 骨干使用 torchvision ``vit_b_16``：patch embedding → 拼接 CLS token → 加上可学习位置编码
       ``encoder.pos_embedding`` → 12 层 Transformer Encoder → CLS 输出（768 维）；
-    - ``pretrained=True`` 加载 torchvision ``IMAGENET1K_SWAG_E2E_V1`` 预训练骨干权重（仅加载
-      骨干，投影头重新初始化，用于后续风格投影有标签微调）；
+    - ``pretrained=True`` 加载 torchvision ``IMAGENET1K_V1`` 预训练骨干权重（224×224 输入，
+      仅加载骨干，投影头重新初始化，用于后续风格投影有标签微调）；注意 ``IMAGENET1K_SWAG_E2E_V1``
+      权重为 384×384 分辨率，与本模块 224 输入及位置编码形状不一致，不能用于此路径；
     - 仅支持 ViT-B/16 固定规格（224/16/768），其它参数直接拒绝，避免再次静默偏离选型。
     """
 
@@ -70,7 +71,8 @@ def build_vit_style_encoder(
             "STYLE_MODEL_NOT_READY：缺少 torchvision，无法构建 ViT-B/16 风格编码器"
         ) from exc
 
-    weights = ViT_B_16_Weights.IMAGENET1K_SWAG_E2E_V1 if pretrained else None
+    # 必须使用 224×224 的 IMAGENET1K_V1；SWAG_E2E_V1 为 384 输入（位置编码 577），会导致前向报错
+    weights = ViT_B_16_Weights.IMAGENET1K_V1 if pretrained else None
     try:
         backbone = vit_b_16(weights=weights)
     except Exception as exc:
@@ -125,9 +127,7 @@ def load_style_encoder(weights_dir: str | Path) -> tuple[Any, dict[str, Any]]:
             torch.load(checkpoint_path, map_location="cpu", weights_only=False)
         )
         encoder.eval()
-    except (
-        Exception
-    ) as exc:
+    except Exception as exc:
         raise StyleModelNotReady("STYLE_MODEL_NOT_READY：风格模型权重无法加载") from exc
     return encoder, {**meta, "model_version": manifest.get("model_version")}
 

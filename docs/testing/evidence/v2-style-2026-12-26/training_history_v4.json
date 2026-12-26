@@ -1,0 +1,157 @@
+{
+  "model_version": "efficientnet_b0_se-v4",
+  "architecture": "efficientnet_b0_se_cascade",
+  "pretrained": true,
+  "device": "cpu",
+  "train_count": 388,
+  "validation_count": 81,
+  "best_epoch": 9,
+  "best_val_accuracy": 0.8519,
+  "history": {
+    "stage1_craft": [
+      {
+        "epoch": 1,
+        "train_loss": 0.5577,
+        "val_accuracy": 0.9012
+      },
+      {
+        "epoch": 2,
+        "train_loss": 0.3729,
+        "val_accuracy": 0.9383
+      }
+    ],
+    "stage2_subtype": [
+      {
+        "epoch": 1,
+        "train_loss": 0.6261,
+        "craft_loss_weight": 0.5,
+        "style_loss_weight": 0.2,
+        "val_accuracy": 0.7654,
+        "is_best": true,
+        "hard_sample_weight_max": 1.0,
+        "hard_sample_weight_mean": 1.0
+      },
+      {
+        "epoch": 2,
+        "train_loss": 0.2981,
+        "craft_loss_weight": 0.5,
+        "style_loss_weight": 0.2,
+        "val_accuracy": 0.8272,
+        "is_best": true,
+        "hard_sample_weight_max": 1.0,
+        "hard_sample_weight_mean": 1.0
+      },
+      {
+        "epoch": 3,
+        "train_loss": 0.2562,
+        "craft_loss_weight": 0.5,
+        "style_loss_weight": 0.2,
+        "val_accuracy": 0.8025,
+        "is_best": false,
+        "hard_sample_weight_max": 1.0,
+        "hard_sample_weight_mean": 1.0
+      },
+      {
+        "epoch": 4,
+        "train_loss": 0.2178,
+        "craft_loss_weight": 0.5,
+        "style_loss_weight": 0.2,
+        "val_accuracy": 0.7778,
+        "is_best": false,
+        "hard_sample_weight_max": 1.0,
+        "hard_sample_weight_mean": 1.0
+      },
+      {
+        "epoch": 5,
+        "train_loss": 0.1763,
+        "craft_loss_weight": 0.5,
+        "style_loss_weight": 0.2,
+        "val_accuracy": 0.7654,
+        "is_best": false,
+        "hard_sample_weight_max": 1.0,
+        "hard_sample_weight_mean": 1.0
+      },
+      {
+        "epoch": 6,
+        "train_loss": 0.1385,
+        "craft_loss_weight": 0.5,
+        "style_loss_weight": 0.2,
+        "val_accuracy": 0.8025,
+        "is_best": false,
+        "hard_sample_weight_max": 1.0,
+        "hard_sample_weight_mean": 1.0
+      },
+      {
+        "epoch": 7,
+        "train_loss": 0.1024,
+        "craft_loss_weight": 0.5,
+        "style_loss_weight": 0.2,
+        "val_accuracy": 0.8272,
+        "is_best": false,
+        "hard_sample_weight_max": 1.0,
+        "hard_sample_weight_mean": 1.0
+      },
+      {
+        "epoch": 8,
+        "train_loss": 0.1269,
+        "craft_loss_weight": 0.5,
+        "style_loss_weight": 0.2,
+        "val_accuracy": 0.8148,
+        "is_best": false,
+        "hard_sample_weight_max": 1.0,
+        "hard_sample_weight_mean": 1.0
+      },
+      {
+        "epoch": 9,
+        "train_loss": 0.1025,
+        "craft_loss_weight": 0.5,
+        "style_loss_weight": 0.2,
+        "val_accuracy": 0.8519,
+        "is_best": true,
+        "hard_sample_weight_max": 1.0,
+        "hard_sample_weight_mean": 1.0
+      },
+      {
+        "epoch": 10,
+        "train_loss": 0.1432,
+        "craft_loss_weight": 0.5,
+        "style_loss_weight": 0.2,
+        "val_accuracy": 0.7407,
+        "is_best": false,
+        "hard_sample_weight_max": 1.0,
+        "hard_sample_weight_mean": 1.0
+      },
+      {
+        "epoch": 11,
+        "train_loss": 0.2117,
+        "craft_loss_weight": 0.5,
+        "style_loss_weight": 0.2,
+        "val_accuracy": 0.7901,
+        "is_best": false,
+        "hard_sample_weight_max": 1.0,
+        "hard_sample_weight_mean": 1.0
+      },
+      {
+        "epoch": 12,
+        "train_loss": 0.1398,
+        "craft_loss_weight": 0.5,
+        "style_loss_weight": 0.2,
+        "val_accuracy": 0.6914,
+        "is_best": false,
+        "hard_sample_weight_max": 1.0,
+        "hard_sample_weight_mean": 1.0
+      }
+    ],
+    "best_checkpoint": [
+      {
+        "best_epoch": 9,
+        "best_val_accuracy": 0.8519,
+        "final_val_accuracy": 0.6914,
+        "selection_metric": "cascade_subtype_val_accuracy"
+      }
+    ]
+  },
+  "checkpoint": "model\\artifacts\\real_2026-12-26-v2\\main_best\\weights\\efficientnet_b0_se.pt",
+  "weights_dir": "model\\artifacts\\real_2026-12-26-v2\\main_best\\weights",
+  "training_seconds": 824.119
+}

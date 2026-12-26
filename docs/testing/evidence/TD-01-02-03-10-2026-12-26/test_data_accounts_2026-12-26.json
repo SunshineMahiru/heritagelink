@@ -1,0 +1,102 @@
+{
+  "generated_at": "2026-12-26",
+  "note": "仅记录账号标识与 ID，密码由运行环境变量提供，不落盘",
+  "td01_inheritors": [
+    {
+      "username": "td_inheritor_ceramic",
+      "user_id": 1,
+      "inheritor_id": 1,
+      "role": "inheritor"
+    },
+    {
+      "username": "td_inheritor_embroidery",
+      "user_id": 2,
+      "inheritor_id": 2,
+      "role": "inheritor"
+    }
+  ],
+  "td02_buyers": [
+    {
+      "username": "td_buyer_brand",
+      "user_id": 4,
+      "buyer_id": 1,
+      "role": "buyer"
+    },
+    {
+      "username": "td_buyer_platform",
+      "user_id": 5,
+      "buyer_id": 2,
+      "role": "buyer"
+    },
+    {
+      "username": "td_buyer_collector",
+      "user_id": 6,
+      "buyer_id": 3,
+      "role": "buyer"
+    },
+    {
+      "username": "td_buyer_designer",
+      "user_id": 7,
+      "buyer_id": 4,
+      "role": "buyer"
+    },
+    {
+      "username": "td_buyer_other",
+      "user_id": 8,
+      "buyer_id": 5,
+      "role": "buyer"
+    }
+  ],
+  "td03_control": [
+    {
+      "username": "td_control_inheritor",
+      "user_id": 3,
+      "inheritor_id": 3,
+      "role": "inheritor"
+    },
+    {
+      "username": "td_control_buyer",
+      "user_id": 9,
+      "buyer_id": 6,
+      "role": "buyer"
+    }
+  ],
+  "td10_intents": [
+    {
+      "intent_id": 1,
+      "work_id": 1,
+      "work_title": "青花缠枝莲纹梅瓶",
+      "buyer_username": "td_buyer_brand"
+    },
+    {
+      "intent_id": 2,
+      "work_id": 2,
+      "work_title": "粉彩九桃天球瓶",
+      "buyer_username": "td_buyer_platform"
+    },
+    {
+      "intent_id": 3,
+      "work_id": 1,
+      "work_title": "青花缠枝莲纹梅瓶",
+      "buyer_username": "td_buyer_collector"
+    },
+    {
+      "intent_id": 4,
+      "work_id": 2,
+      "work_title": "粉彩九桃天球瓶",
+      "buyer_username": "td_buyer_designer"
+    },
+    {
+      "intent_id": 5,
+      "work_id": 1,
+      "work_title": "青花缠枝莲纹梅瓶",
+      "buyer_username": "td_buyer_other"
+    }
+  ],
+  "counts": {
+    "td01_inheritors": 2,
+    "td02_buyers": 5,
+    "td03_control": 2,
+    "td10_intents": 5
+  }
+}

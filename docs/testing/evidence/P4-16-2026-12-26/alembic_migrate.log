@@ -1,0 +1,5 @@
+ Container hl-p4-16-backend-run-41c971408b9c Creating 
+ Container hl-p4-16-backend-run-41c971408b9c Created 
+INFO  [alembic.runtime.migration] Context impl PostgresqlImpl.
+INFO  [alembic.runtime.migration] Will assume transactional DDL.
+INFO  [alembic.runtime.migration] Running upgrade  -> 0001_initial_schema, 初始迁移：pgvector 扩展、字典数据与全部业务表（P3-01）。

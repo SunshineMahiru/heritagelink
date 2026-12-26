@@ -1,0 +1,9 @@
+{
+  "checked_at": "2026-12-26T07:30:27.303586+00:00",
+  "dataset_release": "data/releases/2026-12-26",
+  "image_count": 550,
+  "sha256_verified": 550,
+  "mismatch_or_missing": [],
+  "source_zip": "raw_images_2026-12-25.zip",
+  "note": "93 张补足候选图来自成员B 备份 zip，1 张本地哈希不符的旧图按发布包 sha256 用 zip 内同路径文件替换"
+}

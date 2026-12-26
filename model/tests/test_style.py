@@ -159,3 +159,29 @@ def test_vit_style_encoder_uses_vit_b16_with_positional_encoding() -> None:
 
     with pytest.raises(ValueError, match="ViT-B/16"):
         build_vit_style_encoder(embedding_dim=256)
+
+
+def test_pretrained_style_encoder_selects_224_imagenet1k_v1_weights(
+    monkeypatch,
+) -> None:
+    """回归：ViT-B/16 预训练必须选 224 输入的 IMAGENET1K_V1，不能误用 384 的 SWAG_E2E_V1。"""
+
+    import torchvision.models as tv_models
+    from torchvision.models import ViT_B_16_Weights
+
+    captured: dict[str, object] = {}
+
+    def fake_vit_b_16(*, weights=None):
+        captured["weights"] = weights
+        raise RuntimeError("stop-before-constructing")
+
+    monkeypatch.setattr(tv_models, "vit_b_16", fake_vit_b_16)
+    with pytest.raises(StyleModelNotReady, match="预训练权重加载失败"):
+        build_vit_style_encoder(pretrained=True)
+    assert captured["weights"] is ViT_B_16_Weights.IMAGENET1K_V1
+    assert str(ViT_B_16_Weights.IMAGENET1K_V1.transforms().crop_size) in {
+        "[224]",
+        "224",
+    }
+    swag = ViT_B_16_Weights.IMAGENET1K_SWAG_E2E_V1.transforms().crop_size
+    assert swag != ViT_B_16_Weights.IMAGENET1K_V1.transforms().crop_size
