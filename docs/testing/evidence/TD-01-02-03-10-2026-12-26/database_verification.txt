@@ -1,0 +1,50 @@
+     version_num     
+---------------------
+ 0001_initial_schema
+(1 row)
+
+ id |        username         |   role    | is_active | is_verified | argon2id 
+----+-------------------------+-----------+-----------+-------------+----------
+  1 | td_inheritor_ceramic    | inheritor | t         | t           | t
+  2 | td_inheritor_embroidery | inheritor | t         | t           | t
+  3 | td_control_inheritor    | inheritor | t         | t           | t
+  4 | td_buyer_brand          | buyer     | t         | t           | t
+  5 | td_buyer_platform       | buyer     | t         | t           | t
+  6 | td_buyer_collector      | buyer     | t         | t           | t
+  7 | td_buyer_designer       | buyer     | t         | t           | t
+  8 | td_buyer_other          | buyer     | t         | t           | t
+  9 | td_control_buyer        | buyer     | t         | t           | t
+(9 rows)
+
+        username         | cert_status | cert_level | is_certified 
+-------------------------+-------------+------------+--------------
+ td_inheritor_ceramic    | verified    | provincial | t
+ td_inheritor_embroidery | verified    | national   | t
+ td_control_inheritor    | verified    | municipal  | t
+(3 rows)
+
+      username      | buyer_type |  interested_crafts   | budget_min | budget_max 
+--------------------+------------+----------------------+------------+------------
+ td_buyer_brand     | brand      | {ceramic,embroidery} |    5000.00 |   50000.00
+ td_buyer_platform  | platform   | {ceramic,embroidery} |    5000.00 |   50000.00
+ td_buyer_collector | collector  | {ceramic,embroidery} |    5000.00 |   50000.00
+ td_buyer_designer  | designer   | {ceramic,embroidery} |    5000.00 |   50000.00
+ td_buyer_other     | other      | {ceramic,embroidery} |    5000.00 |   50000.00
+ td_control_buyer   | collector  | {ceramic,embroidery} |    5000.00 |   50000.00
+(6 rows)
+
+ id |      title       | craft_type |    sub_type    |  status   | review_status | price_min | price_max | published 
+----+------------------+------------+----------------+-----------+---------------+-----------+-----------+-----------
+  1 | 青花缠枝莲纹梅瓶 | ceramic    | blue_and_white | published | approved      |  12000.00 |  18000.00 | t
+  2 | 粉彩九桃天球瓶   | ceramic    | famille_rose   | published | approved      |  20000.00 |  32000.00 | t
+(2 rows)
+
+ id | work_id |       buyer        |      inheritor       | status  | quantity | intended_price | contact_method 
+----+---------+--------------------+----------------------+---------+----------+----------------+----------------
+  1 |       1 | td_buyer_brand     | td_inheritor_ceramic | pending |        1 |       10000.00 | email
+  2 |       2 | td_buyer_platform  | td_inheritor_ceramic | pending |        2 |       12000.00 | email
+  3 |       1 | td_buyer_collector | td_inheritor_ceramic | pending |        3 |       14000.00 | email
+  4 |       2 | td_buyer_designer  | td_inheritor_ceramic | pending |        1 |       16000.00 | email
+  5 |       1 | td_buyer_other     | td_inheritor_ceramic | pending |        2 |       18000.00 | email
+(5 rows)
+

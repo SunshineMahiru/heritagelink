@@ -1,0 +1,359 @@
+{
+  "executed_at": "2026-12-26T07:51:00.267998+00:00",
+  "database": "PostgreSQL 16.16 + pgvector 1.0.0 (Docker image pgvector/pgvector:pg16)",
+  "database_url_host": "127.0.0.1:15433 (isolated container hl-td-pg)",
+  "alembic_version": [
+    "0001_initial_schema"
+  ],
+  "users_total": 9,
+  "td01_inheritors": [
+    {
+      "user_id": 1,
+      "username": "td_inheritor_ceramic",
+      "role": "inheritor",
+      "is_active": true,
+      "is_verified": true,
+      "argon2id": true,
+      "inheritor_id": 1,
+      "real_name": "测试传承人-陶瓷",
+      "craft_types": [
+        "ceramic"
+      ],
+      "sub_types": [
+        "blue_and_white",
+        "famille_rose"
+      ],
+      "cert_status": "verified",
+      "cert_level": "provincial",
+      "is_certified": true
+    },
+    {
+      "user_id": 2,
+      "username": "td_inheritor_embroidery",
+      "role": "inheritor",
+      "is_active": true,
+      "is_verified": true,
+      "argon2id": true,
+      "inheritor_id": 2,
+      "real_name": "测试传承人-刺绣",
+      "craft_types": [
+        "embroidery"
+      ],
+      "sub_types": [
+        "su_xiu",
+        "xiang_xiu"
+      ],
+      "cert_status": "verified",
+      "cert_level": "national",
+      "is_certified": true
+    }
+  ],
+  "td02_buyers": [
+    {
+      "user_id": 4,
+      "username": "td_buyer_brand",
+      "role": "buyer",
+      "is_active": true,
+      "is_verified": true,
+      "argon2id": true,
+      "buyer_id": 1,
+      "buyer_type": "brand",
+      "company_name": "品牌买手-青禾文创",
+      "interested_crafts": [
+        "ceramic",
+        "embroidery"
+      ],
+      "budget_min": "5000.00",
+      "budget_max": "50000.00"
+    },
+    {
+      "user_id": 5,
+      "username": "td_buyer_platform",
+      "role": "buyer",
+      "is_active": true,
+      "is_verified": true,
+      "argon2id": true,
+      "buyer_id": 2,
+      "buyer_type": "platform",
+      "company_name": "平台买手-东方好物",
+      "interested_crafts": [
+        "ceramic",
+        "embroidery"
+      ],
+      "budget_min": "5000.00",
+      "budget_max": "50000.00"
+    },
+    {
+      "user_id": 6,
+      "username": "td_buyer_collector",
+      "role": "buyer",
+      "is_active": true,
+      "is_verified": true,
+      "argon2id": true,
+      "buyer_id": 3,
+      "buyer_type": "collector",
+      "company_name": "收藏家买手-陈先生",
+      "interested_crafts": [
+        "ceramic",
+        "embroidery"
+      ],
+      "budget_min": "5000.00",
+      "budget_max": "50000.00"
+    },
+    {
+      "user_id": 7,
+      "username": "td_buyer_designer",
+      "role": "buyer",
+      "is_active": true,
+      "is_verified": true,
+      "argon2id": true,
+      "buyer_id": 4,
+      "buyer_type": "designer",
+      "company_name": "设计师买手-林小姐",
+      "interested_crafts": [
+        "ceramic",
+        "embroidery"
+      ],
+      "budget_min": "5000.00",
+      "budget_max": "50000.00"
+    },
+    {
+      "user_id": 8,
+      "username": "td_buyer_other",
+      "role": "buyer",
+      "is_active": true,
+      "is_verified": true,
+      "argon2id": true,
+      "buyer_id": 5,
+      "buyer_type": "other",
+      "company_name": "其他买手-文旅机构",
+      "interested_crafts": [
+        "ceramic",
+        "embroidery"
+      ],
+      "budget_min": "5000.00",
+      "budget_max": "50000.00"
+    }
+  ],
+  "td03_control": [
+    {
+      "user_id": 3,
+      "username": "td_control_inheritor",
+      "role": "inheritor",
+      "is_active": true,
+      "is_verified": true,
+      "argon2id": true
+    },
+    {
+      "user_id": 9,
+      "username": "td_control_buyer",
+      "role": "buyer",
+      "is_active": true,
+      "is_verified": true,
+      "argon2id": true
+    }
+  ],
+  "td01_works": [
+    {
+      "id": 1,
+      "inheritor_id": 1,
+      "title": "青花缠枝莲纹梅瓶",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "status": "published",
+      "review_status": "approved",
+      "price_min": "12000.00",
+      "price_max": "18000.00",
+      "has_published_at": true
+    },
+    {
+      "id": 2,
+      "inheritor_id": 1,
+      "title": "粉彩九桃天球瓶",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "status": "published",
+      "review_status": "approved",
+      "price_min": "20000.00",
+      "price_max": "32000.00",
+      "has_published_at": true
+    }
+  ],
+  "td10_intents": [
+    {
+      "id": 1,
+      "work_id": 1,
+      "buyer_id": 1,
+      "inheritor_id": 1,
+      "status": "pending",
+      "quantity": 1,
+      "intended_price": "10000.00",
+      "contact_method": "email",
+      "buyer_username": "td_buyer_brand",
+      "inheritor_username": "td_inheritor_ceramic",
+      "work_title": "青花缠枝莲纹梅瓶"
+    },
+    {
+      "id": 2,
+      "work_id": 2,
+      "buyer_id": 2,
+      "inheritor_id": 1,
+      "status": "pending",
+      "quantity": 2,
+      "intended_price": "12000.00",
+      "contact_method": "email",
+      "buyer_username": "td_buyer_platform",
+      "inheritor_username": "td_inheritor_ceramic",
+      "work_title": "粉彩九桃天球瓶"
+    },
+    {
+      "id": 3,
+      "work_id": 1,
+      "buyer_id": 3,
+      "inheritor_id": 1,
+      "status": "pending",
+      "quantity": 3,
+      "intended_price": "14000.00",
+      "contact_method": "email",
+      "buyer_username": "td_buyer_collector",
+      "inheritor_username": "td_inheritor_ceramic",
+      "work_title": "青花缠枝莲纹梅瓶"
+    },
+    {
+      "id": 4,
+      "work_id": 2,
+      "buyer_id": 4,
+      "inheritor_id": 1,
+      "status": "pending",
+      "quantity": 1,
+      "intended_price": "16000.00",
+      "contact_method": "email",
+      "buyer_username": "td_buyer_designer",
+      "inheritor_username": "td_inheritor_ceramic",
+      "work_title": "粉彩九桃天球瓶"
+    },
+    {
+      "id": 5,
+      "work_id": 1,
+      "buyer_id": 5,
+      "inheritor_id": 1,
+      "status": "pending",
+      "quantity": 2,
+      "intended_price": "18000.00",
+      "contact_method": "email",
+      "buyer_username": "td_buyer_other",
+      "inheritor_username": "td_inheritor_ceramic",
+      "work_title": "青花缠枝莲纹梅瓶"
+    }
+  ],
+  "control_isolation": {
+    "control_inheritor_works": 0,
+    "control_buyer_intents": 0,
+    "intents_pointing_to_control_inheritor": 0
+  },
+  "argon2_verify": {
+    "hashes_checked": 9,
+    "verified_with_env_password": 9,
+    "hashes_are_argon2id": true
+  },
+  "distinct_counts": {
+    "users": 9,
+    "inheritor_profiles": 3,
+    "buyer_profiles": 6,
+    "works": 2,
+    "connection_intentions": 5
+  },
+  "checks": {
+    "TD-01": true,
+    "TD-02": true,
+    "TD-03": true,
+    "TD-10": true,
+    "idempotent_counts": true,
+    "all_passwords_argon2id_and_verifiable": true,
+    "http_real_service": true
+  },
+  "http_checks": {
+    "live": {
+      "status": 200,
+      "body": {
+        "status": "ok"
+      }
+    },
+    "ready": {
+      "status": 200,
+      "body": {
+        "status": "ok",
+        "checks": {
+          "database": "ok"
+        }
+      }
+    },
+    "td01:td_inheritor_ceramic": {
+      "status": 200,
+      "has_access_token": true,
+      "code": 0,
+      "me_status": 200,
+      "me_user": {
+        "id": 1,
+        "username": "td_inheritor_ceramic",
+        "role": "inheritor",
+        "is_active": true,
+        "is_verified": true
+      },
+      "me_has_buyer_profile": false,
+      "me_has_inheritor_profile": true,
+      "cert_status": "verified"
+    },
+    "td02:td_buyer_brand": {
+      "status": 200,
+      "has_access_token": true,
+      "code": 0,
+      "me_status": 200,
+      "me_user": {
+        "id": 4,
+        "username": "td_buyer_brand",
+        "role": "buyer",
+        "is_active": true,
+        "is_verified": true
+      },
+      "me_has_buyer_profile": true,
+      "me_has_inheritor_profile": false
+    },
+    "td03_inheritor:td_control_inheritor": {
+      "status": 200,
+      "has_access_token": true,
+      "code": 0,
+      "me_status": 200,
+      "me_user": {
+        "id": 3,
+        "username": "td_control_inheritor",
+        "role": "inheritor",
+        "is_active": true,
+        "is_verified": true
+      },
+      "me_has_buyer_profile": false,
+      "me_has_inheritor_profile": true,
+      "cert_status": "verified"
+    },
+    "td03_buyer:td_control_buyer": {
+      "status": 200,
+      "has_access_token": true,
+      "code": 0,
+      "me_status": 200,
+      "me_user": {
+        "id": 9,
+        "username": "td_control_buyer",
+        "role": "buyer",
+        "is_active": true,
+        "is_verified": true
+      },
+      "me_has_buyer_profile": true,
+      "me_has_inheritor_profile": false
+    },
+    "wrong_password:td_inheritor_ceramic": {
+      "status": 400,
+      "code": 40005,
+      "message": "登录标识或密码错误"
+    }
+  }
+}
