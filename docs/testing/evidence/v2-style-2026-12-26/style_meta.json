@@ -1,0 +1,33 @@
+{
+  "model_name": "vit-b16-style",
+  "model_version": "vit-b16-style-v2",
+  "architecture": "vit_b_16_style_projection",
+  "backbone": "torchvision.vit_b_16",
+  "pretrained": true,
+  "trained": true,
+  "projection_trained": true,
+  "image_size": 224,
+  "patch_size": 16,
+  "embedding_dim": 768,
+  "positional_encoding": "encoder.pos_embedding",
+  "style_vector_dim": 512,
+  "style_labels": {
+    "ceramic": [
+      "traditional_pattern",
+      "modern_minimalist",
+      "antique_replica",
+      "artistic_innovation",
+      "functional_ware"
+    ],
+    "embroidery": [
+      "realistic_delicate",
+      "freehand_abstract",
+      "traditional_theme",
+      "modern_theme",
+      "double_sided"
+    ]
+  },
+  "trained_epochs": 4,
+  "train_count": 388,
+  "trained_on": "data\\releases\\2026-12-26"
+}

@@ -1,0 +1,315 @@
+{
+  "model_version": "efficientnet_b0_se-v4",
+  "evaluated_at": "2026-12-26T07:07:40.442044+00:00",
+  "dataset_manifest": "data\\releases\\2026-12-26",
+  "split": "test",
+  "sample_count": 81,
+  "metrics": {
+    "accuracy": 0.8148,
+    "macro_f1": 0.7874,
+    "sample_count": 81,
+    "labels": [
+      "blue_and_white",
+      "famille_rose",
+      "su_xiu",
+      "xiang_xiu"
+    ],
+    "per_label": {
+      "blue_and_white": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 22
+      },
+      "famille_rose": {
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0,
+        "support": 22
+      },
+      "su_xiu": {
+        "precision": 0.6522,
+        "recall": 0.6818,
+        "f1": 0.6667,
+        "support": 22
+      },
+      "xiang_xiu": {
+        "precision": 0.5,
+        "recall": 0.4667,
+        "f1": 0.4828,
+        "support": 15
+      }
+    },
+    "confusion_matrix": [
+      [
+        22,
+        0,
+        0,
+        0
+      ],
+      [
+        0,
+        22,
+        0,
+        0
+      ],
+      [
+        0,
+        0,
+        15,
+        7
+      ],
+      [
+        0,
+        0,
+        8,
+        7
+      ]
+    ],
+    "top_k": {
+      "k2": 1.0,
+      "method": "full_4class_cascade_probabilities"
+    }
+  },
+  "craft_accuracy": 1.0,
+  "style_head_trained": true,
+  "style_metrics": {
+    "threshold": 0.5,
+    "label_scope": "true_craft_tags_only",
+    "sample_count": 81,
+    "micro": {
+      "tp": 132,
+      "fp": 21,
+      "fn": 17,
+      "precision": 0.8627,
+      "recall": 0.8859,
+      "f1": 0.8742
+    },
+    "macro_f1_supported_labels": 0.6142,
+    "supported_label_count": 8,
+    "zero_support_label_count": 2,
+    "exact_match": 0.6296,
+    "samples_without_prediction": 0,
+    "per_label": {
+      "ceramic:traditional_pattern": {
+        "support": 43,
+        "predicted_positive": 44,
+        "tp": 43,
+        "fp": 1,
+        "fn": 0,
+        "precision": 0.9773,
+        "recall": 1.0,
+        "f1": 0.9885
+      },
+      "ceramic:modern_minimalist": {
+        "support": 1,
+        "predicted_positive": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 1,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "ceramic:antique_replica": {
+        "support": 0,
+        "predicted_positive": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "ceramic:artistic_innovation": {
+        "support": 0,
+        "predicted_positive": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 0,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "ceramic:functional_ware": {
+        "support": 21,
+        "predicted_positive": 21,
+        "tp": 17,
+        "fp": 4,
+        "fn": 4,
+        "precision": 0.8095,
+        "recall": 0.8095,
+        "f1": 0.8095
+      },
+      "embroidery:realistic_delicate": {
+        "support": 27,
+        "predicted_positive": 30,
+        "tp": 22,
+        "fp": 8,
+        "fn": 5,
+        "precision": 0.7333,
+        "recall": 0.8148,
+        "f1": 0.7719
+      },
+      "embroidery:freehand_abstract": {
+        "support": 10,
+        "predicted_positive": 12,
+        "tp": 5,
+        "fp": 7,
+        "fn": 5,
+        "precision": 0.4167,
+        "recall": 0.5,
+        "f1": 0.4545
+      },
+      "embroidery:traditional_theme": {
+        "support": 37,
+        "predicted_positive": 37,
+        "tp": 37,
+        "fp": 0,
+        "fn": 0,
+        "precision": 1.0,
+        "recall": 1.0,
+        "f1": 1.0
+      },
+      "embroidery:modern_theme": {
+        "support": 1,
+        "predicted_positive": 0,
+        "tp": 0,
+        "fp": 0,
+        "fn": 1,
+        "precision": 0.0,
+        "recall": 0.0,
+        "f1": 0.0
+      },
+      "embroidery:double_sided": {
+        "support": 9,
+        "predicted_positive": 9,
+        "tp": 8,
+        "fp": 1,
+        "fn": 1,
+        "precision": 0.8889,
+        "recall": 0.8889,
+        "f1": 0.8889
+      }
+    }
+  },
+  "error_analysis": {
+    "misclassified_count": 15,
+    "misclassified_rate": 0.1852,
+    "top_confusions": [
+      {
+        "true": "xiang_xiu",
+        "predicted": "su_xiu",
+        "count": 8
+      },
+      {
+        "true": "su_xiu",
+        "predicted": "xiang_xiu",
+        "count": 7
+      }
+    ],
+    "examples": [
+      {
+        "sample_id": "embroidery-su_xiu-041ddbd8b520",
+        "true": "su_xiu",
+        "predicted": "xiang_xiu",
+        "image": "data/raw/web/embroidery/su_xiu/041ddbd8b5206345.jpg"
+      },
+      {
+        "sample_id": "embroidery-su_xiu-08c0a6638915",
+        "true": "su_xiu",
+        "predicted": "xiang_xiu",
+        "image": "data/raw/web/embroidery/su_xiu/08c0a66389151298.jpg"
+      },
+      {
+        "sample_id": "embroidery-su_xiu-1089e79972f8",
+        "true": "su_xiu",
+        "predicted": "xiang_xiu",
+        "image": "data/raw/web/embroidery/su_xiu/1089e79972f8a8fd.jpg"
+      },
+      {
+        "sample_id": "embroidery-su_xiu-315901adc675",
+        "true": "su_xiu",
+        "predicted": "xiang_xiu",
+        "image": "data/raw/web/embroidery/su_xiu/315901adc675ff50.jpg"
+      },
+      {
+        "sample_id": "embroidery-su_xiu-320267ec4cbf",
+        "true": "su_xiu",
+        "predicted": "xiang_xiu",
+        "image": "data/raw/web/embroidery/su_xiu/320267ec4cbf233d.jpg"
+      },
+      {
+        "sample_id": "embroidery-su_xiu-45c17497d5a6",
+        "true": "su_xiu",
+        "predicted": "xiang_xiu",
+        "image": "data/raw/web/embroidery/su_xiu/45c17497d5a61cbd.jpg"
+      },
+      {
+        "sample_id": "embroidery-su_xiu-d90135fa56ec",
+        "true": "su_xiu",
+        "predicted": "xiang_xiu",
+        "image": "data/raw/web/embroidery/su_xiu/d90135fa56ecb154.jpg"
+      },
+      {
+        "sample_id": "embroidery-xiang_xiu-0200bcbc9c74",
+        "true": "xiang_xiu",
+        "predicted": "su_xiu",
+        "image": "data/raw/web/embroidery/xiang_xiu/0200bcbc9c7465b6.jpg"
+      },
+      {
+        "sample_id": "embroidery-xiang_xiu-125956535d03",
+        "true": "xiang_xiu",
+        "predicted": "su_xiu",
+        "image": "data/raw/web/embroidery/xiang_xiu/125956535d035951.jpg"
+      },
+      {
+        "sample_id": "embroidery-xiang_xiu-2aef2d84de81",
+        "true": "xiang_xiu",
+        "predicted": "su_xiu",
+        "image": "data/raw/web/embroidery/xiang_xiu/2aef2d84de812040.jpg"
+      },
+      {
+        "sample_id": "embroidery-xiang_xiu-2ea651621c68",
+        "true": "xiang_xiu",
+        "predicted": "su_xiu",
+        "image": "data/raw/web/embroidery/xiang_xiu/2ea651621c68ae37.jpg"
+      },
+      {
+        "sample_id": "embroidery-xiang_xiu-3b965e1bd82d",
+        "true": "xiang_xiu",
+        "predicted": "su_xiu",
+        "image": "data/raw/web/embroidery/xiang_xiu/3b965e1bd82db52a.jpg"
+      },
+      {
+        "sample_id": "embroidery-xiang_xiu-88f441ef021e",
+        "true": "xiang_xiu",
+        "predicted": "su_xiu",
+        "image": "data/raw/web/embroidery/xiang_xiu/88f441ef021e56ff.jpg"
+      },
+      {
+        "sample_id": "embroidery-xiang_xiu-a50202caf1aa",
+        "true": "xiang_xiu",
+        "predicted": "su_xiu",
+        "image": "data/raw/web/embroidery/xiang_xiu/a50202caf1aae09a.jpg"
+      },
+      {
+        "sample_id": "embroidery-xiang_xiu-a7174ae59bd8",
+        "true": "xiang_xiu",
+        "predicted": "su_xiu",
+        "image": "data/raw/web/embroidery/xiang_xiu/a7174ae59bd814ae.jpg"
+      }
+    ]
+  },
+  "target_top1": 0.8,
+  "meets_top1_target": true,
+  "baseline_comparison": {
+    "baseline_model": "baseline-hog-svm-v1",
+    "baseline_accuracy": 0.4815,
+    "baseline_macro_f1": 0.4611,
+    "main_accuracy": 0.8148,
+    "main_macro_f1": 0.7874,
+    "accuracy_delta": 0.3333,
+    "macro_f1_delta": 0.3263
+  }
+}

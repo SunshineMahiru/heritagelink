@@ -1,0 +1,892 @@
+{
+  "model_version": "vit-b16-style-v2",
+  "style_embedding_model": "vit-b16-style",
+  "split": "validation",
+  "sample_count": 81,
+  "umap": {
+    "n_neighbors": 15,
+    "min_dist": 0.1,
+    "metric": "cosine",
+    "random_state": 20261224
+  },
+  "points": [
+    {
+      "sample_id": "ceramic-blue_and_white-2cec6e9fa0e7",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "style_tags": [
+        "traditional_pattern"
+      ],
+      "x": 8.718025,
+      "y": 4.952547
+    },
+    {
+      "sample_id": "ceramic-blue_and_white-42203",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "style_tags": [
+        "traditional_pattern",
+        "functional_ware"
+      ],
+      "x": 8.643129,
+      "y": 5.818627
+    },
+    {
+      "sample_id": "ceramic-blue_and_white-42509",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "style_tags": [
+        "traditional_pattern",
+        "functional_ware"
+      ],
+      "x": 9.168234,
+      "y": 1.412108
+    },
+    {
+      "sample_id": "ceramic-blue_and_white-42515",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "style_tags": [
+        "traditional_pattern",
+        "functional_ware"
+      ],
+      "x": 5.213638,
+      "y": -2.181833
+    },
+    {
+      "sample_id": "ceramic-blue_and_white-45908",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "style_tags": [
+        "traditional_pattern"
+      ],
+      "x": 6.965898,
+      "y": -0.575957
+    },
+    {
+      "sample_id": "ceramic-blue_and_white-47564",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "style_tags": [
+        "traditional_pattern",
+        "functional_ware"
+      ],
+      "x": 9.26208,
+      "y": 3.755653
+    },
+    {
+      "sample_id": "ceramic-blue_and_white-47880",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "style_tags": [
+        "traditional_pattern",
+        "functional_ware"
+      ],
+      "x": 7.37314,
+      "y": 0.274741
+    },
+    {
+      "sample_id": "ceramic-blue_and_white-48019",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "style_tags": [
+        "traditional_pattern",
+        "functional_ware"
+      ],
+      "x": 9.506703,
+      "y": 3.453887
+    },
+    {
+      "sample_id": "ceramic-blue_and_white-48028",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "style_tags": [
+        "traditional_pattern",
+        "functional_ware"
+      ],
+      "x": 9.61307,
+      "y": 3.305812
+    },
+    {
+      "sample_id": "ceramic-blue_and_white-48198",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "style_tags": [
+        "traditional_pattern",
+        "functional_ware"
+      ],
+      "x": 8.579816,
+      "y": 5.405707
+    },
+    {
+      "sample_id": "ceramic-blue_and_white-48285",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "style_tags": [
+        "traditional_pattern"
+      ],
+      "x": 7.739738,
+      "y": 0.24877
+    },
+    {
+      "sample_id": "ceramic-blue_and_white-48375",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "style_tags": [
+        "modern_minimalist"
+      ],
+      "x": 10.102679,
+      "y": 4.324629
+    },
+    {
+      "sample_id": "ceramic-blue_and_white-50483",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "style_tags": [
+        "traditional_pattern"
+      ],
+      "x": 8.874622,
+      "y": 6.225693
+    },
+    {
+      "sample_id": "ceramic-blue_and_white-50948",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "style_tags": [
+        "traditional_pattern",
+        "functional_ware"
+      ],
+      "x": 8.960272,
+      "y": 4.885958
+    },
+    {
+      "sample_id": "ceramic-blue_and_white-52075",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "style_tags": [
+        "traditional_pattern",
+        "functional_ware"
+      ],
+      "x": 9.396852,
+      "y": 1.570282
+    },
+    {
+      "sample_id": "ceramic-blue_and_white-53775",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "style_tags": [
+        "traditional_pattern"
+      ],
+      "x": 8.354552,
+      "y": 1.586472
+    },
+    {
+      "sample_id": "ceramic-blue_and_white-5dc4988bef31",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "style_tags": [
+        "traditional_pattern"
+      ],
+      "x": 10.334656,
+      "y": 5.61923
+    },
+    {
+      "sample_id": "ceramic-blue_and_white-629700",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "style_tags": [
+        "traditional_pattern",
+        "functional_ware"
+      ],
+      "x": 8.573818,
+      "y": 5.997005
+    },
+    {
+      "sample_id": "ceramic-blue_and_white-6ddc7b109992",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "style_tags": [
+        "traditional_pattern"
+      ],
+      "x": 8.950577,
+      "y": 6.163134
+    },
+    {
+      "sample_id": "ceramic-blue_and_white-83475ea30722",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "style_tags": [
+        "traditional_pattern"
+      ],
+      "x": 7.2261,
+      "y": 0.072361
+    },
+    {
+      "sample_id": "ceramic-blue_and_white-bdd079786396",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "style_tags": [
+        "traditional_pattern"
+      ],
+      "x": 7.74998,
+      "y": 1.014088
+    },
+    {
+      "sample_id": "ceramic-blue_and_white-ee2c8842e34a",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "style_tags": [
+        "traditional_pattern"
+      ],
+      "x": 8.594385,
+      "y": 3.630587
+    },
+    {
+      "sample_id": "ceramic-famille_rose-1a2e3145c3d8",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "style_tags": [
+        "traditional_pattern"
+      ],
+      "x": 10.604592,
+      "y": 5.188637
+    },
+    {
+      "sample_id": "ceramic-famille_rose-39532",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "style_tags": [
+        "traditional_pattern",
+        "functional_ware"
+      ],
+      "x": 8.70089,
+      "y": 0.96018
+    },
+    {
+      "sample_id": "ceramic-famille_rose-42319",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "style_tags": [
+        "traditional_pattern",
+        "functional_ware"
+      ],
+      "x": 9.173583,
+      "y": 1.801358
+    },
+    {
+      "sample_id": "ceramic-famille_rose-42bad08d3032",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "style_tags": [
+        "traditional_pattern"
+      ],
+      "x": 10.678044,
+      "y": 5.780437
+    },
+    {
+      "sample_id": "ceramic-famille_rose-46905",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "style_tags": [
+        "traditional_pattern",
+        "functional_ware"
+      ],
+      "x": 11.103466,
+      "y": 5.842456
+    },
+    {
+      "sample_id": "ceramic-famille_rose-48308",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "style_tags": [
+        "traditional_pattern"
+      ],
+      "x": 10.956358,
+      "y": 4.724936
+    },
+    {
+      "sample_id": "ceramic-famille_rose-49190",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "style_tags": [
+        "traditional_pattern"
+      ],
+      "x": 8.401064,
+      "y": 5.77038
+    },
+    {
+      "sample_id": "ceramic-famille_rose-49191",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "style_tags": [
+        "traditional_pattern"
+      ],
+      "x": 8.885826,
+      "y": 1.196514
+    },
+    {
+      "sample_id": "ceramic-famille_rose-50720",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "style_tags": [
+        "traditional_pattern"
+      ],
+      "x": 8.625816,
+      "y": 4.841191
+    },
+    {
+      "sample_id": "ceramic-famille_rose-52032",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "style_tags": [
+        "traditional_pattern",
+        "functional_ware"
+      ],
+      "x": 8.714787,
+      "y": 4.175956
+    },
+    {
+      "sample_id": "ceramic-famille_rose-52955",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "style_tags": [
+        "traditional_pattern",
+        "functional_ware"
+      ],
+      "x": 8.281073,
+      "y": 2.212795
+    },
+    {
+      "sample_id": "ceramic-famille_rose-56b52d111043",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "style_tags": [
+        "traditional_pattern",
+        "functional_ware"
+      ],
+      "x": 5.331894,
+      "y": -2.039258
+    },
+    {
+      "sample_id": "ceramic-famille_rose-6c0f9cc59e77",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "style_tags": [
+        "traditional_pattern"
+      ],
+      "x": 9.670795,
+      "y": 1.805542
+    },
+    {
+      "sample_id": "ceramic-famille_rose-74d4bec58a99",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "style_tags": [
+        "traditional_pattern",
+        "functional_ware"
+      ],
+      "x": 8.800947,
+      "y": 0.791388
+    },
+    {
+      "sample_id": "ceramic-famille_rose-8e35f6cb859c",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "style_tags": [
+        "traditional_pattern",
+        "functional_ware"
+      ],
+      "x": 5.035462,
+      "y": -2.15983
+    },
+    {
+      "sample_id": "ceramic-famille_rose-993784a17103",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "style_tags": [
+        "traditional_pattern",
+        "functional_ware"
+      ],
+      "x": 10.837323,
+      "y": 5.55133
+    },
+    {
+      "sample_id": "ceramic-famille_rose-b4549bfb83de",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "style_tags": [
+        "traditional_pattern"
+      ],
+      "x": 11.115091,
+      "y": 5.440907
+    },
+    {
+      "sample_id": "ceramic-famille_rose-b7685c1408d2",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "style_tags": [
+        "traditional_pattern"
+      ],
+      "x": 8.316904,
+      "y": 5.28386
+    },
+    {
+      "sample_id": "ceramic-famille_rose-cc483333e108",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "style_tags": [
+        "traditional_pattern"
+      ],
+      "x": 10.305782,
+      "y": 4.114244
+    },
+    {
+      "sample_id": "ceramic-famille_rose-e7b49fe7a1cf",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "style_tags": [
+        "traditional_pattern"
+      ],
+      "x": 9.958322,
+      "y": 3.557556
+    },
+    {
+      "sample_id": "ceramic-famille_rose-edc8c20a9d68",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "style_tags": [
+        "traditional_pattern",
+        "functional_ware"
+      ],
+      "x": 7.918076,
+      "y": 1.320795
+    },
+    {
+      "sample_id": "ceramic-famille_rose-f251fd138473",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "style_tags": [
+        "traditional_pattern"
+      ],
+      "x": 11.075071,
+      "y": 5.205664
+    },
+    {
+      "sample_id": "embroidery-su_xiu-0c6315161799",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "realistic_delicate"
+      ],
+      "x": 5.105083,
+      "y": -1.892539
+    },
+    {
+      "sample_id": "embroidery-su_xiu-0ef4dd9ef119",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "realistic_delicate"
+      ],
+      "x": 5.254761,
+      "y": -2.243752
+    },
+    {
+      "sample_id": "embroidery-su_xiu-1517a3d742cb",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "freehand_abstract"
+      ],
+      "x": 7.310059,
+      "y": 0.123653
+    },
+    {
+      "sample_id": "embroidery-su_xiu-1794c4003a34",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "realistic_delicate"
+      ],
+      "x": 8.954654,
+      "y": 4.220517
+    },
+    {
+      "sample_id": "embroidery-su_xiu-23433e6fd970",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "realistic_delicate"
+      ],
+      "x": 10.954182,
+      "y": 6.015673
+    },
+    {
+      "sample_id": "embroidery-su_xiu-30178537f8bb",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "realistic_delicate"
+      ],
+      "x": 6.364546,
+      "y": -1.253779
+    },
+    {
+      "sample_id": "embroidery-su_xiu-393fa577e047",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "freehand_abstract",
+        "modern_theme"
+      ],
+      "x": 8.414783,
+      "y": 6.302388
+    },
+    {
+      "sample_id": "embroidery-su_xiu-39aec4db194f",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "realistic_delicate",
+        "double_sided"
+      ],
+      "x": 7.508109,
+      "y": 0.432989
+    },
+    {
+      "sample_id": "embroidery-su_xiu-3bc1ff2ba2d9",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "realistic_delicate",
+        "double_sided"
+      ],
+      "x": 4.864126,
+      "y": -2.166633
+    },
+    {
+      "sample_id": "embroidery-su_xiu-467556d0b883",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "freehand_abstract"
+      ],
+      "x": 8.211648,
+      "y": 0.760083
+    },
+    {
+      "sample_id": "embroidery-su_xiu-4d2de19d8e18",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "freehand_abstract",
+        "modern_theme"
+      ],
+      "x": 8.22213,
+      "y": 0.506776
+    },
+    {
+      "sample_id": "embroidery-su_xiu-667e3ac268b5",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "realistic_delicate"
+      ],
+      "x": 5.885503,
+      "y": -1.555251
+    },
+    {
+      "sample_id": "embroidery-su_xiu-718b63185bca",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "realistic_delicate"
+      ],
+      "x": 6.235757,
+      "y": -1.22139
+    },
+    {
+      "sample_id": "embroidery-su_xiu-77f2ef6adf35",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "realistic_delicate"
+      ],
+      "x": 6.073062,
+      "y": -1.488772
+    },
+    {
+      "sample_id": "embroidery-su_xiu-78011f1534c1",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "realistic_delicate"
+      ],
+      "x": 8.22918,
+      "y": 1.203972
+    },
+    {
+      "sample_id": "embroidery-su_xiu-a9231acb3caf",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "realistic_delicate"
+      ],
+      "x": 8.462892,
+      "y": 4.221405
+    },
+    {
+      "sample_id": "embroidery-su_xiu-ac3f005e943e",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "freehand_abstract",
+        "modern_theme"
+      ],
+      "x": 5.53826,
+      "y": -1.83748
+    },
+    {
+      "sample_id": "embroidery-su_xiu-bce643124c1e",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "realistic_delicate"
+      ],
+      "x": 8.813392,
+      "y": 4.60127
+    },
+    {
+      "sample_id": "embroidery-su_xiu-d662ce0d67aa",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "realistic_delicate"
+      ],
+      "x": 10.685322,
+      "y": 6.260032
+    },
+    {
+      "sample_id": "embroidery-su_xiu-d811569de6b9",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "realistic_delicate"
+      ],
+      "x": 10.058943,
+      "y": 3.737952
+    },
+    {
+      "sample_id": "embroidery-su_xiu-dc84e873be9f",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "freehand_abstract"
+      ],
+      "x": 5.16248,
+      "y": -1.917213
+    },
+    {
+      "sample_id": "embroidery-su_xiu-e1b4f44462cd",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "freehand_abstract",
+        "modern_theme"
+      ],
+      "x": 7.84411,
+      "y": 1.720453
+    },
+    {
+      "sample_id": "embroidery-xiang_xiu-03675b49058b",
+      "craft_type": "embroidery",
+      "sub_type": "xiang_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "realistic_delicate"
+      ],
+      "x": 8.50431,
+      "y": 6.183643
+    },
+    {
+      "sample_id": "embroidery-xiang_xiu-049cb9c065dc",
+      "craft_type": "embroidery",
+      "sub_type": "xiang_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "freehand_abstract"
+      ],
+      "x": 10.591364,
+      "y": 4.843157
+    },
+    {
+      "sample_id": "embroidery-xiang_xiu-1524d544782d",
+      "craft_type": "embroidery",
+      "sub_type": "xiang_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "realistic_delicate",
+        "double_sided"
+      ],
+      "x": 10.603532,
+      "y": 6.377366
+    },
+    {
+      "sample_id": "embroidery-xiang_xiu-2a9c86c984bf",
+      "craft_type": "embroidery",
+      "sub_type": "xiang_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "freehand_abstract",
+        "modern_theme"
+      ],
+      "x": 10.777858,
+      "y": 6.096176
+    },
+    {
+      "sample_id": "embroidery-xiang_xiu-3ba00b4c2849",
+      "craft_type": "embroidery",
+      "sub_type": "xiang_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "realistic_delicate",
+        "double_sided"
+      ],
+      "x": 9.395004,
+      "y": 1.168164
+    },
+    {
+      "sample_id": "embroidery-xiang_xiu-3d659c6e3f80",
+      "craft_type": "embroidery",
+      "sub_type": "xiang_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "realistic_delicate"
+      ],
+      "x": 5.771,
+      "y": -1.411103
+    },
+    {
+      "sample_id": "embroidery-xiang_xiu-43ace8fba844",
+      "craft_type": "embroidery",
+      "sub_type": "xiang_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "realistic_delicate"
+      ],
+      "x": 10.82476,
+      "y": 4.616868
+    },
+    {
+      "sample_id": "embroidery-xiang_xiu-4d3e728a0322",
+      "craft_type": "embroidery",
+      "sub_type": "xiang_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "realistic_delicate"
+      ],
+      "x": 9.60284,
+      "y": 1.456921
+    },
+    {
+      "sample_id": "embroidery-xiang_xiu-6fc6afc3df0d",
+      "craft_type": "embroidery",
+      "sub_type": "xiang_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "realistic_delicate"
+      ],
+      "x": 8.92784,
+      "y": 3.560884
+    },
+    {
+      "sample_id": "embroidery-xiang_xiu-7a72aed26262",
+      "craft_type": "embroidery",
+      "sub_type": "xiang_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "realistic_delicate"
+      ],
+      "x": 5.976226,
+      "y": -1.733602
+    },
+    {
+      "sample_id": "embroidery-xiang_xiu-97091e7db6e7",
+      "craft_type": "embroidery",
+      "sub_type": "xiang_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "freehand_abstract"
+      ],
+      "x": 9.567748,
+      "y": 6.153277
+    },
+    {
+      "sample_id": "embroidery-xiang_xiu-b0ee6a6d8048",
+      "craft_type": "embroidery",
+      "sub_type": "xiang_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "freehand_abstract"
+      ],
+      "x": 10.306554,
+      "y": 5.939033
+    },
+    {
+      "sample_id": "embroidery-xiang_xiu-c5403b0d2f59",
+      "craft_type": "embroidery",
+      "sub_type": "xiang_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "realistic_delicate",
+        "double_sided"
+      ],
+      "x": 9.694528,
+      "y": 1.233013
+    },
+    {
+      "sample_id": "embroidery-xiang_xiu-e31c5d7159e3",
+      "craft_type": "embroidery",
+      "sub_type": "xiang_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "freehand_abstract"
+      ],
+      "x": 9.127843,
+      "y": 0.718532
+    },
+    {
+      "sample_id": "embroidery-xiang_xiu-f7a3325dc811",
+      "craft_type": "embroidery",
+      "sub_type": "xiang_xiu",
+      "style_tags": [
+        "traditional_theme",
+        "freehand_abstract"
+      ],
+      "x": 10.491601,
+      "y": 4.192063
+    }
+  ]
+}

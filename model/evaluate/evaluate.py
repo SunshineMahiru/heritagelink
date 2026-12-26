@@ -18,6 +18,7 @@ from PIL import Image
 from model.taxonomy import (
     CRAFT_SUB_TYPES,
     CRAFT_TYPES,
+    STYLE_TAGS,
     SUB_TYPE_LABEL_NAMES,
 )
 from model.train.dataset import read_jsonl
@@ -86,6 +87,8 @@ def evaluate_model(
     craft_true: list[str] = []
     craft_pred: list[str] = []
     subtype_probs: list[np.ndarray] = []
+    style_probs_rows: list[np.ndarray] = []
+    style_head_trained = bool(checkpoint.get("style_head_trained"))
     with torch.no_grad():
         for item in items:
             image: Image.Image = load_rgb(root / item["image"])
@@ -110,6 +113,9 @@ def evaluate_model(
             craft_true.append(str(item["craft_type"]))
             craft_pred.append(craft_type)
             subtype_probs.append(full_probabilities)
+            if style_head_trained:
+                style_logits = outputs["style"].numpy()[0].astype(np.float64)
+                style_probs_rows.append(1.0 / (1.0 + np.exp(-style_logits)))
 
     labels = list(SUB_TYPE_LABEL_NAMES)
     report = classification_report(y_true, y_pred, labels)
@@ -134,11 +140,14 @@ def evaluate_model(
         / len(craft_true),
         4,
     )
+    style_metrics = None
+    if style_head_trained and len(style_probs_rows) == len(items):
+        style_metrics = style_head_metrics(items, np.asarray(style_probs_rows))
     analysis = error_analysis(items, y_true, y_pred)
     meets_target = report["accuracy"] >= TARGET_TOP1
     result: dict[str, Any] = {
         "model_version": str(
-            checkpoint.get("model_version") or "efficientnet_b0_se-v3"
+            checkpoint.get("model_version") or "efficientnet_b0_se-v4"
         ),
         "evaluated_at": datetime.now(UTC).isoformat(),
         "dataset_manifest": str(manifest_path),
@@ -146,6 +155,8 @@ def evaluate_model(
         "sample_count": len(items),
         "metrics": report,
         "craft_accuracy": craft_accuracy,
+        "style_head_trained": style_head_trained,
+        "style_metrics": style_metrics,
         "error_analysis": analysis,
         "target_top1": TARGET_TOP1,
         "meets_top1_target": meets_target,
@@ -172,6 +183,103 @@ def evaluate_model(
     report_md = _render_markdown(result)
     (out / "model_evaluation_report.md").write_text(report_md, encoding="utf-8")
     return result
+
+
+def style_head_metrics(
+    items: list[dict[str, Any]],
+    probabilities: np.ndarray,
+    *,
+    threshold: float = 0.5,
+) -> dict[str, Any]:
+    """风格多标签辅助头在真实清单上的多标签指标（按样本真实工艺的 5 个标签评估）。
+
+    仅统计属于真实工艺大类的风格标签位；其他大类的标签位训练目标恒为 0，
+    不计入本指标。测试集少数类可能没有正样本，如实记录 support=0。
+    """
+
+    pairs = [(craft, tag) for craft, tags in STYLE_TAGS.items() for tag in tags]
+    per_label: dict[str, dict[str, Any]] = {
+        f"{craft}:{tag}": {
+            "support": 0,
+            "predicted_positive": 0,
+            "tp": 0,
+            "fp": 0,
+            "fn": 0,
+        }
+        for craft, tag in pairs
+    }
+    micro_tp = micro_fp = micro_fn = 0
+    exact = 0
+    samples_without_prediction = 0
+    for item, row in zip(items, probabilities, strict=False):
+        craft = str(item["craft_type"])
+        true_tags = set(item.get("style_tags") or [])
+        relevant = [
+            (index, tag)
+            for index, (pair_craft, tag) in enumerate(pairs)
+            if pair_craft == craft
+        ]
+        predicted = {tag for index, tag in relevant if float(row[index]) >= threshold}
+        truth = {tag for _, tag in relevant if tag in true_tags}
+        if not predicted:
+            samples_without_prediction += 1
+        if predicted == truth:
+            exact += 1
+        for _, tag in relevant:
+            key = f"{craft}:{tag}"
+            is_true = tag in truth
+            is_pred = tag in predicted
+            if is_true:
+                per_label[key]["support"] += 1
+            if is_pred:
+                per_label[key]["predicted_positive"] += 1
+            if is_true and is_pred:
+                per_label[key]["tp"] += 1
+                micro_tp += 1
+            elif is_pred and not is_true:
+                per_label[key]["fp"] += 1
+                micro_fp += 1
+            elif is_true and not is_pred:
+                per_label[key]["fn"] += 1
+                micro_fn += 1
+
+    def _prf(tp: int, fp: int, fn: int) -> dict[str, float]:
+        precision = tp / (tp + fp) if tp + fp else 0.0
+        recall = tp / (tp + fn) if tp + fn else 0.0
+        f1 = (
+            2 * precision * recall / (precision + recall) if precision + recall else 0.0
+        )
+        return {
+            "precision": round(precision, 4),
+            "recall": round(recall, 4),
+            "f1": round(f1, 4),
+        }
+
+    for key, values in per_label.items():
+        values.update(_prf(values["tp"], values["fp"], values["fn"]))
+    supported = [values for values in per_label.values() if values["support"] > 0]
+    macro_f1 = (
+        round(sum(values["f1"] for values in supported) / len(supported), 4)
+        if supported
+        else 0.0
+    )
+    return {
+        "threshold": threshold,
+        "label_scope": "true_craft_tags_only",
+        "sample_count": len(items),
+        "micro": {
+            "tp": micro_tp,
+            "fp": micro_fp,
+            "fn": micro_fn,
+            **_prf(micro_tp, micro_fp, micro_fn),
+        },
+        "macro_f1_supported_labels": macro_f1,
+        "supported_label_count": len(supported),
+        "zero_support_label_count": len(per_label) - len(supported),
+        "exact_match": round(exact / len(items), 4) if items else 0.0,
+        "samples_without_prediction": samples_without_prediction,
+        "per_label": per_label,
+    }
 
 
 def _top_k(row: np.ndarray, k: int) -> set[int]:
@@ -248,6 +356,32 @@ def _render_markdown(result: dict[str, Any]) -> str:
     lines.append("| --- | " + " | ".join("---" for _ in metrics["labels"]) + " |")
     for label, row in zip(metrics["labels"], metrics["confusion_matrix"], strict=False):
         lines.append(f"| {label} | " + " | ".join(str(value) for value in row) + " |")
+    style = result.get("style_metrics")
+    if style:
+        lines.extend(
+            [
+                "",
+                "## 风格多标签辅助头（非主任务指标）",
+                "",
+                (
+                    f"- 阈值 {style['threshold']}，仅评估样本真实工艺对应的 5 个风格标签；"
+                    f"micro-P {style['micro']['precision']} / micro-R {style['micro']['recall']} / "
+                    f"micro-F1 {style['micro']['f1']}；有正类标签 macro-F1 "
+                    f"{style['macro_f1_supported_labels']}（支持标签 {style['supported_label_count']} 个，"
+                    f"无正类标签 {style['zero_support_label_count']} 个）；"
+                    f"exact-match {style['exact_match']}；无任何预测标签样本 "
+                    f"{style['samples_without_prediction']}/{style['sample_count']}"
+                ),
+                "",
+                "| 标签 | precision | recall | f1 | support | predicted |",
+                "| --- | --- | --- | --- | --- | --- |",
+            ]
+        )
+        for name, item in style["per_label"].items():
+            lines.append(
+                f"| {name} | {item['precision']} | {item['recall']} | {item['f1']} | "
+                f"{item['support']} | {item['predicted_positive']} |"
+            )
     comparison = result.get("baseline_comparison")
     if comparison:
         lines.extend(

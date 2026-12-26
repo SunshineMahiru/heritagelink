@@ -1,0 +1,26 @@
+{
+  "weights": {
+    "efficientnet_b0_se.onnx": {
+      "sha256": "7f67d1fc38dbd11aaae07a0feaf792305138a5bcb4d65ad84adea34ca73982b8",
+      "size": 16098318
+    },
+    "efficientnet_b0_se.pt": {
+      "sha256": "0658834ec1cf350988004cb78c23f385363e21a50369aa948639e4637bb21c89",
+      "size": 16410399
+    }
+  },
+  "style_weights": {
+    "vit_style.pt": {
+      "sha256": "66e6b93effdf986dcb06ee4d1fdf8134b962ce675d0b7c042396bbb172d75c69",
+      "size": 344831243
+    },
+    "style_meta.json": {
+      "sha256": "684be137f0a4e651f2c0e4ffcc2b24db7c8ebbbc292206620bb43d29e5a14702",
+      "size": 831
+    },
+    "manifest.json": {
+      "sha256": "3934557fbc43bbec73072829c31257614828a1d0685f35613ab5286fb9e53f89",
+      "size": 958
+    }
+  }
+}
