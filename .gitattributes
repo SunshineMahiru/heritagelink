@@ -1,1 +1,4 @@
 *.sh text eol=lf
+
+# 前端源码与配置统一使用 LF 行尾（与 Prettier endOfLine=lf 一致；避免 Windows 检出为 CRLF 导致 format:check 误报）
+frontend/** text eol=lf
