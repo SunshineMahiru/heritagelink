@@ -5,6 +5,7 @@ from __future__ import annotations
 import asyncio
 import json
 from types import SimpleNamespace
+from typing import Annotated
 
 import pytest
 from fastapi import Depends, FastAPI, WebSocket
@@ -344,8 +345,6 @@ def test_ticket_store_record_json_roundtrip() -> None:
 def test_ws_dependency_accepts_websocket_connection_without_override() -> None:
     """回归：未覆盖依赖时 WebSocket 路由的 get_ws_hub 必须能注入连接上下文（真实 Docker 暴露 500 缺陷）。"""
 
-    from app.api.ws import get_ws_hub
-
     lookup = FakeLookup()
     bus = InMemoryEventBus()
     mini = FastAPI()
@@ -356,7 +355,7 @@ def test_ws_dependency_accepts_websocket_connection_without_override() -> None:
     mini.state.settings = SimpleNamespace(app_base_url="http://testserver")
 
     @mini.websocket("/ws-check")
-    async def ws_check(websocket: WebSocket, hub: WsHub = Depends(get_ws_hub)) -> None:
+    async def ws_check(websocket: WebSocket, hub: Annotated[WsHub, Depends(get_ws_hub)]) -> None:
         await websocket.accept()
         await websocket.send_json({"lookup": hub.lookup is lookup, "has_publisher": hub.publisher is not None})
         await websocket.close()

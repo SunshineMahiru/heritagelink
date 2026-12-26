@@ -457,9 +457,7 @@ class AgentToolHandlers:
             raise ToolError("INVALID_ARGUMENTS", exc.message) from exc
         degraded = bool(response.get("degraded"))
         search_mode = str(response.get("search_mode") or ("keyword" if degraded else "vector"))
-        query_version = str(
-            response.get("query_version") or ("kw-v1" if degraded else "vec-v1")
-        )
+        query_version = str(response.get("query_version") or ("kw-v1" if degraded else "vec-v1"))
         items = []
         for item in response.get("items", []):
             # doc_id 指向原文档（parent_doc_id），chunk_id 指向具体分块（knowledge_docs 分块行 ID），

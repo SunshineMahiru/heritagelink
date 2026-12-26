@@ -12,3 +12,7 @@ data/knowledge/** text eol=lf
 data/seed/** text eol=lf
 tests/data/** text eol=lf
 tests/fixtures/** text eol=lf
+
+# 逐样本预测证据与 TD-05 引用哈希固定 LF 换行，保证 summary.json 记录的 Git blob SHA-256 跨平台一致。
+docs/testing/evidence/v4-per-sample-predictions-2026-12-26/** text eol=lf
+docs/testing/evidence/TD-05-2026-12-26/** text eol=lf
