@@ -1,0 +1,1162 @@
+{
+  "generated_at": "2026-12-26T05:18:05Z",
+  "started_at": "2026-12-26T05:15:39Z",
+  "docker": {
+    "command": "C:\\Program Files\\Docker\\Docker\\resources\\bin\\docker.EXE",
+    "server_version": "29.10.2",
+    "images": [
+      "heritagelink-backend:fi 2357dd4d5ed1 411MB",
+      "heritagelink-worker:fi d06afc0562bf 411MB",
+      "docker.1ms.run/pgvector/pgvector:pg16 e6d8e5e37ceb 679MB",
+      "pgvector/pgvector:pg16 e6d8e5e37ceb 679MB",
+      "docker.1ms.run/library/redis:7-alpine 7f7d30b7fdd0 58.5MB",
+      "redis:7-alpine 7f7d30b7fdd0 58.5MB"
+    ],
+    "compose_ps": "{\"Command\":\"\\\"python -m uvicorn a…\\\"\",\"CreatedAt\":\"2026-12-26 13:15:56 +0800 CST\",\"Engine\":\"\",\"ExitCode\":0,\"Health\":\"healthy\",\"ID\":\"4f87d911873a\",\"Image\":\"heritagelink-backend:fi\",\"Labels\":\"com.docker.compose.project=hl-p4-16,com.docker.compose.project.working_dir=D:\\\\VSCodeProjects\\\\HeritageLink\\\\heritagelink\\\\tests\\\\fault_injection\\\\real_docker,com.docker.compose.service=backend,com.docker.compose.version=5.8.1,com.docker.compose.oneoff=False,com.docker.compose.project.config_files=D:\\\\VSCodeProjects\\\\HeritageLink\\\\heritagelink\\\\tests\\\\fault_injection\\\\real_docker\\\\docker-compose.p4-16.yml,desktop.docker.io/ports.scheme=v2,desktop.docker.io/ports/8000/tcp=127.0.0.1:18000,com.docker.compose.config-hash=c26a0aa5f62f6402cc198c5a49c4f08233cada2677b96dcbc7811b8a35898587,com.docker.compose.container-number=1,com.docker.compose.depends_on=postgres:service_healthy:false,redis:service_healthy:false,com.docker.compose.image=sha256:7a1aed5a3a45ca917b78222d7d74bcf698dea86158e095c64e8786eeed3698c9\",\"LocalVolumes\":\"0\",\"Mounts\":\"\",\"Name\":\"hl-p4-16-backend-1\",\"Names\":\"hl-p4-16-backend-1\",\"Networks\":\"hl-p4-16_default\",\"Ports\":\"127.0.0.1:18000-\\u003e8000/tcp\",\"Project\":\"hl-p4-16\",\"Publishers\":[{\"URL\":\"127.0.0.1\",\"TargetPort\":8000,\"PublishedPort\":18000,\"Protocol\":\"tcp\"}],\"RunningFor\":\"2 minutes ago\",\"Service\":\"backend\",\"Size\":\"0B\",\"State\":\"running\",\"Status\":\"Up 2 minutes (healthy)\"}\n{\"Command\":\"\\\"docker-entrypoint.s…\\\"\",\"CreatedAt\":\"2026-12-26 13:15:45 +0800 CST\",\"Engine\":\"\",\"ExitCode\":0,\"Health\":\"healthy\",\"ID\":\"297cd8922a08\",\"Image\":\"pgvector/pgvector:pg16\",\"Labels\":\"com.docker.compose.config-hash=ee386d58d527d27b5efe22f3854ed1a8bf6c84793178c6cf9711b34d72007c5b,com.docker.compose.container-number=1,com.docker.compose.image=sha256:e838cd233b5941791bc946b55c6bfc7daa2eaab344941e33345e734908a940d5,com.docker.compose.oneoff=False,com.docker.compose.project.config_files=D:\\\\VSCodeProjects\\\\HeritageLink\\\\heritagelink\\\\tests\\\\fault_injection\\\\real_docker\\\\docker-compose.p4-16.yml,desktop.docker.io/ports/5432/tcp=127.0.0.1:15432,com.docker.compose.depends_on=,com.docker.compose.project=hl-p4-16,com.docker.compose.project.working_dir=D:\\\\VSCodeProjects\\\\HeritageLink\\\\heritagelink\\\\tests\\\\fault_injection\\\\real_docker,com.docker.compose.service=postgres,com.docker.compose.version=5.8.1,desktop.docker.io/ports.scheme=v2\",\"LocalVolumes\":\"1\",\"Mounts\":\"65385392439cda…\",\"Name\":\"hl-p4-16-postgres-1\",\"Names\":\"hl-p4-16-postgres-1\",\"Networks\":\"hl-p4-16_default\",\"Ports\":\"127.0.0.1:15432-\\u003e5432/tcp\",\"Project\":\"hl-p4-16\",\"Publishers\":[{\"URL\":\"127.0.0.1\",\"TargetPort\":5432,\"PublishedPort\":15432,\"Protocol\":\"tcp\"}],\"RunningFor\":\"2 minutes ago\",\"Service\":\"postgres\",\"Size\":\"0B\",\"State\":\"running\",\"Status\":\"Up 11 seconds (healthy)\"}\n{\"Command\":\"\\\"docker-entrypoint.s…\\\"\",\"CreatedAt\":\"2026-12-26 13:15:45 +0800 CST\",\"Engine\":\"\",\"ExitCode\":0,\"Health\":\"healthy\",\"ID\":\"5312e9cade82\",\"Image\":\"redis:7-alpine\",\"Labels\":\"com.docker.compose.config-hash=ed165172564ab58541cbe65abc216422b223bf1468b26293a0d0480ce8748d75,com.docker.compose.image=sha256:e4ee3e03ce8f75471f40937a7c6b2b0e500390b6812fcdf5cb32c01295ded446,com.docker.compose.oneoff=False,com.docker.compose.project=hl-p4-16,com.docker.compose.project.config_files=D:\\\\VSCodeProjects\\\\HeritageLink\\\\heritagelink\\\\tests\\\\fault_injection\\\\real_docker\\\\docker-compose.p4-16.yml,com.docker.compose.project.working_dir=D:\\\\VSCodeProjects\\\\HeritageLink\\\\heritagelink\\\\tests\\\\fault_injection\\\\real_docker,com.docker.compose.service=redis,desktop.docker.io/ports/6379/tcp=127.0.0.1:16379,com.docker.compose.container-number=1,com.docker.compose.depends_on=,com.docker.compose.version=5.8.1,desktop.docker.io/ports.scheme=v2\",\"LocalVolumes\":\"1\",\"Mounts\":\"7ab547c866c0e9…\",\"Name\":\"hl-p4-16-redis-1\",\"Names\":\"hl-p4-16-redis-1\",\"Networks\":\"hl-p4-16_default\",\"Ports\":\"127.0.0.1:16379-\\u003e6379/tcp\",\"Project\":\"hl-p4-16\",\"Publishers\":[{\"URL\":\"127.0.0.1\",\"TargetPort\":6379,\"PublishedPort\":16379,\"Protocol\":\"tcp\"}],\"RunningFor\":\"2 minutes ago\",\"Service\":\"redis\",\"Size\":\"0B\",\"State\":\"running\",\"Status\":\"Up 31 seconds (healthy)\"}\n{\"Command\":\"\\\"python /harness/fi_…\\\"\",\"CreatedAt\":\"2026-12-26 13:15:56 +0800 CST\",\"Engine\":\"\",\"ExitCode\":0,\"Health\":\"\",\"ID\":\"41c2fe66bbec\",\"Image\":\"heritagelink-worker:fi\",\"Labels\":\"com.docker.compose.config-hash=e3e6074c98c3e7c6033b4818e07104682a617897d6ffb3384835067cdd5d394f,com.docker.compose.oneoff=False,com.docker.compose.project.config_files=D:\\\\VSCodeProjects\\\\HeritageLink\\\\heritagelink\\\\tests\\\\fault_injection\\\\real_docker\\\\docker-compose.p4-16.yml,com.docker.compose.project.working_dir=D:\\\\VSCodeProjects\\\\HeritageLink\\\\heritagelink\\\\tests\\\\fault_injection\\\\real_docker,com.docker.compose.version=5.8.1,desktop.docker.io/binds/0/Target=/harness,com.docker.compose.container-number=1,com.docker.compose.depends_on=postgres:service_healthy:false,redis:service_healthy:false,com.docker.compose.image=sha256:c536fd11dc1d04f01c9ae4dd93814cd8cf8fd739c9cb508a68711e2dcb04386f,com.docker.compose.project=hl-p4-16,com.docker.compose.service=worker,desktop.docker.io/binds/0/Source=D:\\\\VSCodeProjects\\\\HeritageLink\\\\heritagelink\\\\tests\\\\fault_injection\\\\real_docker,desktop.docker.io/binds/0/SourceKind=hostFile,desktop.docker.io/ports.scheme=v2\",\"LocalVolumes\":\"0\",\"Mounts\":\"/run/desktop/m…\",\"Name\":\"hl-p4-16-worker-1\",\"Names\":\"hl-p4-16-worker-1\",\"Networks\":\"hl-p4-16_default\",\"Ports\":\"\",\"Project\":\"hl-p4-16\",\"Publishers\":[],\"RunningFor\":\"2 minutes ago\",\"Service\":\"worker\",\"Size\":\"0B\",\"State\":\"running\",\"Status\":\"Up 2 minutes\"}"
+  },
+  "seed": {
+    "user_id": 1,
+    "session_id": 1
+  },
+  "scenarios": [
+    {
+      "scenario": "FI-01 Worker 强制终止与租约到期恢复",
+      "started_at": "2026-12-26T05:16:01Z",
+      "task_id": 1,
+      "published": true,
+      "claimed_running": {
+        "id": 1,
+        "task_type": "fi_probe",
+        "status": "running",
+        "requester_id": 1,
+        "payload": {
+          "tag": "fi01-worker-kill",
+          "sleep": 6
+        },
+        "attempt_count": 1,
+        "max_attempts": 3,
+        "available_at": "2026-12-26T05:16:01.017950+00:00",
+        "lease_expires_at": "2026-12-26T05:17:01.186653+00:00",
+        "heartbeat_at": "2026-12-26T05:16:01.186653+00:00",
+        "worker_id": "p4-16-worker-a",
+        "error_code": null,
+        "error_message": null,
+        "started_at": "2026-12-26T05:16:01.186653+00:00",
+        "finished_at": null,
+        "version": 2,
+        "created_at": "2026-12-26T05:16:01.022479+00:00",
+        "updated_at": "2026-12-26T05:16:01.188016+00:00"
+      },
+      "docker_kill_exit": 0,
+      "killed_at": "2026-12-26T05:16:02Z",
+      "task_after_kill": {
+        "id": 1,
+        "task_type": "fi_probe",
+        "status": "running",
+        "requester_id": 1,
+        "payload": {
+          "tag": "fi01-worker-kill",
+          "sleep": 6
+        },
+        "attempt_count": 1,
+        "max_attempts": 3,
+        "available_at": "2026-12-26T05:16:01.017950+00:00",
+        "lease_expires_at": "2026-12-26T05:17:01.186653+00:00",
+        "heartbeat_at": "2026-12-26T05:16:01.186653+00:00",
+        "worker_id": "p4-16-worker-a",
+        "error_code": null,
+        "error_message": null,
+        "started_at": "2026-12-26T05:16:01.186653+00:00",
+        "finished_at": null,
+        "version": 2,
+        "created_at": "2026-12-26T05:16:01.022479+00:00",
+        "updated_at": "2026-12-26T05:16:01.188016+00:00"
+      },
+      "worker_container_after_kill": {
+        "service": "worker",
+        "container_id": "41c2fe66bbec",
+        "state": "exited",
+        "health": "",
+        "restart_count": "0"
+      },
+      "worker_restarted_at": "2026-12-26T05:16:03Z",
+      "final_task": {
+        "id": 1,
+        "task_type": "fi_probe",
+        "status": "succeeded",
+        "requester_id": 1,
+        "payload": {
+          "tag": "fi01-worker-kill",
+          "sleep": 6
+        },
+        "attempt_count": 2,
+        "max_attempts": 3,
+        "available_at": "2026-12-26T05:16:01.017950+00:00",
+        "lease_expires_at": null,
+        "heartbeat_at": "2026-12-26T05:17:02.048704+00:00",
+        "worker_id": "p4-16-worker-a",
+        "error_code": null,
+        "error_message": null,
+        "started_at": "2026-12-26T05:16:01.186653+00:00",
+        "finished_at": "2026-12-26T05:17:08.077405+00:00",
+        "version": 4,
+        "created_at": "2026-12-26T05:16:01.022479+00:00",
+        "updated_at": "2026-12-26T05:17:08.079135+00:00"
+      },
+      "attempts": [
+        {
+          "attempt_no": 1,
+          "worker_id": "p4-16-worker-a",
+          "status": "failed",
+          "error_code": "LEASE_EXPIRED",
+          "error_message": "租约过期，任务被重新认领",
+          "started_at": "2026-12-26T05:16:01.186653+00:00",
+          "finished_at": "2026-12-26T05:17:02.048704+00:00"
+        },
+        {
+          "attempt_no": 2,
+          "worker_id": "p4-16-worker-a",
+          "status": "succeeded",
+          "error_code": null,
+          "error_message": null,
+          "started_at": "2026-12-26T05:17:02.048704+00:00",
+          "finished_at": "2026-12-26T05:17:08.077405+00:00"
+        }
+      ],
+      "probe_log": [
+        {
+          "id": 1,
+          "task_id": 1,
+          "attempt": 1,
+          "worker_id": "p4-16-worker-a",
+          "event": "started",
+          "payload": {
+            "tag": "fi01-worker-kill",
+            "task_type": "fi_probe"
+          },
+          "created_at": "2026-12-26T05:16:01.200775+00:00"
+        },
+        {
+          "id": 2,
+          "task_id": 1,
+          "attempt": 2,
+          "worker_id": "p4-16-worker-a",
+          "event": "started",
+          "payload": {
+            "tag": "fi01-worker-kill",
+            "task_type": "fi_probe"
+          },
+          "created_at": "2026-12-26T05:17:02.063054+00:00"
+        },
+        {
+          "id": 3,
+          "task_id": 1,
+          "attempt": 2,
+          "worker_id": "p4-16-worker-a",
+          "event": "succeeded",
+          "payload": {
+            "tag": "fi01-worker-kill",
+            "task_type": "fi_probe"
+          },
+          "created_at": "2026-12-26T05:17:08.072806+00:00"
+        }
+      ],
+      "executed_seconds": 67.45
+    },
+    {
+      "scenario": "FI-03 同一任务重复投递至 Redis Streams 只执行一次并安全 ACK",
+      "started_at": "2026-12-26T05:17:09Z",
+      "task_id": 2,
+      "redis_message_ids": [
+        "1798262229279-0",
+        "1798262229281-0"
+      ],
+      "final_task": {
+        "id": 2,
+        "task_type": "fi_probe",
+        "status": "succeeded",
+        "requester_id": 1,
+        "payload": {
+          "tag": "fi03-duplicate",
+          "sleep": 0.5
+        },
+        "attempt_count": 1,
+        "max_attempts": 3,
+        "available_at": "2026-12-26T05:17:09.248693+00:00",
+        "lease_expires_at": null,
+        "heartbeat_at": "2026-12-26T05:17:09.281191+00:00",
+        "worker_id": "p4-16-worker-a",
+        "error_code": null,
+        "error_message": null,
+        "started_at": "2026-12-26T05:17:09.281191+00:00",
+        "finished_at": "2026-12-26T05:17:09.799385+00:00",
+        "version": 3,
+        "created_at": "2026-12-26T05:17:09.257330+00:00",
+        "updated_at": "2026-12-26T05:17:09.800703+00:00"
+      },
+      "attempts": [
+        {
+          "attempt_no": 1,
+          "worker_id": "p4-16-worker-a",
+          "status": "succeeded",
+          "error_code": null,
+          "error_message": null,
+          "started_at": "2026-12-26T05:17:09.281191+00:00",
+          "finished_at": "2026-12-26T05:17:09.799385+00:00"
+        }
+      ],
+      "probe_log": [
+        {
+          "id": 4,
+          "task_id": 2,
+          "attempt": 1,
+          "worker_id": "p4-16-worker-a",
+          "event": "started",
+          "payload": {
+            "tag": "fi03-duplicate",
+            "task_type": "fi_probe"
+          },
+          "created_at": "2026-12-26T05:17:09.290569+00:00"
+        },
+        {
+          "id": 5,
+          "task_id": 2,
+          "attempt": 1,
+          "worker_id": "p4-16-worker-a",
+          "event": "succeeded",
+          "payload": {
+            "tag": "fi03-duplicate",
+            "task_type": "fi_probe"
+          },
+          "created_at": "2026-12-26T05:17:09.796223+00:00"
+        }
+      ],
+      "redis_stream_length": 3,
+      "redis_pending_count": 0,
+      "executed_seconds": 3.39
+    },
+    {
+      "scenario": "FI-04 可重试错误退避至上限转 failed 死信 / 永久错误不重试",
+      "started_at": "2026-12-26T05:17:13Z",
+      "retry": {
+        "task_id": 3,
+        "final_task": {
+          "id": 3,
+          "task_type": "fi_retry",
+          "status": "failed",
+          "requester_id": 1,
+          "payload": {
+            "tag": "fi04-retry"
+          },
+          "attempt_count": 2,
+          "max_attempts": 2,
+          "available_at": "2026-12-26T05:17:18.452828+00:00",
+          "lease_expires_at": null,
+          "heartbeat_at": "2026-12-26T05:17:18.991227+00:00",
+          "worker_id": "p4-16-worker-a",
+          "error_code": "RuntimeError",
+          "error_message": "simulated_dependency_failure",
+          "started_at": "2026-12-26T05:17:13.440353+00:00",
+          "finished_at": "2026-12-26T05:17:19.002799+00:00",
+          "version": 5,
+          "created_at": "2026-12-26T05:17:13.419785+00:00",
+          "updated_at": "2026-12-26T05:17:19.004038+00:00"
+        },
+        "attempts": [
+          {
+            "attempt_no": 1,
+            "worker_id": "p4-16-worker-a",
+            "status": "failed",
+            "error_code": "RuntimeError",
+            "error_message": "simulated_dependency_failure",
+            "started_at": "2026-12-26T05:17:13.440353+00:00",
+            "finished_at": "2026-12-26T05:17:13.452828+00:00"
+          },
+          {
+            "attempt_no": 2,
+            "worker_id": "p4-16-worker-a",
+            "status": "failed",
+            "error_code": "RuntimeError",
+            "error_message": "simulated_dependency_failure",
+            "started_at": "2026-12-26T05:17:18.991227+00:00",
+            "finished_at": "2026-12-26T05:17:19.002799+00:00"
+          }
+        ],
+        "probe_log": [
+          {
+            "id": 6,
+            "task_id": 3,
+            "attempt": 1,
+            "worker_id": "p4-16-worker-a",
+            "event": "error",
+            "payload": {
+              "tag": "fi04-retry",
+              "error": "simulated_dependency_failure",
+              "task_type": "fi_retry"
+            },
+            "created_at": "2026-12-26T05:17:13.449661+00:00"
+          },
+          {
+            "id": 7,
+            "task_id": 3,
+            "attempt": 2,
+            "worker_id": "p4-16-worker-a",
+            "event": "error",
+            "payload": {
+              "tag": "fi04-retry",
+              "error": "simulated_dependency_failure",
+              "task_type": "fi_retry"
+            },
+            "created_at": "2026-12-26T05:17:18.999566+00:00"
+          }
+        ]
+      },
+      "permanent": {
+        "task_id": 4,
+        "final_task": {
+          "id": 4,
+          "task_type": "fi_perm",
+          "status": "failed",
+          "requester_id": 1,
+          "payload": {
+            "tag": "fi04-permanent"
+          },
+          "attempt_count": 1,
+          "max_attempts": 3,
+          "available_at": "2026-12-26T05:17:19.232669+00:00",
+          "lease_expires_at": null,
+          "heartbeat_at": "2026-12-26T05:17:19.257023+00:00",
+          "worker_id": "p4-16-worker-a",
+          "error_code": "PERMANENT_BAD_INPUT",
+          "error_message": "模拟永久失败（不重试）",
+          "started_at": "2026-12-26T05:17:19.257023+00:00",
+          "finished_at": "2026-12-26T05:17:19.269655+00:00",
+          "version": 3,
+          "created_at": "2026-12-26T05:17:19.235817+00:00",
+          "updated_at": "2026-12-26T05:17:19.270755+00:00"
+        },
+        "attempts": [
+          {
+            "attempt_no": 1,
+            "worker_id": "p4-16-worker-a",
+            "status": "failed",
+            "error_code": "PERMANENT_BAD_INPUT",
+            "error_message": "模拟永久失败（不重试）",
+            "started_at": "2026-12-26T05:17:19.257023+00:00",
+            "finished_at": "2026-12-26T05:17:19.269655+00:00"
+          }
+        ],
+        "probe_log": [
+          {
+            "id": 8,
+            "task_id": 4,
+            "attempt": 1,
+            "worker_id": "p4-16-worker-a",
+            "event": "error",
+            "payload": {
+              "tag": "fi04-permanent",
+              "error": "PERMANENT_BAD_INPUT",
+              "task_type": "fi_perm"
+            },
+            "created_at": "2026-12-26T05:17:19.266691+00:00"
+          }
+        ]
+      },
+      "executed_seconds": 6.3
+    },
+    {
+      "scenario": "FI-02 Redis 停写/不可用：入队失败任务保持 queued，运行中的 Worker 经 PostgreSQL 轮询补投并在 Redis 恢复后继续消费",
+      "started_at": "2026-12-26T05:17:20Z",
+      "redis_write_stop": {
+        "publish_error": "ResponseError: NOREPLICAS Not enough good replicas to write.",
+        "task_while_write_stopped": {
+          "id": 5,
+          "task_type": "fi_probe",
+          "status": "queued",
+          "requester_id": 1,
+          "payload": {
+            "tag": "fi02-redis-write-stop",
+            "sleep": 0.2
+          },
+          "attempt_count": 0,
+          "max_attempts": 3,
+          "available_at": "2026-12-26T05:17:20.930152+00:00",
+          "lease_expires_at": null,
+          "heartbeat_at": null,
+          "worker_id": null,
+          "error_code": null,
+          "error_message": null,
+          "started_at": null,
+          "finished_at": null,
+          "version": 1,
+          "created_at": "2026-12-26T05:17:20.933420+00:00",
+          "updated_at": "2026-12-26T05:17:20.933420+00:00"
+        },
+        "final_task": {
+          "id": 5,
+          "task_type": "fi_probe",
+          "status": "succeeded",
+          "requester_id": 1,
+          "payload": {
+            "tag": "fi02-redis-write-stop",
+            "sleep": 0.2
+          },
+          "attempt_count": 1,
+          "max_attempts": 3,
+          "available_at": "2026-12-26T05:17:20.930152+00:00",
+          "lease_expires_at": null,
+          "heartbeat_at": "2026-12-26T05:17:21.331980+00:00",
+          "worker_id": "p4-16-worker-a",
+          "error_code": null,
+          "error_message": null,
+          "started_at": "2026-12-26T05:17:21.331980+00:00",
+          "finished_at": "2026-12-26T05:17:21.550697+00:00",
+          "version": 3,
+          "created_at": "2026-12-26T05:17:20.933420+00:00",
+          "updated_at": "2026-12-26T05:17:21.551542+00:00"
+        },
+        "attempts": [
+          {
+            "attempt_no": 1,
+            "worker_id": "p4-16-worker-a",
+            "status": "succeeded",
+            "error_code": null,
+            "error_message": null,
+            "started_at": "2026-12-26T05:17:21.331980+00:00",
+            "finished_at": "2026-12-26T05:17:21.550697+00:00"
+          }
+        ],
+        "probe_log": [
+          {
+            "id": 9,
+            "task_id": 5,
+            "attempt": 1,
+            "worker_id": "p4-16-worker-a",
+            "event": "started",
+            "payload": {
+              "tag": "fi02-redis-write-stop",
+              "task_type": "fi_probe"
+            },
+            "created_at": "2026-12-26T05:17:21.342868+00:00"
+          },
+          {
+            "id": 10,
+            "task_id": 5,
+            "attempt": 1,
+            "worker_id": "p4-16-worker-a",
+            "event": "succeeded",
+            "payload": {
+              "tag": "fi02-redis-write-stop",
+              "task_type": "fi_probe"
+            },
+            "created_at": "2026-12-26T05:17:21.548103+00:00"
+          }
+        ]
+      },
+      "redis_outage": {
+        "health_while_redis_down": {
+          "live_status": 200,
+          "live_body": {
+            "status": "ok"
+          },
+          "ready_status": 200,
+          "ready_body": {
+            "status": "ok",
+            "checks": {
+              "database": "ok"
+            }
+          }
+        },
+        "redis_state_when_down": {
+          "service": "redis",
+          "container_id": "5312e9cade82",
+          "state": "exited",
+          "health": "unhealthy",
+          "restart_count": "0"
+        },
+        "publish_error": "ConnectionError: Error 10061 connecting to 127.0.0.1:16379. Connect call failed ('127.0.0.1', 16379).",
+        "task_after_publish_failure": {
+          "id": 6,
+          "task_type": "fi_probe",
+          "status": "queued",
+          "requester_id": 1,
+          "payload": {
+            "tag": "fi02-redis-outage",
+            "sleep": 0.2
+          },
+          "attempt_count": 0,
+          "max_attempts": 3,
+          "available_at": "2026-12-26T05:17:23.956988+00:00",
+          "lease_expires_at": null,
+          "heartbeat_at": null,
+          "worker_id": null,
+          "error_code": null,
+          "error_message": null,
+          "started_at": null,
+          "finished_at": null,
+          "version": 1,
+          "created_at": "2026-12-26T05:17:23.960397+00:00",
+          "updated_at": "2026-12-26T05:17:23.960397+00:00"
+        },
+        "final_task": {
+          "id": 6,
+          "task_type": "fi_probe",
+          "status": "succeeded",
+          "requester_id": 1,
+          "payload": {
+            "tag": "fi02-redis-outage",
+            "sleep": 0.2
+          },
+          "attempt_count": 1,
+          "max_attempts": 3,
+          "available_at": "2026-12-26T05:17:23.956988+00:00",
+          "lease_expires_at": null,
+          "heartbeat_at": "2026-12-26T05:17:28.241319+00:00",
+          "worker_id": "p4-16-worker-a",
+          "error_code": null,
+          "error_message": null,
+          "started_at": "2026-12-26T05:17:28.241319+00:00",
+          "finished_at": "2026-12-26T05:17:28.461672+00:00",
+          "version": 3,
+          "created_at": "2026-12-26T05:17:23.960397+00:00",
+          "updated_at": "2026-12-26T05:17:28.463061+00:00"
+        },
+        "attempts": [
+          {
+            "attempt_no": 1,
+            "worker_id": "p4-16-worker-a",
+            "status": "succeeded",
+            "error_code": null,
+            "error_message": null,
+            "started_at": "2026-12-26T05:17:28.241319+00:00",
+            "finished_at": "2026-12-26T05:17:28.461672+00:00"
+          }
+        ],
+        "probe_log": [
+          {
+            "id": 11,
+            "task_id": 6,
+            "attempt": 1,
+            "worker_id": "p4-16-worker-a",
+            "event": "started",
+            "payload": {
+              "tag": "fi02-redis-outage",
+              "task_type": "fi_probe"
+            },
+            "created_at": "2026-12-26T05:17:28.251905+00:00"
+          },
+          {
+            "id": 12,
+            "task_id": 6,
+            "attempt": 1,
+            "worker_id": "p4-16-worker-a",
+            "event": "succeeded",
+            "payload": {
+              "tag": "fi02-redis-outage",
+              "task_type": "fi_probe"
+            },
+            "created_at": "2026-12-26T05:17:28.457745+00:00"
+          }
+        ],
+        "worker_container_before": {
+          "service": "worker",
+          "container_id": "41c2fe66bbec",
+          "state": "running",
+          "health": "",
+          "restart_count": "0"
+        },
+        "worker_container_after": {
+          "service": "worker",
+          "container_id": "41c2fe66bbec",
+          "state": "running",
+          "health": "",
+          "restart_count": "0"
+        },
+        "redis_state_still_down_during_recovery": {
+          "service": "redis",
+          "container_id": "5312e9cade82",
+          "state": "exited",
+          "health": "unhealthy",
+          "restart_count": "0"
+        },
+        "worker_log_tail": "r-1  |   File \"/usr/local/lib/python3.12/site-packages/redis/commands/core.py\", line 8966, in _record_and_return\nworker-1  |     actual_response = await response\nworker-1  |                       ^^^^^^^^^^^^^^\nworker-1  |   File \"/usr/local/lib/python3.12/site-packages/redis/asyncio/client.py\", line 979, in execute_command\nworker-1  |     conn = self.connection or await pool.get_connection()\nworker-1  |                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^\nworker-1  |   File \"/usr/local/lib/python3.12/site-packages/redis/utils.py\", line 365, in async_wrapper\nworker-1  |     return await func(*args, **kwargs)\nworker-1  |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^\nworker-1  |   File \"/usr/local/lib/python3.12/site-packages/redis/asyncio/connection.py\", line 3340, in get_connection\nworker-1  |     await self.ensure_connection(connection)\nworker-1  |   File \"/usr/local/lib/python3.12/site-packages/redis/asyncio/connection.py\", line 3381, in ensure_connection\nworker-1  |     await connection.connect()\nworker-1  |   File \"/usr/local/lib/python3.12/site-packages/redis/asyncio/connection.py\", line 1075, in connect\nworker-1  |     await self.retry.call_with_retry(\nworker-1  |   File \"/usr/local/lib/python3.12/site-packages/redis/asyncio/retry.py\", line 94, in call_with_retry\nworker-1  |     raise error\nworker-1  |   File \"/usr/local/lib/python3.12/site-packages/redis/asyncio/retry.py\", line 74, in call_with_retry\nworker-1  |     return await do()\nworker-1  |            ^^^^^^^^^^\nworker-1  |   File \"/usr/local/lib/python3.12/site-packages/redis/asyncio/connection.py\", line 1137, in connect_check_health\nworker-1  |     raise conn_error from e\nworker-1  | redis.exceptions.ConnectionError: Error -2 connecting to redis:6379. Name or service not known.\nworker-1  | {\"ts\": \"2026-12-26T05:17:28.249823+00:00\", \"event\": \"task_event\", \"progress_event\": \"claimed\", \"task_id\": 6, \"task_type\": \"fi_probe\", \"status\": \"running\", \"attempt\": 1, \"error_code\": null}\nworker-1  | {\"ts\": \"2026-12-26T05:17:28.255423+00:00\", \"event\": \"probe_event\", \"task_id\": 6, \"attempt\": 1, \"probe_event\": \"started\", \"tag\": \"fi02-redis-outage\"}\nworker-1  | {\"ts\": \"2026-12-26T05:17:28.461419+00:00\", \"event\": \"probe_event\", \"task_id\": 6, \"attempt\": 1, \"probe_event\": \"succeeded\", \"tag\": \"fi02-redis-outage\"}\nworker-1  | {\"ts\": \"2026-12-26T05:17:28.476630+00:00\", \"event\": \"task_event\", \"progress_event\": \"succeeded\", \"task_id\": 6, \"task_type\": \"fi_probe\", \"status\": \"succeeded\", \"attempt\": 1, \"error_code\": null}\n",
+        "worker_loop_error_logged": false
+      },
+      "after_redis_recovered": {
+        "task_id": 7,
+        "published": true,
+        "final_task": {
+          "id": 7,
+          "task_type": "fi_probe",
+          "status": "succeeded",
+          "requester_id": 1,
+          "payload": {
+            "tag": "fi02-after-redis-recovered",
+            "sleep": 0.2
+          },
+          "attempt_count": 1,
+          "max_attempts": 3,
+          "available_at": "2026-12-26T05:17:37.169412+00:00",
+          "lease_expires_at": null,
+          "heartbeat_at": "2026-12-26T05:17:37.197754+00:00",
+          "worker_id": "p4-16-worker-a",
+          "error_code": null,
+          "error_message": null,
+          "started_at": "2026-12-26T05:17:37.197754+00:00",
+          "finished_at": "2026-12-26T05:17:37.415818+00:00",
+          "version": 3,
+          "created_at": "2026-12-26T05:17:37.173436+00:00",
+          "updated_at": "2026-12-26T05:17:37.416781+00:00"
+        },
+        "redis_pending_count": 0
+      },
+      "executed_seconds": 18.67
+    },
+    {
+      "scenario": "FI-09 数据库不可用：存活探针 200 / 就绪探针 503，进程不崩溃；恢复后可继续处理任务",
+      "started_at": "2026-12-26T05:17:40Z",
+      "health_while_db_down": {
+        "live_status": 200,
+        "live_body": {
+          "status": "ok"
+        },
+        "ready_status": 503,
+        "ready_body": {
+          "status": "unavailable",
+          "checks": {
+            "database": "unreachable"
+          }
+        }
+      },
+      "worker_container_while_db_down": {
+        "service": "worker",
+        "container_id": "41c2fe66bbec",
+        "state": "running",
+        "health": "",
+        "restart_count": "0"
+      },
+      "backend_container_while_db_down": {
+        "service": "backend",
+        "container_id": "4f87d911873a",
+        "state": "running",
+        "health": "healthy",
+        "restart_count": "0"
+      },
+      "worker_log_tail": "ct(*cargs, **cparams)  # type: ignore[no-any-return]  # NOQA: E501\nworker-1  |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nworker-1  |   File \"/usr/local/lib/python3.12/site-packages/sqlalchemy/dialects/postgresql/psycopg.py\", line 761, in connect\nworker-1  |     return await_(\nworker-1  |            ^^^^^^^\nworker-1  |   File \"/usr/local/lib/python3.12/site-packages/sqlalchemy/util/concurrency.py\", line 171, in await_\nworker-1  |     return current.parent.switch(awaitable)  # type: ignore[no-any-return]\nworker-1  |            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nworker-1  |   File \"/usr/local/lib/python3.12/site-packages/sqlalchemy/util/concurrency.py\", line 209, in greenlet_spawn\nworker-1  |     value = await result\nworker-1  |             ^^^^^^^^^^^^\nworker-1  |   File \"/usr/local/lib/python3.12/site-packages/sqlalchemy/connectors/asyncio.py\", line 396, in create\nworker-1  |     cls._handle_exception_no_connection(dbapi, error)\nworker-1  |   File \"/usr/local/lib/python3.12/site-packages/sqlalchemy/connectors/asyncio.py\", line 427, in _handle_exception_no_connection\nworker-1  |     raise error.with_traceback(exc_info[2])\nworker-1  |   File \"/usr/local/lib/python3.12/site-packages/sqlalchemy/connectors/asyncio.py\", line 394, in create\nworker-1  |     connection = await connection_awaitable\nworker-1  |                  ^^^^^^^^^^^^^^^^^^^^^^^^^^\nworker-1  |   File \"/usr/local/lib/python3.12/site-packages/psycopg/connection_async.py\", line 117, in connect\nworker-1  |     attempts = await conninfo_attempts_async(params)\nworker-1  |                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^\nworker-1  |   File \"/usr/local/lib/python3.12/site-packages/psycopg/_conninfo_attempts_async.py\", line 53, in conninfo_attempts_async\nworker-1  |     raise last_exc\nworker-1  | sqlalchemy.exc.OperationalError: (psycopg.OperationalError) failed to resolve host 'postgres': [Errno -2] Name or service not known\nworker-1  | (Background on this error at: https://sqlalche.me/e/21/e3q8)\n",
+      "backend_log_tail": " - \"GET /health/live HTTP/1.1\" 200 OK\nbackend-1  | INFO:     172.18.0.1:34942 - \"GET /health/ready HTTP/1.1\" 200 OK\nbackend-1  | INFO:     127.0.0.1:59730 - \"GET /health/live HTTP/1.1\" 200 OK\nbackend-1  | INFO:     127.0.0.1:59738 - \"GET /health/live HTTP/1.1\" 200 OK\nbackend-1  | INFO:     127.0.0.1:59740 - \"GET /health/live HTTP/1.1\" 200 OK\nbackend-1  | INFO:     127.0.0.1:54946 - \"GET /health/live HTTP/1.1\" 200 OK\nbackend-1  | INFO:     127.0.0.1:54950 - \"GET /health/live HTTP/1.1\" 200 OK\nbackend-1  | INFO:     127.0.0.1:54954 - \"GET /health/live HTTP/1.1\" 200 OK\nbackend-1  | INFO:     127.0.0.1:54958 - \"GET /health/live HTTP/1.1\" 200 OK\nbackend-1  | INFO:     127.0.0.1:41432 - \"GET /health/live HTTP/1.1\" 200 OK\nbackend-1  | INFO:     172.18.0.1:52596 - \"GET /health/live HTTP/1.1\" 200 OK\nbackend-1  | INFO:     127.0.0.1:41444 - \"GET /health/live HTTP/1.1\" 200 OK\nbackend-1  | INFO:     172.18.0.1:52596 - \"GET /health/ready HTTP/1.1\" 503 Service Unavailable\nbackend-1  | INFO:     127.0.0.1:41460 - \"GET /health/live HTTP/1.1\" 200 OK\nbackend-1  | INFO:     127.0.0.1:41464 - \"GET /health/live HTTP/1.1\" 200 OK\nbackend-1  | INFO:     127.0.0.1:49538 - \"GET /health/live HTTP/1.1\" 200 OK\n",
+      "health_after_recovery": {
+        "live_status": 200,
+        "live_body": {
+          "status": "ok"
+        },
+        "ready_status": 200,
+        "ready_body": {
+          "status": "ok",
+          "checks": {
+            "database": "ok"
+          }
+        }
+      },
+      "recovered_task": {
+        "task_id": 8,
+        "published": true,
+        "final_task": {
+          "id": 8,
+          "task_type": "fi_probe",
+          "status": "succeeded",
+          "requester_id": 1,
+          "payload": {
+            "tag": "fi09-after-db-recovered",
+            "sleep": 0.2
+          },
+          "attempt_count": 1,
+          "max_attempts": 3,
+          "available_at": "2026-12-26T05:17:59.513759+00:00",
+          "lease_expires_at": null,
+          "heartbeat_at": "2026-12-26T05:17:59.561470+00:00",
+          "worker_id": "p4-16-worker-a",
+          "error_code": null,
+          "error_message": null,
+          "started_at": "2026-12-26T05:17:59.561470+00:00",
+          "finished_at": "2026-12-26T05:17:59.781028+00:00",
+          "version": 3,
+          "created_at": "2026-12-26T05:17:59.535595+00:00",
+          "updated_at": "2026-12-26T05:17:59.782003+00:00"
+        },
+        "attempts": [
+          {
+            "attempt_no": 1,
+            "worker_id": "p4-16-worker-a",
+            "status": "succeeded",
+            "error_code": null,
+            "error_message": null,
+            "started_at": "2026-12-26T05:17:59.561470+00:00",
+            "finished_at": "2026-12-26T05:17:59.781028+00:00"
+          }
+        ],
+        "probe_log": [
+          {
+            "id": 15,
+            "task_id": 8,
+            "attempt": 1,
+            "worker_id": "p4-16-worker-a",
+            "event": "started",
+            "payload": {
+              "tag": "fi09-after-db-recovered",
+              "task_type": "fi_probe"
+            },
+            "created_at": "2026-12-26T05:17:59.572697+00:00"
+          },
+          {
+            "id": 16,
+            "task_id": 8,
+            "attempt": 1,
+            "worker_id": "p4-16-worker-a",
+            "event": "succeeded",
+            "payload": {
+              "tag": "fi09-after-db-recovered",
+              "task_type": "fi_probe"
+            },
+            "created_at": "2026-12-26T05:17:59.778039+00:00"
+          }
+        ]
+      },
+      "executed_seconds": 19.88
+    },
+    {
+      "scenario": "WebSocket 断线重连：新票据 + after_sequence 补发断线期间事件，旧票据一次性拒绝",
+      "started_at": "2026-12-26T05:18:01Z",
+      "session_id": 1,
+      "published_sequences": [
+        1,
+        2,
+        3
+      ],
+      "ticket1_status": 200,
+      "first_connection_events": [
+        {
+          "sequence": 1,
+          "type": "progress",
+          "current_step": "P4-16 事件一"
+        },
+        {
+          "sequence": 2,
+          "type": "progress",
+          "current_step": "P4-16 事件二"
+        }
+      ],
+      "resumed_events": [
+        {
+          "sequence": 3,
+          "type": "progress",
+          "current_step": "P4-16 断线期间事件三"
+        }
+      ],
+      "ticket_reuse_attempt": {
+        "rejected": true,
+        "close_code": 4401,
+        "error": "ConnectionClosedError"
+      },
+      "executed_seconds": 1.44
+    }
+  ],
+  "database_snapshot": {
+    "async_tasks": [
+      {
+        "id": 1,
+        "task_type": "fi_probe",
+        "status": "succeeded",
+        "attempt_count": 2,
+        "max_attempts": 3,
+        "worker_id": "p4-16-worker-a",
+        "error_code": null,
+        "started_at": "2026-12-26T05:16:01.186653+00:00",
+        "finished_at": "2026-12-26T05:17:08.077405+00:00",
+        "created_at": "2026-12-26T05:16:01.022479+00:00"
+      },
+      {
+        "id": 2,
+        "task_type": "fi_probe",
+        "status": "succeeded",
+        "attempt_count": 1,
+        "max_attempts": 3,
+        "worker_id": "p4-16-worker-a",
+        "error_code": null,
+        "started_at": "2026-12-26T05:17:09.281191+00:00",
+        "finished_at": "2026-12-26T05:17:09.799385+00:00",
+        "created_at": "2026-12-26T05:17:09.257330+00:00"
+      },
+      {
+        "id": 3,
+        "task_type": "fi_retry",
+        "status": "failed",
+        "attempt_count": 2,
+        "max_attempts": 2,
+        "worker_id": "p4-16-worker-a",
+        "error_code": "RuntimeError",
+        "started_at": "2026-12-26T05:17:13.440353+00:00",
+        "finished_at": "2026-12-26T05:17:19.002799+00:00",
+        "created_at": "2026-12-26T05:17:13.419785+00:00"
+      },
+      {
+        "id": 4,
+        "task_type": "fi_perm",
+        "status": "failed",
+        "attempt_count": 1,
+        "max_attempts": 3,
+        "worker_id": "p4-16-worker-a",
+        "error_code": "PERMANENT_BAD_INPUT",
+        "started_at": "2026-12-26T05:17:19.257023+00:00",
+        "finished_at": "2026-12-26T05:17:19.269655+00:00",
+        "created_at": "2026-12-26T05:17:19.235817+00:00"
+      },
+      {
+        "id": 5,
+        "task_type": "fi_probe",
+        "status": "succeeded",
+        "attempt_count": 1,
+        "max_attempts": 3,
+        "worker_id": "p4-16-worker-a",
+        "error_code": null,
+        "started_at": "2026-12-26T05:17:21.331980+00:00",
+        "finished_at": "2026-12-26T05:17:21.550697+00:00",
+        "created_at": "2026-12-26T05:17:20.933420+00:00"
+      },
+      {
+        "id": 6,
+        "task_type": "fi_probe",
+        "status": "succeeded",
+        "attempt_count": 1,
+        "max_attempts": 3,
+        "worker_id": "p4-16-worker-a",
+        "error_code": null,
+        "started_at": "2026-12-26T05:17:28.241319+00:00",
+        "finished_at": "2026-12-26T05:17:28.461672+00:00",
+        "created_at": "2026-12-26T05:17:23.960397+00:00"
+      },
+      {
+        "id": 7,
+        "task_type": "fi_probe",
+        "status": "succeeded",
+        "attempt_count": 1,
+        "max_attempts": 3,
+        "worker_id": "p4-16-worker-a",
+        "error_code": null,
+        "started_at": "2026-12-26T05:17:37.197754+00:00",
+        "finished_at": "2026-12-26T05:17:37.415818+00:00",
+        "created_at": "2026-12-26T05:17:37.173436+00:00"
+      },
+      {
+        "id": 8,
+        "task_type": "fi_probe",
+        "status": "succeeded",
+        "attempt_count": 1,
+        "max_attempts": 3,
+        "worker_id": "p4-16-worker-a",
+        "error_code": null,
+        "started_at": "2026-12-26T05:17:59.561470+00:00",
+        "finished_at": "2026-12-26T05:17:59.781028+00:00",
+        "created_at": "2026-12-26T05:17:59.535595+00:00"
+      }
+    ],
+    "async_task_attempts": [
+      {
+        "task_id": 1,
+        "attempt_no": 1,
+        "worker_id": "p4-16-worker-a",
+        "status": "failed",
+        "error_code": "LEASE_EXPIRED",
+        "error_message": "租约过期，任务被重新认领",
+        "started_at": "2026-12-26T05:16:01.186653+00:00",
+        "finished_at": "2026-12-26T05:17:02.048704+00:00"
+      },
+      {
+        "task_id": 1,
+        "attempt_no": 2,
+        "worker_id": "p4-16-worker-a",
+        "status": "succeeded",
+        "error_code": null,
+        "error_message": null,
+        "started_at": "2026-12-26T05:17:02.048704+00:00",
+        "finished_at": "2026-12-26T05:17:08.077405+00:00"
+      },
+      {
+        "task_id": 2,
+        "attempt_no": 1,
+        "worker_id": "p4-16-worker-a",
+        "status": "succeeded",
+        "error_code": null,
+        "error_message": null,
+        "started_at": "2026-12-26T05:17:09.281191+00:00",
+        "finished_at": "2026-12-26T05:17:09.799385+00:00"
+      },
+      {
+        "task_id": 3,
+        "attempt_no": 1,
+        "worker_id": "p4-16-worker-a",
+        "status": "failed",
+        "error_code": "RuntimeError",
+        "error_message": "simulated_dependency_failure",
+        "started_at": "2026-12-26T05:17:13.440353+00:00",
+        "finished_at": "2026-12-26T05:17:13.452828+00:00"
+      },
+      {
+        "task_id": 3,
+        "attempt_no": 2,
+        "worker_id": "p4-16-worker-a",
+        "status": "failed",
+        "error_code": "RuntimeError",
+        "error_message": "simulated_dependency_failure",
+        "started_at": "2026-12-26T05:17:18.991227+00:00",
+        "finished_at": "2026-12-26T05:17:19.002799+00:00"
+      },
+      {
+        "task_id": 4,
+        "attempt_no": 1,
+        "worker_id": "p4-16-worker-a",
+        "status": "failed",
+        "error_code": "PERMANENT_BAD_INPUT",
+        "error_message": "模拟永久失败（不重试）",
+        "started_at": "2026-12-26T05:17:19.257023+00:00",
+        "finished_at": "2026-12-26T05:17:19.269655+00:00"
+      },
+      {
+        "task_id": 5,
+        "attempt_no": 1,
+        "worker_id": "p4-16-worker-a",
+        "status": "succeeded",
+        "error_code": null,
+        "error_message": null,
+        "started_at": "2026-12-26T05:17:21.331980+00:00",
+        "finished_at": "2026-12-26T05:17:21.550697+00:00"
+      },
+      {
+        "task_id": 6,
+        "attempt_no": 1,
+        "worker_id": "p4-16-worker-a",
+        "status": "succeeded",
+        "error_code": null,
+        "error_message": null,
+        "started_at": "2026-12-26T05:17:28.241319+00:00",
+        "finished_at": "2026-12-26T05:17:28.461672+00:00"
+      },
+      {
+        "task_id": 7,
+        "attempt_no": 1,
+        "worker_id": "p4-16-worker-a",
+        "status": "succeeded",
+        "error_code": null,
+        "error_message": null,
+        "started_at": "2026-12-26T05:17:37.197754+00:00",
+        "finished_at": "2026-12-26T05:17:37.415818+00:00"
+      },
+      {
+        "task_id": 8,
+        "attempt_no": 1,
+        "worker_id": "p4-16-worker-a",
+        "status": "succeeded",
+        "error_code": null,
+        "error_message": null,
+        "started_at": "2026-12-26T05:17:59.561470+00:00",
+        "finished_at": "2026-12-26T05:17:59.781028+00:00"
+      }
+    ],
+    "fi_probe_log": [
+      {
+        "id": 1,
+        "task_id": 1,
+        "attempt": 1,
+        "worker_id": "p4-16-worker-a",
+        "event": "started",
+        "payload": {
+          "tag": "fi01-worker-kill",
+          "task_type": "fi_probe"
+        },
+        "created_at": "2026-12-26T05:16:01.200775+00:00"
+      },
+      {
+        "id": 2,
+        "task_id": 1,
+        "attempt": 2,
+        "worker_id": "p4-16-worker-a",
+        "event": "started",
+        "payload": {
+          "tag": "fi01-worker-kill",
+          "task_type": "fi_probe"
+        },
+        "created_at": "2026-12-26T05:17:02.063054+00:00"
+      },
+      {
+        "id": 3,
+        "task_id": 1,
+        "attempt": 2,
+        "worker_id": "p4-16-worker-a",
+        "event": "succeeded",
+        "payload": {
+          "tag": "fi01-worker-kill",
+          "task_type": "fi_probe"
+        },
+        "created_at": "2026-12-26T05:17:08.072806+00:00"
+      },
+      {
+        "id": 4,
+        "task_id": 2,
+        "attempt": 1,
+        "worker_id": "p4-16-worker-a",
+        "event": "started",
+        "payload": {
+          "tag": "fi03-duplicate",
+          "task_type": "fi_probe"
+        },
+        "created_at": "2026-12-26T05:17:09.290569+00:00"
+      },
+      {
+        "id": 5,
+        "task_id": 2,
+        "attempt": 1,
+        "worker_id": "p4-16-worker-a",
+        "event": "succeeded",
+        "payload": {
+          "tag": "fi03-duplicate",
+          "task_type": "fi_probe"
+        },
+        "created_at": "2026-12-26T05:17:09.796223+00:00"
+      },
+      {
+        "id": 6,
+        "task_id": 3,
+        "attempt": 1,
+        "worker_id": "p4-16-worker-a",
+        "event": "error",
+        "payload": {
+          "tag": "fi04-retry",
+          "error": "simulated_dependency_failure",
+          "task_type": "fi_retry"
+        },
+        "created_at": "2026-12-26T05:17:13.449661+00:00"
+      },
+      {
+        "id": 7,
+        "task_id": 3,
+        "attempt": 2,
+        "worker_id": "p4-16-worker-a",
+        "event": "error",
+        "payload": {
+          "tag": "fi04-retry",
+          "error": "simulated_dependency_failure",
+          "task_type": "fi_retry"
+        },
+        "created_at": "2026-12-26T05:17:18.999566+00:00"
+      },
+      {
+        "id": 8,
+        "task_id": 4,
+        "attempt": 1,
+        "worker_id": "p4-16-worker-a",
+        "event": "error",
+        "payload": {
+          "tag": "fi04-permanent",
+          "error": "PERMANENT_BAD_INPUT",
+          "task_type": "fi_perm"
+        },
+        "created_at": "2026-12-26T05:17:19.266691+00:00"
+      },
+      {
+        "id": 9,
+        "task_id": 5,
+        "attempt": 1,
+        "worker_id": "p4-16-worker-a",
+        "event": "started",
+        "payload": {
+          "tag": "fi02-redis-write-stop",
+          "task_type": "fi_probe"
+        },
+        "created_at": "2026-12-26T05:17:21.342868+00:00"
+      },
+      {
+        "id": 10,
+        "task_id": 5,
+        "attempt": 1,
+        "worker_id": "p4-16-worker-a",
+        "event": "succeeded",
+        "payload": {
+          "tag": "fi02-redis-write-stop",
+          "task_type": "fi_probe"
+        },
+        "created_at": "2026-12-26T05:17:21.548103+00:00"
+      },
+      {
+        "id": 11,
+        "task_id": 6,
+        "attempt": 1,
+        "worker_id": "p4-16-worker-a",
+        "event": "started",
+        "payload": {
+          "tag": "fi02-redis-outage",
+          "task_type": "fi_probe"
+        },
+        "created_at": "2026-12-26T05:17:28.251905+00:00"
+      },
+      {
+        "id": 12,
+        "task_id": 6,
+        "attempt": 1,
+        "worker_id": "p4-16-worker-a",
+        "event": "succeeded",
+        "payload": {
+          "tag": "fi02-redis-outage",
+          "task_type": "fi_probe"
+        },
+        "created_at": "2026-12-26T05:17:28.457745+00:00"
+      },
+      {
+        "id": 13,
+        "task_id": 7,
+        "attempt": 1,
+        "worker_id": "p4-16-worker-a",
+        "event": "started",
+        "payload": {
+          "tag": "fi02-after-redis-recovered",
+          "task_type": "fi_probe"
+        },
+        "created_at": "2026-12-26T05:17:37.208537+00:00"
+      },
+      {
+        "id": 14,
+        "task_id": 7,
+        "attempt": 1,
+        "worker_id": "p4-16-worker-a",
+        "event": "succeeded",
+        "payload": {
+          "tag": "fi02-after-redis-recovered",
+          "task_type": "fi_probe"
+        },
+        "created_at": "2026-12-26T05:17:37.413223+00:00"
+      },
+      {
+        "id": 15,
+        "task_id": 8,
+        "attempt": 1,
+        "worker_id": "p4-16-worker-a",
+        "event": "started",
+        "payload": {
+          "tag": "fi09-after-db-recovered",
+          "task_type": "fi_probe"
+        },
+        "created_at": "2026-12-26T05:17:59.572697+00:00"
+      },
+      {
+        "id": 16,
+        "task_id": 8,
+        "attempt": 1,
+        "worker_id": "p4-16-worker-a",
+        "event": "succeeded",
+        "payload": {
+          "tag": "fi09-after-db-recovered",
+          "task_type": "fi_probe"
+        },
+        "created_at": "2026-12-26T05:17:59.778039+00:00"
+      }
+    ]
+  }
+}
