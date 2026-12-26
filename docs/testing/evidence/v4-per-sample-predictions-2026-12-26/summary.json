@@ -1,0 +1,664 @@
+{
+  "model_version": "efficientnet_b0_se-v4",
+  "weights_dir": "model\\artifacts\\weights",
+  "weights_manifest": {
+    "model_version": "efficientnet_b0_se-v4",
+    "style_head_trained": true,
+    "best_epoch": 9,
+    "best_val_accuracy": 0.8519,
+    "files": {
+      "efficientnet_b0_se.onnx": "7f67d1fc38dbd11aaae07a0feaf792305138a5bcb4d65ad84adea34ca73982b8",
+      "efficientnet_b0_se.pt": "0658834ec1cf350988004cb78c23f385363e21a50369aa948639e4637bb21c89"
+    }
+  },
+  "dataset_manifest": "data\\releases\\2026-12-26",
+  "confidence_definition": {
+    "confidence": "API/inference 口径：按工艺头预测结果路由到对应子类分类器后 softmax 子类条件概率的最大值（与 /infer 的 sub_confidence 一致）",
+    "joint_confidence": "评估口径：完整 4 类联合概率 P(工艺大类)×P(子类|工艺大类) 中预测子类的概率（与 evaluate.py Top-1 口径一致）",
+    "bins": {
+      "lt_0.6": "< 0.6",
+      "0.6_to_0.8": "0.6 <= c < 0.8",
+      "ge_0.8": ">= 0.8"
+    }
+  },
+  "splits": {
+    "test": {
+      "split": "test",
+      "sample_count": 81,
+      "api_conditional": {
+        "correct_count": 66,
+        "accuracy": 0.8148,
+        "confidence_bins": {
+          "lt_0.6": {
+            "count": 4,
+            "sample_ids": [
+              "embroidery-su_xiu-2f44bc88bd3c",
+              "embroidery-xiang_xiu-0f4350222e83",
+              "embroidery-xiang_xiu-2ea651621c68",
+              "embroidery-xiang_xiu-a7174ae59bd8"
+            ]
+          },
+          "0.6_to_0.8": {
+            "count": 8,
+            "sample_ids": [
+              "embroidery-su_xiu-1089e79972f8",
+              "embroidery-su_xiu-315901adc675",
+              "embroidery-su_xiu-320267ec4cbf",
+              "embroidery-su_xiu-e68ba3e2c43b",
+              "embroidery-xiang_xiu-0200bcbc9c74",
+              "embroidery-xiang_xiu-110997219bdf",
+              "embroidery-xiang_xiu-3d4136988c66",
+              "embroidery-xiang_xiu-88f441ef021e"
+            ]
+          },
+          "ge_0.8": {
+            "count": 69,
+            "sample_ids": [
+              "ceramic-blue_and_white-11f772babe71",
+              "ceramic-blue_and_white-1326afca294d",
+              "ceramic-blue_and_white-17ed4aeca617",
+              "ceramic-blue_and_white-1d6f694be65e",
+              "ceramic-blue_and_white-2f36c7d0de32",
+              "ceramic-blue_and_white-377e08cd2200",
+              "ceramic-blue_and_white-39666",
+              "ceramic-blue_and_white-3c8002af2347",
+              "ceramic-blue_and_white-42191",
+              "ceramic-blue_and_white-42210",
+              "ceramic-blue_and_white-42338",
+              "ceramic-blue_and_white-42340",
+              "ceramic-blue_and_white-42531",
+              "ceramic-blue_and_white-42532",
+              "ceramic-blue_and_white-42615d810c8a",
+              "ceramic-blue_and_white-46008",
+              "ceramic-blue_and_white-47652",
+              "ceramic-blue_and_white-47733",
+              "ceramic-blue_and_white-48195",
+              "ceramic-blue_and_white-50021",
+              "ceramic-blue_and_white-71df2316b8d4",
+              "ceramic-blue_and_white-75721",
+              "ceramic-famille_rose-04a956c60d14",
+              "ceramic-famille_rose-076b6e1d8f0a",
+              "ceramic-famille_rose-0b9122a80a9e",
+              "ceramic-famille_rose-1804ef448d48",
+              "ceramic-famille_rose-26ed1a0bd0ea",
+              "ceramic-famille_rose-27592a30cf90",
+              "ceramic-famille_rose-42315",
+              "ceramic-famille_rose-4496b0ea498d",
+              "ceramic-famille_rose-46083",
+              "ceramic-famille_rose-486017ddbe80",
+              "ceramic-famille_rose-49876",
+              "ceramic-famille_rose-560fdcdaa233",
+              "ceramic-famille_rose-88ab9b732ff8",
+              "ceramic-famille_rose-8abeefb15d0b",
+              "ceramic-famille_rose-ad7a6cbe548f",
+              "ceramic-famille_rose-b693c3bc2558",
+              "ceramic-famille_rose-b9fa1b855399",
+              "ceramic-famille_rose-bbdacbaf338e",
+              "ceramic-famille_rose-c5abf56ce8ab",
+              "ceramic-famille_rose-d17a14e2ee80",
+              "ceramic-famille_rose-d616bb48ac83",
+              "ceramic-famille_rose-fc443acf1b50",
+              "embroidery-su_xiu-01502f242f98",
+              "embroidery-su_xiu-040ed520a06b",
+              "embroidery-su_xiu-041ddbd8b520",
+              "embroidery-su_xiu-08c0a6638915",
+              "embroidery-su_xiu-127054010a34",
+              "embroidery-su_xiu-2628e23fd14e",
+              "embroidery-su_xiu-3867a9fc4756",
+              "embroidery-su_xiu-3bfff60828d3",
+              "embroidery-su_xiu-45c17497d5a6",
+              "embroidery-su_xiu-478f7873b0c3",
+              "embroidery-su_xiu-61fce5a57acc",
+              "embroidery-su_xiu-64c522d6a15e",
+              "embroidery-su_xiu-9c325ba411b2",
+              "embroidery-su_xiu-9ccca7b4cf4a",
+              "embroidery-su_xiu-caf893f20a22",
+              "embroidery-su_xiu-cc528fbf07fb",
+              "embroidery-su_xiu-d90135fa56ec",
+              "embroidery-xiang_xiu-125956535d03",
+              "embroidery-xiang_xiu-126bda7938b0",
+              "embroidery-xiang_xiu-23449fc542fc",
+              "embroidery-xiang_xiu-26ba477b8016",
+              "embroidery-xiang_xiu-2aef2d84de81",
+              "embroidery-xiang_xiu-3b965e1bd82d",
+              "embroidery-xiang_xiu-a50202caf1aa",
+              "embroidery-xiang_xiu-ed028220e483"
+            ]
+          }
+        }
+      },
+      "eval_joint": {
+        "correct_count": 66,
+        "accuracy": 0.8148,
+        "confidence_bins": {
+          "lt_0.6": {
+            "count": 6,
+            "sample_ids": [
+              "embroidery-su_xiu-2f44bc88bd3c",
+              "embroidery-su_xiu-320267ec4cbf",
+              "embroidery-su_xiu-e68ba3e2c43b",
+              "embroidery-xiang_xiu-0f4350222e83",
+              "embroidery-xiang_xiu-2ea651621c68",
+              "embroidery-xiang_xiu-a7174ae59bd8"
+            ]
+          },
+          "0.6_to_0.8": {
+            "count": 8,
+            "sample_ids": [
+              "ceramic-famille_rose-b9fa1b855399",
+              "embroidery-su_xiu-1089e79972f8",
+              "embroidery-su_xiu-315901adc675",
+              "embroidery-su_xiu-3867a9fc4756",
+              "embroidery-xiang_xiu-0200bcbc9c74",
+              "embroidery-xiang_xiu-110997219bdf",
+              "embroidery-xiang_xiu-3d4136988c66",
+              "embroidery-xiang_xiu-88f441ef021e"
+            ]
+          },
+          "ge_0.8": {
+            "count": 67,
+            "sample_ids": [
+              "ceramic-blue_and_white-11f772babe71",
+              "ceramic-blue_and_white-1326afca294d",
+              "ceramic-blue_and_white-17ed4aeca617",
+              "ceramic-blue_and_white-1d6f694be65e",
+              "ceramic-blue_and_white-2f36c7d0de32",
+              "ceramic-blue_and_white-377e08cd2200",
+              "ceramic-blue_and_white-39666",
+              "ceramic-blue_and_white-3c8002af2347",
+              "ceramic-blue_and_white-42191",
+              "ceramic-blue_and_white-42210",
+              "ceramic-blue_and_white-42338",
+              "ceramic-blue_and_white-42340",
+              "ceramic-blue_and_white-42531",
+              "ceramic-blue_and_white-42532",
+              "ceramic-blue_and_white-42615d810c8a",
+              "ceramic-blue_and_white-46008",
+              "ceramic-blue_and_white-47652",
+              "ceramic-blue_and_white-47733",
+              "ceramic-blue_and_white-48195",
+              "ceramic-blue_and_white-50021",
+              "ceramic-blue_and_white-71df2316b8d4",
+              "ceramic-blue_and_white-75721",
+              "ceramic-famille_rose-04a956c60d14",
+              "ceramic-famille_rose-076b6e1d8f0a",
+              "ceramic-famille_rose-0b9122a80a9e",
+              "ceramic-famille_rose-1804ef448d48",
+              "ceramic-famille_rose-26ed1a0bd0ea",
+              "ceramic-famille_rose-27592a30cf90",
+              "ceramic-famille_rose-42315",
+              "ceramic-famille_rose-4496b0ea498d",
+              "ceramic-famille_rose-46083",
+              "ceramic-famille_rose-486017ddbe80",
+              "ceramic-famille_rose-49876",
+              "ceramic-famille_rose-560fdcdaa233",
+              "ceramic-famille_rose-88ab9b732ff8",
+              "ceramic-famille_rose-8abeefb15d0b",
+              "ceramic-famille_rose-ad7a6cbe548f",
+              "ceramic-famille_rose-b693c3bc2558",
+              "ceramic-famille_rose-bbdacbaf338e",
+              "ceramic-famille_rose-c5abf56ce8ab",
+              "ceramic-famille_rose-d17a14e2ee80",
+              "ceramic-famille_rose-d616bb48ac83",
+              "ceramic-famille_rose-fc443acf1b50",
+              "embroidery-su_xiu-01502f242f98",
+              "embroidery-su_xiu-040ed520a06b",
+              "embroidery-su_xiu-041ddbd8b520",
+              "embroidery-su_xiu-08c0a6638915",
+              "embroidery-su_xiu-127054010a34",
+              "embroidery-su_xiu-2628e23fd14e",
+              "embroidery-su_xiu-3bfff60828d3",
+              "embroidery-su_xiu-45c17497d5a6",
+              "embroidery-su_xiu-478f7873b0c3",
+              "embroidery-su_xiu-61fce5a57acc",
+              "embroidery-su_xiu-64c522d6a15e",
+              "embroidery-su_xiu-9c325ba411b2",
+              "embroidery-su_xiu-9ccca7b4cf4a",
+              "embroidery-su_xiu-caf893f20a22",
+              "embroidery-su_xiu-cc528fbf07fb",
+              "embroidery-su_xiu-d90135fa56ec",
+              "embroidery-xiang_xiu-125956535d03",
+              "embroidery-xiang_xiu-126bda7938b0",
+              "embroidery-xiang_xiu-23449fc542fc",
+              "embroidery-xiang_xiu-26ba477b8016",
+              "embroidery-xiang_xiu-2aef2d84de81",
+              "embroidery-xiang_xiu-3b965e1bd82d",
+              "embroidery-xiang_xiu-a50202caf1aa",
+              "embroidery-xiang_xiu-ed028220e483"
+            ]
+          }
+        }
+      },
+      "craft_accuracy": 1.0,
+      "errors": [
+        {
+          "sample_id": "embroidery-su_xiu-041ddbd8b520",
+          "true": "su_xiu",
+          "predicted": "xiang_xiu",
+          "confidence": 0.999735,
+          "joint_predicted": "xiang_xiu",
+          "joint_confidence": 0.999677
+        },
+        {
+          "sample_id": "embroidery-su_xiu-08c0a6638915",
+          "true": "su_xiu",
+          "predicted": "xiang_xiu",
+          "confidence": 0.913037,
+          "joint_predicted": "xiang_xiu",
+          "joint_confidence": 0.911889
+        },
+        {
+          "sample_id": "embroidery-su_xiu-1089e79972f8",
+          "true": "su_xiu",
+          "predicted": "xiang_xiu",
+          "confidence": 0.622084,
+          "joint_predicted": "xiang_xiu",
+          "joint_confidence": 0.617993
+        },
+        {
+          "sample_id": "embroidery-su_xiu-315901adc675",
+          "true": "su_xiu",
+          "predicted": "xiang_xiu",
+          "confidence": 0.798937,
+          "joint_predicted": "xiang_xiu",
+          "joint_confidence": 0.790789
+        },
+        {
+          "sample_id": "embroidery-su_xiu-320267ec4cbf",
+          "true": "su_xiu",
+          "predicted": "xiang_xiu",
+          "confidence": 0.660108,
+          "joint_predicted": "xiang_xiu",
+          "joint_confidence": 0.579653
+        },
+        {
+          "sample_id": "embroidery-su_xiu-45c17497d5a6",
+          "true": "su_xiu",
+          "predicted": "xiang_xiu",
+          "confidence": 0.992827,
+          "joint_predicted": "xiang_xiu",
+          "joint_confidence": 0.99058
+        },
+        {
+          "sample_id": "embroidery-su_xiu-d90135fa56ec",
+          "true": "su_xiu",
+          "predicted": "xiang_xiu",
+          "confidence": 0.924052,
+          "joint_predicted": "xiang_xiu",
+          "joint_confidence": 0.920829
+        },
+        {
+          "sample_id": "embroidery-xiang_xiu-0200bcbc9c74",
+          "true": "xiang_xiu",
+          "predicted": "su_xiu",
+          "confidence": 0.753612,
+          "joint_predicted": "su_xiu",
+          "joint_confidence": 0.753291
+        },
+        {
+          "sample_id": "embroidery-xiang_xiu-125956535d03",
+          "true": "xiang_xiu",
+          "predicted": "su_xiu",
+          "confidence": 0.954268,
+          "joint_predicted": "su_xiu",
+          "joint_confidence": 0.930094
+        },
+        {
+          "sample_id": "embroidery-xiang_xiu-2aef2d84de81",
+          "true": "xiang_xiu",
+          "predicted": "su_xiu",
+          "confidence": 0.912186,
+          "joint_predicted": "su_xiu",
+          "joint_confidence": 0.912171
+        },
+        {
+          "sample_id": "embroidery-xiang_xiu-2ea651621c68",
+          "true": "xiang_xiu",
+          "predicted": "su_xiu",
+          "confidence": 0.537539,
+          "joint_predicted": "su_xiu",
+          "joint_confidence": 0.536327
+        },
+        {
+          "sample_id": "embroidery-xiang_xiu-3b965e1bd82d",
+          "true": "xiang_xiu",
+          "predicted": "su_xiu",
+          "confidence": 0.831038,
+          "joint_predicted": "su_xiu",
+          "joint_confidence": 0.828551
+        },
+        {
+          "sample_id": "embroidery-xiang_xiu-88f441ef021e",
+          "true": "xiang_xiu",
+          "predicted": "su_xiu",
+          "confidence": 0.784359,
+          "joint_predicted": "su_xiu",
+          "joint_confidence": 0.761017
+        },
+        {
+          "sample_id": "embroidery-xiang_xiu-a50202caf1aa",
+          "true": "xiang_xiu",
+          "predicted": "su_xiu",
+          "confidence": 0.829421,
+          "joint_predicted": "su_xiu",
+          "joint_confidence": 0.829188
+        },
+        {
+          "sample_id": "embroidery-xiang_xiu-a7174ae59bd8",
+          "true": "xiang_xiu",
+          "predicted": "su_xiu",
+          "confidence": 0.512453,
+          "joint_predicted": "su_xiu",
+          "joint_confidence": 0.512426
+        }
+      ]
+    },
+    "validation": {
+      "split": "validation",
+      "sample_count": 81,
+      "api_conditional": {
+        "correct_count": 69,
+        "accuracy": 0.8519,
+        "confidence_bins": {
+          "lt_0.6": {
+            "count": 6,
+            "sample_ids": [
+              "ceramic-blue_and_white-48019",
+              "ceramic-blue_and_white-53775",
+              "ceramic-famille_rose-6c0f9cc59e77",
+              "embroidery-su_xiu-393fa577e047",
+              "embroidery-su_xiu-ac3f005e943e",
+              "embroidery-xiang_xiu-6fc6afc3df0d"
+            ]
+          },
+          "0.6_to_0.8": {
+            "count": 8,
+            "sample_ids": [
+              "ceramic-blue_and_white-42515",
+              "ceramic-blue_and_white-48375",
+              "ceramic-blue_and_white-50948",
+              "ceramic-famille_rose-8e35f6cb859c",
+              "embroidery-su_xiu-1517a3d742cb",
+              "embroidery-su_xiu-4d2de19d8e18",
+              "embroidery-su_xiu-78011f1534c1",
+              "embroidery-xiang_xiu-97091e7db6e7"
+            ]
+          },
+          "ge_0.8": {
+            "count": 67,
+            "sample_ids": [
+              "ceramic-blue_and_white-2cec6e9fa0e7",
+              "ceramic-blue_and_white-42203",
+              "ceramic-blue_and_white-42509",
+              "ceramic-blue_and_white-45908",
+              "ceramic-blue_and_white-47564",
+              "ceramic-blue_and_white-47880",
+              "ceramic-blue_and_white-48028",
+              "ceramic-blue_and_white-48198",
+              "ceramic-blue_and_white-48285",
+              "ceramic-blue_and_white-50483",
+              "ceramic-blue_and_white-52075",
+              "ceramic-blue_and_white-5dc4988bef31",
+              "ceramic-blue_and_white-629700",
+              "ceramic-blue_and_white-6ddc7b109992",
+              "ceramic-blue_and_white-83475ea30722",
+              "ceramic-blue_and_white-bdd079786396",
+              "ceramic-blue_and_white-ee2c8842e34a",
+              "ceramic-famille_rose-1a2e3145c3d8",
+              "ceramic-famille_rose-39532",
+              "ceramic-famille_rose-42319",
+              "ceramic-famille_rose-42bad08d3032",
+              "ceramic-famille_rose-46905",
+              "ceramic-famille_rose-48308",
+              "ceramic-famille_rose-49190",
+              "ceramic-famille_rose-49191",
+              "ceramic-famille_rose-50720",
+              "ceramic-famille_rose-52032",
+              "ceramic-famille_rose-52955",
+              "ceramic-famille_rose-56b52d111043",
+              "ceramic-famille_rose-74d4bec58a99",
+              "ceramic-famille_rose-993784a17103",
+              "ceramic-famille_rose-b4549bfb83de",
+              "ceramic-famille_rose-b7685c1408d2",
+              "ceramic-famille_rose-cc483333e108",
+              "ceramic-famille_rose-e7b49fe7a1cf",
+              "ceramic-famille_rose-edc8c20a9d68",
+              "ceramic-famille_rose-f251fd138473",
+              "embroidery-su_xiu-0c6315161799",
+              "embroidery-su_xiu-0ef4dd9ef119",
+              "embroidery-su_xiu-1794c4003a34",
+              "embroidery-su_xiu-23433e6fd970",
+              "embroidery-su_xiu-30178537f8bb",
+              "embroidery-su_xiu-39aec4db194f",
+              "embroidery-su_xiu-3bc1ff2ba2d9",
+              "embroidery-su_xiu-467556d0b883",
+              "embroidery-su_xiu-667e3ac268b5",
+              "embroidery-su_xiu-718b63185bca",
+              "embroidery-su_xiu-77f2ef6adf35",
+              "embroidery-su_xiu-a9231acb3caf",
+              "embroidery-su_xiu-bce643124c1e",
+              "embroidery-su_xiu-d662ce0d67aa",
+              "embroidery-su_xiu-d811569de6b9",
+              "embroidery-su_xiu-dc84e873be9f",
+              "embroidery-su_xiu-e1b4f44462cd",
+              "embroidery-xiang_xiu-03675b49058b",
+              "embroidery-xiang_xiu-049cb9c065dc",
+              "embroidery-xiang_xiu-1524d544782d",
+              "embroidery-xiang_xiu-2a9c86c984bf",
+              "embroidery-xiang_xiu-3ba00b4c2849",
+              "embroidery-xiang_xiu-3d659c6e3f80",
+              "embroidery-xiang_xiu-43ace8fba844",
+              "embroidery-xiang_xiu-4d3e728a0322",
+              "embroidery-xiang_xiu-7a72aed26262",
+              "embroidery-xiang_xiu-b0ee6a6d8048",
+              "embroidery-xiang_xiu-c5403b0d2f59",
+              "embroidery-xiang_xiu-e31c5d7159e3",
+              "embroidery-xiang_xiu-f7a3325dc811"
+            ]
+          }
+        }
+      },
+      "eval_joint": {
+        "correct_count": 69,
+        "accuracy": 0.8519,
+        "confidence_bins": {
+          "lt_0.6": {
+            "count": 7,
+            "sample_ids": [
+              "ceramic-blue_and_white-2cec6e9fa0e7",
+              "ceramic-blue_and_white-48019",
+              "ceramic-blue_and_white-53775",
+              "ceramic-famille_rose-6c0f9cc59e77",
+              "embroidery-su_xiu-393fa577e047",
+              "embroidery-su_xiu-ac3f005e943e",
+              "embroidery-xiang_xiu-6fc6afc3df0d"
+            ]
+          },
+          "0.6_to_0.8": {
+            "count": 10,
+            "sample_ids": [
+              "ceramic-blue_and_white-42515",
+              "ceramic-blue_and_white-48375",
+              "ceramic-blue_and_white-50948",
+              "ceramic-famille_rose-8e35f6cb859c",
+              "ceramic-famille_rose-cc483333e108",
+              "embroidery-su_xiu-1517a3d742cb",
+              "embroidery-su_xiu-4d2de19d8e18",
+              "embroidery-su_xiu-77f2ef6adf35",
+              "embroidery-su_xiu-78011f1534c1",
+              "embroidery-xiang_xiu-97091e7db6e7"
+            ]
+          },
+          "ge_0.8": {
+            "count": 64,
+            "sample_ids": [
+              "ceramic-blue_and_white-42203",
+              "ceramic-blue_and_white-42509",
+              "ceramic-blue_and_white-45908",
+              "ceramic-blue_and_white-47564",
+              "ceramic-blue_and_white-47880",
+              "ceramic-blue_and_white-48028",
+              "ceramic-blue_and_white-48198",
+              "ceramic-blue_and_white-48285",
+              "ceramic-blue_and_white-50483",
+              "ceramic-blue_and_white-52075",
+              "ceramic-blue_and_white-5dc4988bef31",
+              "ceramic-blue_and_white-629700",
+              "ceramic-blue_and_white-6ddc7b109992",
+              "ceramic-blue_and_white-83475ea30722",
+              "ceramic-blue_and_white-bdd079786396",
+              "ceramic-blue_and_white-ee2c8842e34a",
+              "ceramic-famille_rose-1a2e3145c3d8",
+              "ceramic-famille_rose-39532",
+              "ceramic-famille_rose-42319",
+              "ceramic-famille_rose-42bad08d3032",
+              "ceramic-famille_rose-46905",
+              "ceramic-famille_rose-48308",
+              "ceramic-famille_rose-49190",
+              "ceramic-famille_rose-49191",
+              "ceramic-famille_rose-50720",
+              "ceramic-famille_rose-52032",
+              "ceramic-famille_rose-52955",
+              "ceramic-famille_rose-56b52d111043",
+              "ceramic-famille_rose-74d4bec58a99",
+              "ceramic-famille_rose-993784a17103",
+              "ceramic-famille_rose-b4549bfb83de",
+              "ceramic-famille_rose-b7685c1408d2",
+              "ceramic-famille_rose-e7b49fe7a1cf",
+              "ceramic-famille_rose-edc8c20a9d68",
+              "ceramic-famille_rose-f251fd138473",
+              "embroidery-su_xiu-0c6315161799",
+              "embroidery-su_xiu-0ef4dd9ef119",
+              "embroidery-su_xiu-1794c4003a34",
+              "embroidery-su_xiu-23433e6fd970",
+              "embroidery-su_xiu-30178537f8bb",
+              "embroidery-su_xiu-39aec4db194f",
+              "embroidery-su_xiu-3bc1ff2ba2d9",
+              "embroidery-su_xiu-467556d0b883",
+              "embroidery-su_xiu-667e3ac268b5",
+              "embroidery-su_xiu-718b63185bca",
+              "embroidery-su_xiu-a9231acb3caf",
+              "embroidery-su_xiu-bce643124c1e",
+              "embroidery-su_xiu-d662ce0d67aa",
+              "embroidery-su_xiu-d811569de6b9",
+              "embroidery-su_xiu-dc84e873be9f",
+              "embroidery-su_xiu-e1b4f44462cd",
+              "embroidery-xiang_xiu-03675b49058b",
+              "embroidery-xiang_xiu-049cb9c065dc",
+              "embroidery-xiang_xiu-1524d544782d",
+              "embroidery-xiang_xiu-2a9c86c984bf",
+              "embroidery-xiang_xiu-3ba00b4c2849",
+              "embroidery-xiang_xiu-3d659c6e3f80",
+              "embroidery-xiang_xiu-43ace8fba844",
+              "embroidery-xiang_xiu-4d3e728a0322",
+              "embroidery-xiang_xiu-7a72aed26262",
+              "embroidery-xiang_xiu-b0ee6a6d8048",
+              "embroidery-xiang_xiu-c5403b0d2f59",
+              "embroidery-xiang_xiu-e31c5d7159e3",
+              "embroidery-xiang_xiu-f7a3325dc811"
+            ]
+          }
+        }
+      },
+      "craft_accuracy": 0.963,
+      "errors": [
+        {
+          "sample_id": "ceramic-blue_and_white-48375",
+          "true": "blue_and_white",
+          "predicted": "xiang_xiu",
+          "confidence": 0.756204,
+          "joint_predicted": "xiang_xiu",
+          "joint_confidence": 0.602481
+        },
+        {
+          "sample_id": "ceramic-blue_and_white-50948",
+          "true": "blue_and_white",
+          "predicted": "famille_rose",
+          "confidence": 0.652651,
+          "joint_predicted": "famille_rose",
+          "joint_confidence": 0.652646
+        },
+        {
+          "sample_id": "ceramic-blue_and_white-53775",
+          "true": "blue_and_white",
+          "predicted": "famille_rose",
+          "confidence": 0.559921,
+          "joint_predicted": "famille_rose",
+          "joint_confidence": 0.559298
+        },
+        {
+          "sample_id": "ceramic-famille_rose-6c0f9cc59e77",
+          "true": "famille_rose",
+          "predicted": "xiang_xiu",
+          "confidence": 0.575176,
+          "joint_predicted": "xiang_xiu",
+          "joint_confidence": 0.467007
+        },
+        {
+          "sample_id": "ceramic-famille_rose-8e35f6cb859c",
+          "true": "famille_rose",
+          "predicted": "su_xiu",
+          "confidence": 0.697853,
+          "joint_predicted": "su_xiu",
+          "joint_confidence": 0.695274
+        },
+        {
+          "sample_id": "embroidery-su_xiu-1794c4003a34",
+          "true": "su_xiu",
+          "predicted": "xiang_xiu",
+          "confidence": 0.859755,
+          "joint_predicted": "xiang_xiu",
+          "joint_confidence": 0.854009
+        },
+        {
+          "sample_id": "embroidery-su_xiu-393fa577e047",
+          "true": "su_xiu",
+          "predicted": "xiang_xiu",
+          "confidence": 0.594628,
+          "joint_predicted": "xiang_xiu",
+          "joint_confidence": 0.447944
+        },
+        {
+          "sample_id": "embroidery-su_xiu-78011f1534c1",
+          "true": "su_xiu",
+          "predicted": "xiang_xiu",
+          "confidence": 0.709955,
+          "joint_predicted": "xiang_xiu",
+          "joint_confidence": 0.709098
+        },
+        {
+          "sample_id": "embroidery-xiang_xiu-3ba00b4c2849",
+          "true": "xiang_xiu",
+          "predicted": "su_xiu",
+          "confidence": 0.800697,
+          "joint_predicted": "su_xiu",
+          "joint_confidence": 0.800339
+        },
+        {
+          "sample_id": "embroidery-xiang_xiu-43ace8fba844",
+          "true": "xiang_xiu",
+          "predicted": "su_xiu",
+          "confidence": 0.998137,
+          "joint_predicted": "su_xiu",
+          "joint_confidence": 0.998061
+        },
+        {
+          "sample_id": "embroidery-xiang_xiu-6fc6afc3df0d",
+          "true": "xiang_xiu",
+          "predicted": "su_xiu",
+          "confidence": 0.558304,
+          "joint_predicted": "su_xiu",
+          "joint_confidence": 0.518128
+        },
+        {
+          "sample_id": "embroidery-xiang_xiu-e31c5d7159e3",
+          "true": "xiang_xiu",
+          "predicted": "su_xiu",
+          "confidence": 0.87166,
+          "joint_predicted": "su_xiu",
+          "joint_confidence": 0.857596
+        }
+      ]
+    }
+  }
+}

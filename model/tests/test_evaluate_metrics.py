@@ -35,3 +35,35 @@ def test_top2_is_strictly_bounded_by_full_distribution() -> None:
     full = np.asarray([0.4, 0.3, 0.2, 0.1])
     assert _top_k(full, 1) == {0}
     assert _top_k(full, 2) == {0, 1}
+
+
+def test_style_head_metrics_counts_multilabel_predictions_and_support() -> None:
+    from model.evaluate.evaluate import style_head_metrics
+
+    items = [
+        {"craft_type": "ceramic", "style_tags": ["traditional_pattern"]},
+        {
+            "craft_type": "ceramic",
+            "style_tags": ["traditional_pattern", "functional_ware"],
+        },
+    ]
+    probabilities = np.array(
+        [
+            [0.9, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1, 0.1],
+            [0.8, 0.1, 0.1, 0.1, 0.4, 0.1, 0.1, 0.1, 0.1, 0.1],
+        ]
+    )
+    metrics = style_head_metrics(items, probabilities)
+    assert metrics["label_scope"] == "true_craft_tags_only"
+    assert metrics["micro"]["tp"] == 2
+    assert metrics["micro"]["fp"] == 0
+    assert metrics["micro"]["fn"] == 1
+    assert metrics["micro"]["precision"] == 1.0
+    assert metrics["micro"]["recall"] == 0.6667
+    assert metrics["exact_match"] == 0.5
+    assert metrics["per_label"]["ceramic:traditional_pattern"]["support"] == 2
+    assert metrics["per_label"]["ceramic:functional_ware"]["support"] == 1
+    assert metrics["per_label"]["ceramic:functional_ware"]["predicted_positive"] == 0
+    assert metrics["supported_label_count"] == 2
+    assert metrics["zero_support_label_count"] == 8
+    assert metrics["macro_f1_supported_labels"] == 0.5

@@ -54,20 +54,18 @@ def test_upload_analysis_flow(page) -> None:
     expect(page.get_by_text("已压缩").first).to_be_visible(timeout=30000)
 
     page.get_by_test_id("work-title-input").fill(f"UI 自动化测试作品-{uuid.uuid4().hex[:8]}")
-    page.get_by_placeholder("请选择子类").click()
+    page.get_by_test_id("work-subtype-select").click()
     page.locator(".el-select-dropdown__item", has_text="青花瓷").first.click()
 
     page.get_by_test_id("upload-submit-analysis").click()
     expect(page.get_by_test_id("analysis-report-root")).to_be_visible(timeout=15000)
 
-    # 报告页加载完成：进度区或分析结果区至少一个出现
+    # 报告页加载完成：先出现进度区，随后进度完成并渲染“分类与风格预测”结果区（真实端到端报告）
     analysis_timeout_ms = int(os.getenv("UI_ANALYSIS_TIMEOUT_MS", "150000"))
     expect(
         page.get_by_text("分析任务进度").or_(page.get_by_text("分类与风格预测")),
-    ).to_be_visible(timeout=analysis_timeout_ms)
-    expect(
-        page.get_by_text("分类与风格预测").or_(page.get_by_text("分析任务进度")),
-    ).to_be_visible(timeout=analysis_timeout_ms)
+    ).to_be_visible(timeout=15000)
+    expect(page.get_by_text("分类与风格预测")).to_be_visible(timeout=analysis_timeout_ms)
 
     if os.getenv("UI_LOW_CONFIDENCE_EXPECTED", "") == "1":
         expect(page.get_by_text("请确认工艺类型").or_(page.get_by_text("低置信度"))).to_be_visible(
@@ -96,7 +94,7 @@ def test_low_confidence_confirmation_branch(page) -> None:
     page.get_by_test_id("work-images-input").set_input_files(image_path)
     expect(page.get_by_text("已压缩").first).to_be_visible(timeout=30000)
     page.get_by_test_id("work-title-input").fill(f"UI 低置信度测试-{uuid.uuid4().hex[:8]}")
-    page.get_by_placeholder("请选择子类").click()
+    page.get_by_test_id("work-subtype-select").click()
     page.locator(".el-select-dropdown__item", has_text="青花瓷").first.click()
     page.get_by_test_id("upload-submit-analysis").click()
     analysis_timeout_ms = int(os.getenv("UI_ANALYSIS_TIMEOUT_MS", "150000"))

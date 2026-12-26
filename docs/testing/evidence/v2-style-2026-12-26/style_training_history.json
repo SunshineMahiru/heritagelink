@@ -1,0 +1,30 @@
+{
+  "model_version": "vit-b16-style-v2",
+  "device": "cpu",
+  "train_count": 388,
+  "history": [
+    {
+      "epoch": 1,
+      "train_loss": 0.546808,
+      "train_count": 388
+    },
+    {
+      "epoch": 2,
+      "train_loss": 0.429548,
+      "train_count": 388
+    },
+    {
+      "epoch": 3,
+      "train_loss": 0.392792,
+      "train_count": 388
+    },
+    {
+      "epoch": 4,
+      "train_loss": 0.376414,
+      "train_count": 388
+    }
+  ],
+  "checkpoint": "model\\artifacts\\style_projection_2026-12-26\\weights\\vit_style.pt",
+  "weights_dir": "model\\artifacts\\style_projection_2026-12-26\\weights",
+  "training_seconds": 902.937
+}

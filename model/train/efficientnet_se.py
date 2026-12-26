@@ -19,7 +19,7 @@ from torch import nn
 
 from ..taxonomy import CRAFT_LABELS, CRAFT_SUB_TYPES, CRAFT_TYPES, STYLE_TAGS
 
-MODEL_VERSION = "efficientnet_b0_se-v3"
+MODEL_VERSION = "efficientnet_b0_se-v4"
 
 _B0_CONFIG = [
     # (expand_ratio, kernel, stride, out_channels, repeats, se_ratio)
@@ -248,7 +248,7 @@ def load_imagenet_pretrained(
     weights = EfficientNet_B0_Weights.IMAGENET1K_V1
     try:
         reference = efficientnet_b0(weights=weights)
-    except Exception as exc:  # noqa: BLE001 - 下载/缓存失败需明确报错
+    except Exception as exc:
         raise RuntimeError(
             f"无法加载 ImageNet 预训练 EfficientNet-B0 权重（{weights.url}）：{exc}"
         ) from exc

@@ -1,0 +1,57 @@
+Type     Name                                                                          # reqs      # fails |    Avg     Min     Max    Med |   req/s  failures/s
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+POST     AUTH login                                                                         1     0(0.00%) |     53      53      53     53 |    0.03        0.00
+POST     LONG analysis accepted (<=2s)                                                     19     0(0.00%) |     19      16      30     19 |    0.48        0.00
+GET      LONG analysis poll                                                                19     0(0.00%) |     16      14      18     17 |    0.48        0.00
+POST     LONG create work                                                                  19     0(0.00%) |     15      11      28     14 |    0.48        0.00
+POST     LONG upload image (<=3s)                                                          19     0(0.00%) |     53      28      80     53 |    0.48        0.00
+--------|----------------------------------------------------------------------------|-------|-------------|-------|-------|-------|-------|--------|-----------
+         Aggregated                                                                        77     0(0.00%) |     26      11      80     18 |    1.95        0.00
+Response time percentiles (approximated)
+Type     Name                                                                                  50%    66%    75%    80%    90%    95%    98%    99%  99.9% 99.99%   100% # reqs
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+POST     AUTH login                                                                             53     53     53     53     53     53     53     53     53     53     53      1
+POST     LONG analysis accepted (<=2s)                                                          19     20     21     21     23     30     30     30     30     30     30     19
+GET      LONG analysis poll                                                                     17     17     17     17     18     18     18     18     18     18     18     19
+POST     LONG create work                                                                       14     17     19     20     22     28     28     28     28     28     28     19
+POST     LONG upload image (<=3s)                                                               53     57     60     63     75     80     80     80     80     80     80     19
+--------|--------------------------------------------------------------------------------|--------|------|------|------|------|------|------|------|------|------|------|------
+         Aggregated                                                                             18     21     30     48     54     63     75     80     80     80     80     77
+[P4-05] first progress after 0.55s (accepted in 0.03s)
+[P4-05] analysis succeeded in 0.55s (first_progress=yes)
+[P4-05] first progress after 0.56s (accepted in 0.02s)
+[P4-05] analysis succeeded in 0.56s (first_progress=yes)
+[P4-05] first progress after 0.54s (accepted in 0.02s)
+[P4-05] analysis succeeded in 0.54s (first_progress=yes)
+[P4-05] first progress after 0.54s (accepted in 0.02s)
+[P4-05] analysis succeeded in 0.54s (first_progress=yes)
+[P4-05] first progress after 0.55s (accepted in 0.02s)
+[P4-05] analysis succeeded in 0.55s (first_progress=yes)
+[P4-05] first progress after 0.54s (accepted in 0.02s)
+[P4-05] analysis succeeded in 0.54s (first_progress=yes)
+[P4-05] first progress after 0.54s (accepted in 0.02s)
+[P4-05] analysis succeeded in 0.54s (first_progress=yes)
+[P4-05] first progress after 0.55s (accepted in 0.02s)
+[P4-05] analysis succeeded in 0.55s (first_progress=yes)
+[P4-05] first progress after 0.54s (accepted in 0.02s)
+[P4-05] analysis succeeded in 0.54s (first_progress=yes)
+[P4-05] first progress after 0.54s (accepted in 0.02s)
+[P4-05] analysis succeeded in 0.54s (first_progress=yes)
+[P4-05] first progress after 0.55s (accepted in 0.02s)
+[P4-05] analysis succeeded in 0.55s (first_progress=yes)
+[P4-05] first progress after 0.54s (accepted in 0.02s)
+[P4-05] analysis succeeded in 0.54s (first_progress=yes)
+[P4-05] first progress after 0.54s (accepted in 0.02s)
+[P4-05] analysis succeeded in 0.54s (first_progress=yes)
+[P4-05] first progress after 0.54s (accepted in 0.02s)
+[P4-05] analysis succeeded in 0.54s (first_progress=yes)
+[P4-05] first progress after 0.54s (accepted in 0.02s)
+[P4-05] analysis succeeded in 0.54s (first_progress=yes)
+[P4-05] first progress after 0.54s (accepted in 0.02s)
+[P4-05] analysis succeeded in 0.54s (first_progress=yes)
+[P4-05] first progress after 0.53s (accepted in 0.02s)
+[P4-05] analysis succeeded in 0.53s (first_progress=yes)
+[P4-05] first progress after 0.55s (accepted in 0.02s)
+[P4-05] analysis succeeded in 0.55s (first_progress=yes)
+[P4-05] first progress after 0.55s (accepted in 0.02s)
+[P4-05] analysis succeeded in 0.55s (first_progress=yes)

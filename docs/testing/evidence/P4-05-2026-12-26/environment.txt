@@ -1,0 +1,17 @@
+P4-05 性能测试环境记录（2026-12-26，Day 12）
+生成时间: 2026-12-26
+被测版本: 公开仓分支 test/day12-ui-automation-execution 基于 origin/dev 22dbcee；后端为本机 uvicorn 运行（非容器）
+操作系统: Windows 11 家庭中文版 10.0.26300
+CPU: 见 cpu.txt
+内存: 见 memory.txt
+Python: 3.14.4 (venv)
+后端: FastAPI + uvicorn (app.main:app, 127.0.0.1:8000, loop=SelectorEventLoop Windows 兼容启动脚本)
+Worker: python -m app.worker.runner 等价启动（SelectorEventLoop, 轮询 2s）
+PostgreSQL: 16.2 + pgvector 0.6.2（pgserver 本地实例 127.0.0.1:53690，alembic upgrade head 38 表）
+Redis: 8.6.2 Windows cygwin 构建（127.0.0.1:56379，无持久化）
+对象存储: local（后端本地目录 工作区忽略目录（uploads，不入库））
+推理服务: 本机 model.inference（ONNX Runtime 1.32.0 CPU, efficientnet_b0_se-v3 真实权重）
+大模型: 未配置 LLM_API_KEY（LLM_BASE_URL 为空），文案/建议走模板降级；QPS 场景不调用大模型
+压测机: 与被测后端同机（localhost 回环）
+Locust: 2.48.0
+数据规模: market_seed_data 130 条（来源 data/seed 两批）；works 若干（测试账号创建）；knowledge 无切片（keyword 降级空结果）

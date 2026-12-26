@@ -86,9 +86,16 @@ export function applyTaskEvent(state: TaskProgressState, event: WsTaskEvent): Ta
     next.phase = "failed";
     next.errorMessage = event.error?.message ?? "分析任务失败，请稍后重试。";
   } else if (event.type === "confirm_required") {
-    next.phase = "waiting_craft_confirmation";
+    const phase = event.phase ?? "waiting_craft_confirmation";
+    next.phase = phase;
     next.status = event.status ?? "active";
-    next.currentStep = "等待确认工艺类型";
+    if (phase === "reviewing") {
+      next.currentStep = "请审阅生成的文案草稿并确认";
+    } else if (phase === "confirming") {
+      next.currentStep = "等待确认";
+    } else {
+      next.currentStep = "等待确认工艺类型";
+    }
   }
 
   return next;
