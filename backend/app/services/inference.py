@@ -6,6 +6,7 @@ Worker / 智能体只向内部推理服务 POST 短期签名图片地址，服�
 
 from __future__ import annotations
 
+import hashlib
 import math
 from dataclasses import dataclass, field
 from typing import Any, Protocol
@@ -44,6 +45,8 @@ class InferencePrediction:
     analysis_version: str = "analysis-v1"
     degraded: bool = False
     degradation_reasons: list[str] = field(default_factory=list)
+    # 推理服务返回的 Grad-CAM PNG 字节；仅用于后端落盘到对象存储，不进入数据库或对外 JSON
+    grad_cam_images: list[bytes] = field(default_factory=list, repr=False, compare=False)
 
 
 def _finite_number(value: Any, field_name: str) -> float:
@@ -199,12 +202,57 @@ class HttpInferenceClient:
                 raise InferenceError("INFERENCE_RESPONSE_INVALID", "推理服务返回非 JSON 内容", retryable=True) from exc
             if isinstance(body, dict) and isinstance(body.get("prediction"), dict):
                 body = body["prediction"]
-            return parse_prediction(body)
+            prediction = parse_prediction(body)
+            await self._attach_grad_cam_images(prediction)
+            return prediction
         if response.status_code in {400, 413, 422}:
             raise InferenceError("INVALID_IMAGE", "推理服务拒绝图片输入", retryable=False)
         if response.status_code in {408, 429} or response.status_code >= 500:
             raise InferenceError("MODEL_UNAVAILABLE", "模型推理服务暂时不可用", retryable=True)
         raise InferenceError("MODEL_UNAVAILABLE", f"模型推理服务返回异常状态 {response.status_code}", retryable=False)
+
+
+    async def _attach_grad_cam_images(self, prediction: InferencePrediction) -> None:
+        """拉取推理服务生成的 Grad-CAM 图片字节，供后端写入对象存储后再签发访问 URL。
+
+        推理服务返回的热力图地址为内部地址（如 ``/artifacts/gradcam/<token>.png``），
+        浏览器无法直接访问，因此由后端在同一内部网络内读取 PNG 并转存到自身对象存储。
+        拉取失败时不再暴露内部地址，并按 Grad-CAM 不可用降级。
+        """
+
+        urls = [url for url in prediction.grad_cam_urls if isinstance(url, str)]
+        if not urls:
+            return
+        base = self._base_url.rstrip("/")
+        images: list[bytes] = []
+        external: list[str] = []
+        failed = False
+        async with httpx.AsyncClient(
+            timeout=min(self._timeout, 10.0), transport=self._transport
+        ) as client:
+            for url in urls:
+                if url.startswith("/"):
+                    absolute = f"{base}{url}"
+                elif url.startswith(base + "/"):
+                    absolute = url
+                else:
+                    external.append(url)
+                    continue
+                try:
+                    response = await client.get(absolute)
+                except httpx.HTTPError:
+                    failed = True
+                    continue
+                if response.status_code != 200 or not response.content.startswith(b"\x89PNG\r\n\x1a\n"):
+                    failed = True
+                    continue
+                images.append(response.content)
+        prediction.grad_cam_images = images
+        prediction.grad_cam_urls = external
+        if failed and not images:
+            prediction.degraded = True
+            if "GRADCAM_UNAVAILABLE" not in prediction.degradation_reasons:
+                prediction.degradation_reasons.append("GRADCAM_UNAVAILABLE")
 
 
 class MissingInferenceClient:
@@ -215,3 +263,26 @@ class MissingInferenceClient:
     ) -> InferencePrediction:
         del work_id, images, vl_image_limit
         raise InferenceError("INFERENCE_NOT_CONFIGURED", "模型推理服务尚未配置", retryable=False)
+
+
+async def persist_grad_cam_images(
+    storage: Any, work_id: int, images: list[bytes]
+) -> tuple[list[str], bool]:
+    """把 Grad-CAM PNG 写入对象存储 ``derived`` 桶；返回规范路径列表与是否存在失败。"""
+
+    if not images:
+        return [], False
+    urls: list[str] = []
+    failed = False
+    for index, content in enumerate(images):
+        if not content or not content.startswith(b"\x89PNG\r\n\x1a\n"):
+            failed = True
+            continue
+        digest = hashlib.sha256(content).hexdigest()[:16]
+        key = f"gradcam/work-{work_id}-{digest}-{index}.png"
+        try:
+            await storage.put(key, content, "image/png", bucket="derived")
+            urls.append(storage.canonical_url(key, bucket="derived"))
+        except Exception:  # noqa: BLE001 - 存储失败按 Grad-CAM 降级，不阻断分析主流程
+            failed = True
+    return urls, failed

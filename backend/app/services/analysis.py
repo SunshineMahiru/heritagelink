@@ -91,6 +91,7 @@ class AnalysisService:
         enqueue: Callable[[int], Awaitable[None]] | None = None,
         clock: Callable[[], datetime] | None = None,
         quota: Any | None = None,
+        url_signer: Callable[[str | None], str | None] | None = None,
     ) -> None:
         self._store = store
         self._tasks = task_service
@@ -98,6 +99,7 @@ class AnalysisService:
         self._enqueue = enqueue
         self._clock = clock or (lambda: datetime.now(UTC))
         self._quota = quota
+        self._url_signer = url_signer
 
     async def _serialize_with_session(self, task: TaskRecord) -> dict[str, Any]:
         payload = task.payload or {}
@@ -216,4 +218,4 @@ class AnalysisService:
         record = await self._store.get_work_analysis(work_id)
         if record is None:
             raise ApiError(409, 40903, "尚无成功分析结果")
-        return serialize_work_analysis(record)
+        return serialize_work_analysis(record, self._url_signer)

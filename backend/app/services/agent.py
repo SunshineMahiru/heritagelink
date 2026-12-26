@@ -180,7 +180,13 @@ def serialize_tool_call(record: AgentToolCallRecord) -> dict[str, Any]:
     }
 
 
-def serialize_work_analysis(record: WorkAnalysisRecord) -> dict[str, Any]:
+def serialize_work_analysis(
+    record: WorkAnalysisRecord,
+    url_signer: Any | None = None,
+) -> dict[str, Any]:
+    grad_cam_urls = list(record.grad_cam_urls)
+    if url_signer is not None:
+        grad_cam_urls = [url_signer(url) or url for url in grad_cam_urls]
     return {
         "work_id": record.work_id,
         "task_id": record.task_id,
@@ -191,7 +197,7 @@ def serialize_work_analysis(record: WorkAnalysisRecord) -> dict[str, Any]:
         "style_tags": list(record.style_tags),
         "complexity_score": float(record.complexity_score) if record.complexity_score is not None else None,
         "quality_score": float(record.quality_score) if record.quality_score is not None else None,
-        "grad_cam_urls": list(record.grad_cam_urls),
+        "grad_cam_urls": grad_cam_urls,
         "vl_review": record.vl_review,
         "suggestions": list(record.suggestions),
         "model_version": _format_model_version(record.model_version),

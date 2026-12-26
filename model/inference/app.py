@@ -13,15 +13,19 @@ from __future__ import annotations
 import asyncio
 import hmac
 import os
+import re
+import tempfile
 import time
+import uuid
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass, field
+from pathlib import Path
 from typing import Any
 from urllib.parse import urlsplit
 
 import httpx
 from fastapi import Depends, FastAPI, Header, Request
-from fastapi.responses import JSONResponse
+from fastapi.responses import JSONResponse, Response
 from PIL import Image  # noqa: F401 - 供类型标注与图片解码依赖显式声明
 from pydantic import BaseModel, ConfigDict, Field
 
@@ -40,6 +44,8 @@ class InferenceSettings:
     fetch_timeout_seconds: float = 10.0
     inference_timeout_seconds: float = 15.0
     device: str = "cpu"
+    gradcam_dir: str | None = None
+    public_base_url: str | None = None
     service_name: str = "heritagelink-model-inference"
     extra: dict[str, Any] = field(default_factory=dict)
 
@@ -193,6 +199,46 @@ def _build_prediction_payload(
     return payload
 
 
+_GRADCAM_NAME = re.compile(r"^[0-9a-f]{32}\.png$")
+_GRADCAM_MAX_AGE_SECONDS = 24 * 3600
+
+
+def _resolved_gradcam_dir(settings: InferenceSettings) -> Path:
+    if settings.gradcam_dir:
+        return Path(settings.gradcam_dir)
+    return Path(tempfile.gettempdir()) / "heritagelink-gradcam"
+
+
+def _persist_gradcam_artifact(result: dict[str, Any], settings: InferenceSettings) -> dict[str, Any]:
+    """将后端返回的 Grad-CAM PNG 落盘为不可猜测文件名，并填入可读取的 URL。
+
+    ``result`` 可能来自真实后端（含 ``grad_cam_png`` 字节）或测试替身；没有 PNG 时原样返回。
+    返回的新字典不包含私有字段 ``grad_cam_png``，避免大字节进入 JSON 响应。
+    """
+
+    payload = dict(result)
+    png = payload.pop("grad_cam_png", None)
+    if not isinstance(png, (bytes, bytearray)) or not png:
+        return payload
+    directory = _resolved_gradcam_dir(settings)
+    directory.mkdir(parents=True, exist_ok=True)
+    now = time.time()
+    try:
+        for existing in directory.glob("*.png"):
+            if now - existing.stat().st_mtime > _GRADCAM_MAX_AGE_SECONDS:
+                existing.unlink(missing_ok=True)
+    except OSError:
+        pass
+    name = f"{uuid.uuid4().hex}.png"
+    target = directory / name
+    temporary = target.with_suffix(".tmp")
+    temporary.write_bytes(bytes(png))
+    temporary.replace(target)
+    base = (settings.public_base_url or "").rstrip("/")
+    payload["grad_cam_urls"] = [f"{base}/artifacts/gradcam/{name}"]
+    return payload
+
+
 def create_app(
     settings: InferenceSettings | None = None,
     *,
@@ -306,12 +352,37 @@ def create_app(
                 503, "MODEL_INFERENCE_FAILED", f"模型推理失败：{type(exc).__name__}"
             )
         elapsed = time.perf_counter() - started
+        result = await asyncio.to_thread(_persist_gradcam_artifact, result, resolved)
         prediction = _build_prediction_payload(
             result, backend_name=resolved.backend, elapsed=elapsed
         )
         return JSONResponse(
             status_code=200,
             content={"prediction": prediction, "work_id": payload.work_id},
+        )
+
+    @app.get("/artifacts/gradcam/{name}")
+    async def get_gradcam_artifact(name: str) -> Response:
+        """提供本服务生成的 Grad-CAM 热力图（随机文件名即能力凭据，仅允许 PNG）。"""
+
+        if not _GRADCAM_NAME.match(name):
+            return JSONResponse(
+                status_code=404, content={"error": {"code": "NOT_FOUND", "message": "资源不存在"}}
+            )
+        path = _resolved_gradcam_dir(resolved) / name
+        try:
+            content = await asyncio.to_thread(path.read_bytes)
+        except OSError:
+            return JSONResponse(
+                status_code=404, content={"error": {"code": "NOT_FOUND", "message": "资源不存在"}}
+            )
+        return Response(
+            content=content,
+            media_type="image/png",
+            headers={
+                "X-Content-Type-Options": "nosniff",
+                "Cache-Control": "private, max-age=3600",
+            },
         )
 
     return app
