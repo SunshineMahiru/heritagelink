@@ -105,6 +105,27 @@ describe("task event utils", () => {
     expect(merged.currentStep).toBe("检索知识库");
   });
 
+  it("keeps the confirm_required phase for copywriting review", () => {
+    const reviewing = applyTaskEvent(createInitialTaskState(), {
+      type: "confirm_required",
+      event_id: "r1",
+      sequence: 6,
+      status: "active",
+      phase: "reviewing",
+    });
+    expect(reviewing.phase).toBe("reviewing");
+    expect(reviewing.status).toBe("active");
+    expect(reviewing.currentStep).toBe("请审阅生成的文案草稿并确认");
+
+    const craft = applyTaskEvent(createInitialTaskState(), {
+      type: "confirm_required",
+      event_id: "c2",
+      sequence: 2,
+    });
+    expect(craft.phase).toBe("waiting_craft_confirmation");
+    expect(craft.currentStep).toBe("等待确认工艺类型");
+  });
+
   it("grows reconnect delay with a cap", () => {
     expect(getReconnectDelay(0)).toBe(1000);
     expect(getReconnectDelay(2)).toBe(4000);

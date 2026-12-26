@@ -315,7 +315,12 @@ async function submitWork(startAnalysis: boolean) {
               </el-radio-group>
             </el-form-item>
             <el-form-item label="子类" required>
-              <el-select v-model="form.subType" placeholder="请选择子类" class="full-width">
+              <el-select
+                v-model="form.subType"
+                data-testid="work-subtype-select"
+                placeholder="请选择子类"
+                class="full-width"
+              >
                 <el-option v-for="item in subTypeOptions" :key="item.value" :label="item.label" :value="item.value" />
               </el-select>
               <div class="form-help">P0 覆盖 4 个子类：青花瓷、粉彩瓷、苏绣、湘绣；低置信度时可在分析报告中确认。</div>

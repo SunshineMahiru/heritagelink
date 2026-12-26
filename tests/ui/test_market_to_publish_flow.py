@@ -32,7 +32,7 @@ def test_market_to_publish_flow(page) -> None:
     login(page, username, password)
     page.goto(f"{UI_BASE_URL}/works/{work_id}/market")
     expect(page.get_by_test_id("market-match-root")).to_be_visible(timeout=15000)
-    expect(page.get_by_text("非实时行情")).to_be_visible()
+    expect(page.get_by_text("非实时行情").first).to_be_visible()
 
     page.get_by_test_id("material-cost-input").fill(os.getenv("UI_MATERIAL_COST", "320.00"))
     page.get_by_test_id("hours-spent-input").fill(os.getenv("UI_HOURS_SPENT", "36"))
@@ -48,12 +48,15 @@ def test_market_to_publish_flow(page) -> None:
     page.get_by_test_id("generate-copy-button").click()
     # 生成完成后草稿卡片出现；等待至少 2 版文案
     expect(page.get_by_text("文案版本（共")).to_be_visible(timeout=15000)
-    expect(page.locator(".draft-card")).to_have_count(2, timeout=int(os.getenv("UI_COPY_TIMEOUT_MS", "120000")))
+    copy_timeout_ms = int(os.getenv("UI_COPY_TIMEOUT_MS", "120000"))
+    # 等待至少 2 版草稿渲染完成（模板降级为 3 版，LLM 模式可能为 2~3 版）
+    page.locator(".draft-card").nth(1).wait_for(state="visible", timeout=copy_timeout_ms)
     assert page.locator(".draft-card").count() >= 2
 
     first_draft = page.locator(".draft-card").first
     first_draft.click()
-    page.locator("textarea").first.fill(f"UI 自动化修改文案-{uuid.uuid4().hex[:6]}")
+    # 编辑面板的正文输入框（页面上方另有“额外要求”文本域，不能用 textarea.first 定位）
+    page.get_by_test_id("draft-content-input").fill(f"UI 自动化修改文案-{uuid.uuid4().hex[:6]}")
     page.get_by_test_id("save-draft-button").click()
     expect(page.get_by_text("已保存，当前版本")).to_be_visible(timeout=15000)
 
@@ -84,6 +87,7 @@ def test_buyer_browse_and_submit_intention(page) -> None:
     page.get_by_test_id("intention-message").fill("UI 自动化对接意向：希望采购用于品牌联名开发")
     page.get_by_test_id("intention-contact-value").fill(os.getenv("UI_BUYER_CONTACT", "13800138000"))
     page.get_by_test_id("submit-intention").click()
-    expect(page.get_by_text("对接意向已提交").or_(page.get_by_text("待处理的对接意向"))).to_be_visible(
+    # 提交成功后页面结果提示与全局消息提示都会包含“对接意向已提交”，用 .first 避免严格模式冲突
+    expect(page.get_by_text("对接意向已提交").or_(page.get_by_text("待处理的对接意向")).first).to_be_visible(
         timeout=30000
     )

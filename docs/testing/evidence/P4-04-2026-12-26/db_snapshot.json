@@ -1,0 +1,104 @@
+{
+  "captured_at": "2026-12-26T15:30:53",
+  "note": "Edge：流程 1 创建作品 35，流程 2 以作品 35 为种子完成定价→文案→发布→买家意向；Chrome：流程 1 创建作品 36，流程 2 以作品 36 为种子。",
+  "works": [
+    [
+      35,
+      "UI 自动化测试作品-867d0d2d",
+      "published",
+      "ceramic",
+      "blue_and_white",
+      "2645.18",
+      "3233.00",
+      "2026-12-26 07:29:57.384852+00:00"
+    ],
+    [
+      36,
+      "UI 自动化测试作品-32a50050",
+      "published",
+      "ceramic",
+      "blue_and_white",
+      "2645.18",
+      "3233.00",
+      "2026-12-26 07:30:06.662988+00:00"
+    ]
+  ],
+  "work_analysis": [
+    [
+      35,
+      "ceramic",
+      "blue_and_white",
+      "1.0000",
+      "1.0000",
+      "37.91",
+      "efficientnet-b0;unavailable;template"
+    ],
+    [
+      36,
+      "ceramic",
+      "blue_and_white",
+      "1.0000",
+      "1.0000",
+      "37.91",
+      "efficientnet-b0;unavailable;template"
+    ]
+  ],
+  "async_tasks": [
+    [
+      31,
+      35,
+      "succeeded",
+      1,
+      "2026-12-26 07:29:51.195775+00:00",
+      "2026-12-26 07:29:51.566366+00:00"
+    ],
+    [
+      32,
+      36,
+      "succeeded",
+      1,
+      "2026-12-26 07:30:02.535581+00:00",
+      "2026-12-26 07:30:02.909102+00:00"
+    ]
+  ],
+  "copy_drafts": [
+    [
+      35,
+      3,
+      "ecommerce,exhibition,social"
+    ],
+    [
+      36,
+      3,
+      "ecommerce,exhibition,social"
+    ]
+  ],
+  "publish_records": [
+    [
+      6,
+      35,
+      "heritage_link",
+      "published"
+    ],
+    [
+      7,
+      36,
+      "heritage_link",
+      "published"
+    ]
+  ],
+  "connection_intentions": [
+    [
+      11,
+      35,
+      "pending",
+      "UI 自动化对接意向：希望采购用于品牌联名开发"
+    ],
+    [
+      12,
+      36,
+      "pending",
+      "UI 自动化对接意向：希望采购用于品牌联名开发"
+    ]
+  ]
+}
