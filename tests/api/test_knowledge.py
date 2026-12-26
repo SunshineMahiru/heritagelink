@@ -9,7 +9,17 @@ import pytest
 from api_support import ApiEnv, auth_header
 from fastapi.testclient import TestClient
 
-ITEM_KEYS = {"doc_id", "title", "snippet", "source", "source_url", "similarity", "chunk_index"}
+ITEM_KEYS = {
+    "doc_id",
+    "chunk_id",
+    "parent_doc_id",
+    "title",
+    "snippet",
+    "source",
+    "source_url",
+    "similarity",
+    "chunk_index",
+}
 
 
 @pytest.fixture()

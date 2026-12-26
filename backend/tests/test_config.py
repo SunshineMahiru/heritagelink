@@ -63,6 +63,7 @@ def test_production_requires_explicit_secure_settings() -> None:
         "jwt_public_key_path": "/run/secrets/jwt-public.pem",
         "redis_url": "redis://redis:6379/0",
         "verification_code_provider": "gateway",
+        "file_signing_secret": "prod-file-signing-secret",
     }
     # 缺少生产认证配置时一律拒绝
     for missing_key in (
@@ -71,6 +72,7 @@ def test_production_requires_explicit_secure_settings() -> None:
         "jwt_public_key_path",
         "redis_url",
         "verification_code_provider",
+        "file_signing_secret",
     ):
         incomplete = {k: v for k, v in production_kwargs.items() if k != missing_key}
         if missing_key == "jwt_algorithm":
@@ -84,6 +86,10 @@ def test_production_requires_explicit_secure_settings() -> None:
     # 生产环境禁止使用验证码测试桩
     with pytest.raises(ValidationError):
         Settings(_env_file=None, **{**production_kwargs, "verification_code_provider": "stub"})
+
+    # 生产环境禁止缺省回退到开发文件签名常量（IL6580）
+    with pytest.raises(ValidationError, match="FILE_SIGNING_SECRET"):
+        Settings(_env_file=None, **{k: v for k, v in production_kwargs.items() if k != "file_signing_secret"})
 
 
 def test_auth_settings_validation() -> None:

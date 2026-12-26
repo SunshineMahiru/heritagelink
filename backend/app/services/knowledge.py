@@ -20,6 +20,10 @@ SUB_TYPES = {"ceramic": {"blue_and_white", "famille_rose"}, "embroidery": {"su_x
 DOC_TYPES = ("technique", "history", "market", "policy", "case")
 SIMILARITY_THRESHOLD = 0.1
 SNIPPET_LIMIT = 500
+# 检索版本随实际命中的检索通道变化：向量检索（pgvector 余弦，BGE 768）与关键词降级分开标识，
+# 不再统一写死为关键词版本，便于智能体回答与日志追溯“这次检索到底用了哪条通道/版本”。
+VECTOR_QUERY_VERSION = "vec-v1"
+KEYWORD_QUERY_VERSION = "kw-v1"
 
 
 @dataclass
@@ -156,7 +160,11 @@ class KnowledgeService:
 
         items = [
             {
+                # doc_id 沿用接口规范 5.1 的“文档块 ID”（knowledge_docs 分块行主键）；
+                # parent_doc_id 为原文档 ID，chunk_id 为分块标识；三者同时返回，供智能体区分引用粒度。
                 "doc_id": chunk.doc_id,
+                "chunk_id": chunk.doc_id,
+                "parent_doc_id": chunk.parent_doc_id if chunk.parent_doc_id is not None else chunk.doc_id,
                 "title": chunk.title,
                 "snippet": build_snippet(chunk.content, normalized),
                 "source": chunk.source,
@@ -166,7 +174,16 @@ class KnowledgeService:
             }
             for chunk in chunks
         ]
-        return {"items": items, "total": len(items), "query": normalized, "degraded": degraded}
+        search_mode = "keyword" if degraded else "vector"
+        query_version = KEYWORD_QUERY_VERSION if degraded else VECTOR_QUERY_VERSION
+        return {
+            "items": items,
+            "total": len(items),
+            "query": normalized,
+            "degraded": degraded,
+            "search_mode": search_mode,
+            "query_version": query_version,
+        }
 
     async def get_doc(self, principal: Any, doc_id: int) -> dict[str, Any]:
         doc = await self._store.get_doc(doc_id)

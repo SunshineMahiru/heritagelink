@@ -126,10 +126,14 @@ def test_keyword_fallback_ranking_filters_and_citations() -> None:
         assert scores == sorted(scores, reverse=True)
         top = result["items"][0]
         assert top["doc_id"] == 1
+        assert top["chunk_id"] == 1
+        assert top["parent_doc_id"] == 1
         assert top["source"] == "中国非物质文化遗产网"
         assert top["source_url"] == "https://example.com/doc/1"
         assert top["chunk_index"] == 0
         assert len(top["snippet"]) <= 500
+        assert result["search_mode"] == "keyword"
+        assert result["query_version"] == "kw-v1"
 
         # 子类过滤：只返回粉彩瓷
         filtered = await service.search(object(), query="青花瓷", craft_type="ceramic", sub_type="famille_rose")
@@ -151,6 +155,8 @@ def test_vector_search_priority_and_degrade_on_error() -> None:
     async def scenario() -> None:
         result = await service.search(object(), query="青花 分水", craft_type="ceramic", top_k=2)
         assert result["degraded"] is False
+        assert result["search_mode"] == "vector"
+        assert result["query_version"] == "vec-v1"
         assert embedder.calls == ["青花 分水"]
         assert store.vector_queries and len(store.vector_queries[0]) == 768
         assert [item["doc_id"] for item in result["items"]] == [1, 2]
@@ -161,6 +167,8 @@ def test_vector_search_priority_and_degrade_on_error() -> None:
         degraded_service = KnowledgeService(failing_store, embedder=FakeEmbedder())
         degraded = await degraded_service.search(object(), query="青花瓷 分水", craft_type="ceramic")
         assert degraded["degraded"] is True
+        assert degraded["search_mode"] == "keyword"
+        assert degraded["query_version"] == "kw-v1"
         assert degraded["items"][0]["doc_id"] == 1
 
     asyncio.run(scenario())
