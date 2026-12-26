@@ -83,6 +83,8 @@ def evaluate_model(
             subtype_by_craft[craft] = list(subs)
     y_true: list[str] = []
     y_pred: list[str] = []
+    craft_true: list[str] = []
+    craft_pred: list[str] = []
     subtype_probs: list[np.ndarray] = []
     with torch.no_grad():
         for item in items:
@@ -90,17 +92,23 @@ def evaluate_model(
             batch = torch.from_numpy(preprocess_image(image)).float().unsqueeze(0)
             outputs = model(batch)
             craft_probabilities = _softmax(outputs["craft"].numpy()[0])
-            craft_type = craft_labels[int(craft_probabilities.argmax())]
-            # 级联分类：按工艺头结果选用对应子类分类器
-            logits = outputs["subtypes"][craft_type].numpy()[0]
-            probabilities = _softmax(logits)
-            sub_types = subtype_by_craft[craft_type]
-            predicted = sub_types[int(probabilities.argmax())]
-            full_probabilities = np.zeros(len(SUB_TYPE_LABEL_NAMES), dtype=np.float64)
-            for local_index, sub_type in enumerate(sub_types):
-                full_probabilities[SUB_TYPE_LABEL_NAMES.index(sub_type)] = probabilities[local_index]
+            craft_index = int(craft_probabilities.argmax())
+            craft_type = craft_labels[craft_index]
+            # 全 4 类子类概率 = 工艺大类概率 × 对应大类子类条件概率；
+            # Top-1/Top-2 都在完整 4 类分布上比较，Top-2 不再退化为大类命中率（IL657O）。
+            full_probabilities = cascade_subtype_probabilities(
+                craft_probabilities,
+                {
+                    craft: _softmax(outputs["subtypes"][craft].numpy()[0])
+                    for craft in craft_labels
+                },
+                subtype_by_craft,
+            )
+            predicted = SUB_TYPE_LABEL_NAMES[int(full_probabilities.argmax())]
             y_true.append(str(item["sub_type"]))
             y_pred.append(predicted)
+            craft_true.append(str(item["craft_type"]))
+            craft_pred.append(craft_type)
             subtype_probs.append(full_probabilities)
 
     labels = list(SUB_TYPE_LABEL_NAMES)
@@ -114,17 +122,24 @@ def evaluate_model(
             )
             / len(y_true),
             4,
-        )
+        ),
+        "method": "full_4class_cascade_probabilities",
     }
+    craft_accuracy = round(
+        sum(1 for truth, predicted in zip(craft_true, craft_pred, strict=False) if truth == predicted)
+        / len(craft_true),
+        4,
+    )
     analysis = error_analysis(items, y_true, y_pred)
     meets_target = report["accuracy"] >= TARGET_TOP1
     result: dict[str, Any] = {
-        "model_version": str(checkpoint.get("model_version") or "efficientnet_b0_se-v2"),
+        "model_version": str(checkpoint.get("model_version") or "efficientnet_b0_se-v3"),
         "evaluated_at": datetime.now(UTC).isoformat(),
         "dataset_manifest": str(manifest_path),
         "split": split,
         "sample_count": len(items),
         "metrics": report,
+        "craft_accuracy": craft_accuracy,
         "error_analysis": analysis,
         "target_top1": TARGET_TOP1,
         "meets_top1_target": meets_target,
@@ -154,6 +169,35 @@ def _top_k(row: np.ndarray, k: int) -> set[int]:
     return {int(index) for index in order}
 
 
+def cascade_subtype_probabilities(
+    craft_probabilities: np.ndarray,
+    subtype_probabilities_by_craft: dict[str, np.ndarray],
+    subtype_by_craft: dict[str, list[str]],
+) -> np.ndarray:
+    """把级联分类的概率合成为完整 4 子类联合分布：P(子类)=P(工艺大类)×P(子类|工艺大类)。"""
+
+    full = np.zeros(len(SUB_TYPE_LABEL_NAMES), dtype=np.float64)
+    for craft, sub_types in subtype_by_craft.items():
+        conditional = np.asarray(
+            subtype_probabilities_by_craft.get(craft, []), dtype=np.float64
+        )
+        if len(conditional) != len(sub_types):
+            continue
+        if craft not in CRAFT_TYPES:
+            continue
+        craft_index = CRAFT_TYPES.index(craft)
+        craft_probability = (
+            float(craft_probabilities[craft_index])
+            if craft_index < len(craft_probabilities)
+            else 0.0
+        )
+        for local_index, sub_type in enumerate(sub_types):
+            full[SUB_TYPE_LABEL_NAMES.index(sub_type)] = (
+                craft_probability * conditional[local_index]
+            )
+    return full
+
+
 def _render_markdown(result: dict[str, Any]) -> str:
     metrics = result["metrics"]
     lines = [
@@ -163,7 +207,8 @@ def _render_markdown(result: dict[str, Any]) -> str:
         f"- 评估时间（UTC）：{result['evaluated_at']}",
         f"- 数据集清单：{result['dataset_manifest']}；划分：{result['split']}；样本数：{result['sample_count']}",
         f"- 子类 Top-1 准确率：{metrics['accuracy']}；macro-F1：{metrics['macro_f1']}；"
-        f"Top-2 准确率：{metrics['top_k']['k2']}",
+        f"Top-2 准确率（完整 4 类联合概率）：{metrics['top_k']['k2']}；"
+        f"工艺大类准确率：{result.get('craft_accuracy')}",
         "- P0 目标（子类 Top-1 ≥ {}）：{}".format(
             result["target_top1"],
             ("达标" if result["meets_top1_target"] else "未达标（按 R-07/RSK-03 如实报告，不调整口径）"),

@@ -19,7 +19,7 @@ from torch import nn
 
 from ..taxonomy import CRAFT_LABELS, CRAFT_SUB_TYPES, CRAFT_TYPES, STYLE_TAGS
 
-MODEL_VERSION = "efficientnet_b0_se-v2"
+MODEL_VERSION = "efficientnet_b0_se-v3"
 
 _B0_CONFIG = [
     # (expand_ratio, kernel, stride, out_channels, repeats, se_ratio)
