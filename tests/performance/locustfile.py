@@ -12,6 +12,7 @@
 环境变量：
 - ``PERF_BASE_URL``（默认 http://127.0.0.1:8000）
 - ``PERF_USERNAME`` / ``PERF_PASSWORD``：已存在的测试账号（勿写入仓库）
+- ``PERF_ACCESS_TOKEN``：可选；压测前单次登录取得的访问令牌（登录接口 IP 限流 10 次/分钟，50 并发只读 QPS 场景复用同一令牌，避免每个虚拟用户登录触发 429）
 - ``PERF_UPLOAD_IMAGE``：长任务使用的 ≤1MB 压缩测试图片路径（可由 tests/fixtures 生成）
 - ``PERF_WORK_ID``：不提供上传图片时，复用已有作品 ID 重新发起分析（作品须属于测试账号）
 - ``PERF_LONG_TASK_ENABLED=1``：开启长任务请求（否则 long 任务不发送请求）
@@ -38,13 +39,18 @@ class HeritagePerfUser(HttpUser):
 
     username = os.getenv("PERF_USERNAME", "")
     password = os.getenv("PERF_PASSWORD", "")
+    # 可选：调用方在压测前单次登录取得的访问令牌。登录接口有 IP 限流（10 次/分钟），
+    # 50 个虚拟用户同时触发 on_start 登录会大量返回 429；QPS 场景为只读接口，可复用同一令牌。
+    preissued_token = os.getenv("PERF_ACCESS_TOKEN", "")
     upload_image = os.getenv("PERF_UPLOAD_IMAGE", "")
     seed_work_id = os.getenv("PERF_WORK_ID", "")
     long_task_enabled = _env_flag("PERF_LONG_TASK_ENABLED")
 
     def on_start(self) -> None:
-        self.access_token: str | None = None
+        self.access_token: str | None = self.preissued_token or None
         self._warned_long_task = False
+        if self.access_token:
+            return
         if not (self.username and self.password):
             return
         with self.client.post(
@@ -70,7 +76,8 @@ class HeritagePerfUser(HttpUser):
     @tag("qps")
     @task(1)
     def health_live(self) -> None:
-        self.client.get("/api/v1/health/live", name="QPS GET /health/live")
+        # 存活探针挂在应用根路径 /health/live（不在 /api/v1 下），与 backend/app/api/health.py 一致
+        self.client.get("/health/live", name="QPS GET /health/live")
 
     @tag("qps")
     @task(3)

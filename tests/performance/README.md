@@ -57,6 +57,7 @@ locust -f tests/performance/locustfile.py --headless -u 1 -r 1 -t 3m --tags long
 | --- | --- |
 | `PERF_BASE_URL` | 被测后端地址，默认 `http://127.0.0.1:8000` |
 | `PERF_USERNAME` / `PERF_PASSWORD` | 已存在的测试账号（建议专用测试账号，密码走环境变量） |
+| `PERF_ACCESS_TOKEN` | 可选：压测前单次登录取得的访问令牌。登录接口按 IP 限流 10 次/分钟，50 并发场景若每个虚拟用户都登录会触发 429；只读 QPS 场景可复用同一令牌（仅在当前终端传入，不写入仓库） |
 | `PERF_UPLOAD_IMAGE` | 长任务上传的压缩测试图片路径（≤1MB，jpg/png/webp） |
 | `PERF_WORK_ID` | 复用已有作品重新发起分析（不提供上传图时使用） |
 | `PERF_LONG_TASK_ENABLED` | `1` 时 `long` 标签任务才发送请求 |
@@ -72,7 +73,9 @@ locust -f tests/performance/locustfile.py --headless -u 1 -r 1 -t 3m --tags long
   - 图像推理 ≤5 秒/次、单轮首 token ≤10 秒、页面加载 ≤2 秒由待接入的推理/前端自测记录补充。
 - 报告必须注明：被测提交与分支、运行环境（本机/云上、CPU/内存、PostgreSQL/Redis/MinIO 版本、是否容器）、网络条件、并发模型（`-u`/`-r`）、数据规模、mock 范围（LLM mock；推理与对象存储是否真实）与实际覆盖范围。
 
-## 当前状态（Day 9）
+## 当前状态（Day 12，2026-12-26 已执行）
 
-- 脚本与 mock 服务已实现并通过 `python -m py_compile` 语法检查；尚未执行完整 50 在线 / 长任务压测。
-- 阻塞：`POST /works/upload-image`、`POST /works/{id}/analysis`、`GET /analysis-tasks/{id}`、`/publish/*`、`/ws/tickets` 等接口与 P3-26~P3-29 联调尚未全部合入（成员A 后续任务）；ECS 未接入。待 P3-29 联调可用后由成员C 执行并把实测结果写入性能报告（P4-05 报告 Day 10-11），不以静态脚本冒充实测通过。
+- 场景 A（`--tags qps`，50 在线、2 分钟）：**3926 次请求、0 失败、合计 32.85 req/s**（≥20 达标）、平均 14 ms、最大 69 ms、错误率 0%；场景 B（`--tags long`，1 用户 40 秒、19 轮）：上传平均 53.6 ms/最大 80.1 ms、分析受理平均 19.4 ms/最大 30.1 ms、首轮询即见进度与完成（0.53～0.56 s），0 失败。
+- 执行记录、环境（本机回环、真实 PG/Redis/ONNX 推理、无 LLM Key 模板降级、知识库关键词降级空结果）与瓶颈分析见 `docs/testing/P4-05-性能测试执行记录-2026-12-26.md`，证据在 `docs/testing/evidence/P4-05-2026-12-26/`。
+- 本轮修复：`/health/live` 探针路径修正为根路径（原先请求 `/api/v1/health/live` 返回 404）；新增 `PERF_ACCESS_TOKEN` 以在 50 并发只读场景复用预签发令牌，避免触发登录 IP 限流（10 次/分钟）。
+- 未执行：云端 ECS/HTTPS 网络条件、100/200 在线阶梯加压、真实 LLM 链路耗时。
