@@ -1,5 +1,8 @@
 *.sh text eol=lf
 
+# 前端源码与配置统一使用 LF 行尾（与 Prettier endOfLine=lf 一致；避免 Windows 检出为 CRLF 导致 format:check 误报）
+frontend/** text eol=lf
+
 # 数据发布清单/元数据与测试数据固定 LF 换行：
 # Windows 下 core.autocrlf=true 检出时不做 CRLF 转换，保证 data/releases/2026-12-26/SHA256SUMS 跨平台校验一致。
 data/releases/** text eol=lf
