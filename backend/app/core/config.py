@@ -210,6 +210,8 @@ class Settings(BaseSettings):
             raise ValueError("生产环境必须配置 JWT_PRIVATE_KEY_PATH 与 JWT_PUBLIC_KEY_PATH")
         if not self.redis_url:
             raise ValueError("生产环境必须配置 REDIS_URL")
+        if not self.file_signing_secret:
+            raise ValueError("生产环境必须配置 FILE_SIGNING_SECRET，禁止回退到开发默认签名密钥")
         if self.verification_code_provider != "gateway":
             raise ValueError("生产环境禁止使用验证码测试桩 VERIFICATION_CODE_PROVIDER=stub")
         return self

@@ -270,9 +270,14 @@ def build_object_storage(settings: Settings) -> LocalObjectStorage | S3ObjectSto
                 "knowledge": settings.minio_knowledge_bucket,
             },
         )
+    secret = settings.file_signing_secret
+    if not secret:
+        if settings.app_env == "production":
+            raise ValueError("生产环境本地对象存储必须配置 FILE_SIGNING_SECRET")
+        secret = settings.jwt_secret_key or "heritage-link-dev-file-signing-secret"
     return LocalObjectStorage(
         settings.resolved_upload_dir,
-        secret=settings.file_signing_secret or settings.jwt_secret_key or "heritage-link-dev-file-signing-secret",
+        secret=secret,
         public_base_url=public_base_url,
         default_ttl_seconds=ttl,
     )
