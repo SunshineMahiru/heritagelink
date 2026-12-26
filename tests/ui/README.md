@@ -61,7 +61,13 @@ UI_BROWSER_CHANNEL=msedge pytest tests/ui -m "flow1 or flow2"
 - 上传图片使用 `tests/fixtures` 生成素材，前端压缩后断言上传成功；不在仓库保存二进制素材。
 - 文案确认前先保存编辑（页面要求保存后才能确认发布），旧确认失效 40903 以重新确认处理并记录原因。
 
-## 当前状态（Day 9）
+## 当前状态（Day 12，2026-12-26 已执行）
 
-- 脚本与夹具已实现；尚未在真实端到端环境执行（依赖 P3-29 前后端联调、作品上传/分析接口、P3-10 发布管理与 P3-11 WebSocket 合入，以及可访问的测试环境）。
-- 执行记录须写明：被测分支与提交、前后端地址与环境（本机/云上）、浏览器版本（Chrome/Edge 最新版，1920×1080）、所用测试账号来源（不记录密码）、mock/固定样图范围与跳过原因；结果如实写入测试报告。
+- 已在真实端到端环境执行通过：本机 Vite 前端 + uvicorn 后端 + 真实 PostgreSQL 16.2(pgvector) + Redis + Worker + 真实 ONNX 推理权重（`efficientnet_b0_se-v3`）。Edge `159.0.4402.78` 与 Chrome for Testing `161.0.8219.4` 两个浏览器均为：流程 1 **1 passed**（低置信度分支按约定 1 skipped）、流程 2 **2 passed**。
+- 执行记录、环境、修复的问题与数据库核对见 `docs/testing/P4-04-UI自动化执行记录-2026-12-26.md`，证据在 `docs/testing/evidence/P4-04-2026-12-26/`。
+- 本轮补充的稳定性与执行约定：
+  - 真实推理环境下 `UI_UPLOAD_IMAGES` 应传入真实作品图片（如 Met Open Access 图片，仅在当前终端指定、不入库）；合成占位图可能得到 `<0.6` 置信度并触发工艺确认中断。
+  - Windows 运行后端/Worker 需使用 SelectorEventLoop（psycopg 异步驱动不支持 ProactorEventLoop，见 `backend/tests/integration/conftest.py`）。
+  - 登录/刷新接口按 IP 限流 10 次/分钟；自动化多次整页刷新会触发 429，连续执行时在用例间清理 `rl:auth:login:ip:*`、`rl:auth:refresh:ip:*`（仅测试环境，不改产品限流配置）。
+  - 文案生成会话停留在 `reviewing`（等待人工审阅）时会占用“高成本任务并发上限（3）”，重复执行前应完成或清理遗留的审阅中会话。
+  - 本机未配置 LLM Key 时文案为模板降级（3 版草稿，`degraded=true`）；Grad-CAM/VL 与知识建议为真实降级占位，不作为缺陷。
