@@ -109,3 +109,21 @@ def test_provenance_and_checksums_cover_release() -> None:
         "style_tags_2026-12-26.csv",
     ):
         assert sums[name] == hashlib.sha256((REL / name).read_bytes()).hexdigest()
+
+
+def test_release_text_files_are_lf() -> None:
+    """仓库 .gitattributes 固定 LF：检出后文本清单不得含 CRLF，保证 SHA256SUMS 跨平台一致。"""
+    for name in (
+        "annotations.jsonl",
+        "train.jsonl",
+        "validation.jsonl",
+        "test.jsonl",
+        "manifest.json",
+        "label_provenance.csv",
+        "web_label_review_2026-12-26.csv",
+        "style_tags_2026-12-26.csv",
+        "SHA256SUMS",
+    ):
+        raw = (REL / name).read_bytes()
+        assert b"\r\n" not in raw, name
+        assert raw.endswith(b"\n"), name
