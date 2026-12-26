@@ -587,7 +587,7 @@ class AgentRuntime:
                 terms.append(str(state["input_message"]))
             query = " ".join(str(item) for item in terms if item).strip() or "传统工艺 技法"
             top_k = (session.context or {}).get("knowledge_top_k", 3)
-            arguments: dict[str, Any] = {"query": query[:300], "craft_type": craft, "top_k": top_k}
+            arguments: dict[str, Any] = {"query": query[:200], "craft_type": craft, "top_k": top_k}
             if sub is not None:
                 arguments["sub_type"] = sub
             output = await self._run_tool(session, state, "search_knowledge", arguments)

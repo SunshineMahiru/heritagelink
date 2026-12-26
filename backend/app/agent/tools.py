@@ -154,7 +154,7 @@ def default_contracts() -> list[ToolContract]:
             description="检索非遗知识库片段，返回带来源引用与相似度的结果。",
             parameters=_object_schema(
                 {
-                    "query": {"type": "string", "minLength": 1, "maxLength": 300},
+                    "query": {"type": "string", "minLength": 1, "maxLength": 200},
                     "craft_type": {"type": "string", "enum": ["ceramic", "embroidery"]},
                     "sub_type": {"type": "string", "maxLength": 50},
                     "doc_type": {"type": "string", "enum": ["technique", "history", "market", "policy", "case"]},
