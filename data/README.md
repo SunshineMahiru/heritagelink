@@ -21,6 +21,8 @@
 | `scripts/init_test_data.py` | 测试数据初始化脚本（TD-01/02/03/10：传承人/买家/对照账号与种子意向，需已迁移的真实 PostgreSQL 与 `TEST_DATA_PASSWORD` 环境变量；本机无 PG 未执行） | 是 |
 | `web_sources/` | 公开网页图片补采清单（来源页面/图片 URL、sha256、检索词，2026-12-25） | 是 |
 | `releases/2026-12-25/` | 550 张数据集发布包元数据（annotations/train/validation/test、manifest、label_provenance、校准/一致率、增强摘要、备份信息；图片不入库） | 是 |
+| `scripts/build_dataset_release_v2.py` | 2026-12-26 发布包构建脚本（按人工复核结论清洗网页 398 张子类标签、候选池补足 93 张、写入 550 张风格标签并重新分层划分） | 是 |
+| `releases/2026-12-26/` | 550 张数据集发布包 v2（网页标签人工复核审计 `web_label_review_2026-12-26.csv`、风格标签 `style_tags_2026-12-26.csv`、annotations/划分/manifest/label_provenance/SHA256SUMS；图片不入库） | 是 |
 | `met_open_access/` | Met Open Access 青花瓷/粉彩瓷候选元数据清单、来源表与汇总（不含图片；`collected_at=2026-12-24`） | 是 |
 | `raw/met_ceramics/` | Met 候选图片下载与对象详情缓存 | 否（`.gitignore`） |
 | `raw/` | 原始数据与中间产物 | 否（`.gitignore`） |
@@ -62,6 +64,10 @@ python data/scripts/index_knowledge_vectors.py \
 python data/scripts/collect_met_ceramics.py --limit-per-subclass 150 --max-details-per-subclass 600 --per-query-limit 300 --request-interval 1.2
 # 只采集一个子类可追加 --subclass blue_and_white 或 --subclass famille_rose
 ```
+
+# 2026-12-26 数据发布 v2（网页标签人工清洗 + 风格标签，取代 2026-12-25 作为训练输入）：
+python data/scripts/build_dataset_release_v2.py --release-date 2026-12-26
+pytest tests/data/test_dataset_release_v2.py -q
 
 # 2026-12-25 数据发布（P2-02/P2-03/P2-06~P2-10）：
 # 1) 人工核验：python data/scripts/review_met_ceramics.py
