@@ -1,0 +1,415 @@
+===== FI-01 worker 日志（强制终止并重启后，租约到期第2次认领成功） =====
+===== backend logs (captured 2026-12-26T05:17:08Z) =====
+backend-1  | 2026-12-26T05:16:00.444453945Z INFO:     Started server process [1]
+backend-1  | 2026-12-26T05:16:00.444568905Z INFO:     Waiting for application startup.
+backend-1  | 2026-12-26T05:16:00.449154969Z INFO:     Application startup complete.
+backend-1  | 2026-12-26T05:16:00.465517091Z INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+backend-1  | 2026-12-26T05:16:00.901917230Z INFO:     172.18.0.1:57076 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:00.941286606Z INFO:     172.18.0.1:57076 - "GET /health/ready HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:02.473235951Z INFO:     127.0.0.1:34418 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:05.008254482Z INFO:     127.0.0.1:34424 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:07.492912693Z INFO:     127.0.0.1:34428 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:09.946347091Z INFO:     127.0.0.1:34444 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:12.422725460Z INFO:     127.0.0.1:60824 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:14.896780663Z INFO:     127.0.0.1:60830 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:17.336080174Z INFO:     127.0.0.1:60846 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:19.785016609Z INFO:     127.0.0.1:60856 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:22.281313381Z INFO:     127.0.0.1:60858 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:24.718726927Z INFO:     127.0.0.1:51854 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:27.198498680Z INFO:     127.0.0.1:51864 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:29.680494009Z INFO:     127.0.0.1:51866 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:32.167961131Z INFO:     127.0.0.1:51868 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:34.570309124Z INFO:     127.0.0.1:39008 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:37.121135294Z INFO:     127.0.0.1:39018 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:39.645929039Z INFO:     127.0.0.1:39030 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:42.178976097Z INFO:     127.0.0.1:39042 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:44.710408788Z INFO:     127.0.0.1:37794 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:47.225657520Z INFO:     127.0.0.1:37810 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:49.718699730Z INFO:     127.0.0.1:37822 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:52.227723968Z INFO:     127.0.0.1:37836 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:54.740863015Z INFO:     127.0.0.1:46690 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:57.267557378Z INFO:     127.0.0.1:46694 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:59.816693748Z INFO:     127.0.0.1:46696 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:17:02.357948323Z INFO:     127.0.0.1:46704 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:17:04.892632002Z INFO:     127.0.0.1:33322 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:17:07.429287602Z INFO:     127.0.0.1:33336 - "GET /health/live HTTP/1.1" 200 OK
+
+===== worker logs (captured 2026-12-26T05:17:09Z) =====
+worker-1  | 2026-12-26T05:15:59.251938532Z {"ts": "2026-12-26T05:15:59.251481+00:00", "event": "worker_started", "worker_id": "p4-16-worker-a", "poll_seconds": 1.0}
+worker-1  | 2026-12-26T05:16:01.199793591Z {"ts": "2026-12-26T05:16:01.199424+00:00", "event": "task_event", "progress_event": "claimed", "task_id": 1, "task_type": "fi_probe", "status": "running", "attempt": 1, "error_code": null}
+worker-1  | 2026-12-26T05:16:01.204796136Z {"ts": "2026-12-26T05:16:01.204375+00:00", "event": "probe_event", "task_id": 1, "attempt": 1, "probe_event": "started", "tag": "fi01-worker-kill"}
+worker-1  | 2026-12-26T05:16:05.903116072Z {"ts": "2026-12-26T05:16:05.902484+00:00", "event": "worker_started", "worker_id": "p4-16-worker-a", "poll_seconds": 1.0}
+worker-1  | 2026-12-26T05:17:02.061867472Z {"ts": "2026-12-26T05:17:02.061250+00:00", "event": "task_event", "progress_event": "claimed", "task_id": 1, "task_type": "fi_probe", "status": "running", "attempt": 2, "error_code": null}
+worker-1  | 2026-12-26T05:17:02.066655595Z {"ts": "2026-12-26T05:17:02.066192+00:00", "event": "probe_event", "task_id": 1, "attempt": 2, "probe_event": "started", "tag": "fi01-worker-kill"}
+worker-1  | 2026-12-26T05:17:08.077741773Z {"ts": "2026-12-26T05:17:08.077182+00:00", "event": "probe_event", "task_id": 1, "attempt": 2, "probe_event": "succeeded", "tag": "fi01-worker-kill"}
+worker-1  | 2026-12-26T05:17:08.090075521Z {"ts": "2026-12-26T05:17:08.089665+00:00", "event": "task_event", "progress_event": "succeeded", "task_id": 1, "task_type": "fi_probe", "status": "succeeded", "attempt": 2, "error_code": null}
+
+===== FI-02 worker 日志（Redis 停写/停机期间数据库轮询补投与恢复后继续消费） =====
+===== backend logs (captured 2026-12-26T05:17:39Z) =====
+backend-1  | 2026-12-26T05:16:00.444453945Z INFO:     Started server process [1]
+backend-1  | 2026-12-26T05:16:00.444568905Z INFO:     Waiting for application startup.
+backend-1  | 2026-12-26T05:16:00.449154969Z INFO:     Application startup complete.
+backend-1  | 2026-12-26T05:16:00.465517091Z INFO:     Uvicorn running on http://0.0.0.0:8000 (Press CTRL+C to quit)
+backend-1  | 2026-12-26T05:16:00.901917230Z INFO:     172.18.0.1:57076 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:00.941286606Z INFO:     172.18.0.1:57076 - "GET /health/ready HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:02.473235951Z INFO:     127.0.0.1:34418 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:05.008254482Z INFO:     127.0.0.1:34424 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:07.492912693Z INFO:     127.0.0.1:34428 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:09.946347091Z INFO:     127.0.0.1:34444 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:12.422725460Z INFO:     127.0.0.1:60824 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:14.896780663Z INFO:     127.0.0.1:60830 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:17.336080174Z INFO:     127.0.0.1:60846 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:19.785016609Z INFO:     127.0.0.1:60856 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:22.281313381Z INFO:     127.0.0.1:60858 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:24.718726927Z INFO:     127.0.0.1:51854 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:27.198498680Z INFO:     127.0.0.1:51864 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:29.680494009Z INFO:     127.0.0.1:51866 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:32.167961131Z INFO:     127.0.0.1:51868 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:34.570309124Z INFO:     127.0.0.1:39008 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:37.121135294Z INFO:     127.0.0.1:39018 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:39.645929039Z INFO:     127.0.0.1:39030 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:42.178976097Z INFO:     127.0.0.1:39042 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:44.710408788Z INFO:     127.0.0.1:37794 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:47.225657520Z INFO:     127.0.0.1:37810 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:49.718699730Z INFO:     127.0.0.1:37822 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:52.227723968Z INFO:     127.0.0.1:37836 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:54.740863015Z INFO:     127.0.0.1:46690 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:57.267557378Z INFO:     127.0.0.1:46694 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:16:59.816693748Z INFO:     127.0.0.1:46696 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:17:02.357948323Z INFO:     127.0.0.1:46704 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:17:04.892632002Z INFO:     127.0.0.1:33322 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:17:07.429287602Z INFO:     127.0.0.1:33336 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:17:09.985398496Z INFO:     127.0.0.1:33348 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:17:12.515772094Z INFO:     127.0.0.1:48360 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:17:14.994498505Z INFO:     127.0.0.1:48362 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:17:17.542840591Z INFO:     127.0.0.1:48368 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:17:20.089734228Z INFO:     127.0.0.1:48372 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:17:22.641796616Z INFO:     127.0.0.1:59722 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:17:23.937485241Z INFO:     172.18.0.1:34942 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:17:23.952067443Z INFO:     172.18.0.1:34942 - "GET /health/ready HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:17:25.163809786Z INFO:     127.0.0.1:59730 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:17:27.709520645Z INFO:     127.0.0.1:59738 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:17:30.163951214Z INFO:     127.0.0.1:59740 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:17:32.664761289Z INFO:     127.0.0.1:54946 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:17:35.169560252Z INFO:     127.0.0.1:54950 - "GET /health/live HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:17:37.651199011Z INFO:     127.0.0.1:54954 - "GET /health/live HTTP/1.1" 200 OK
+
+===== worker logs (captured 2026-12-26T05:17:40Z) =====
+worker-1  | 2026-12-26T05:15:59.251938532Z {"ts": "2026-12-26T05:15:59.251481+00:00", "event": "worker_started", "worker_id": "p4-16-worker-a", "poll_seconds": 1.0}
+worker-1  | 2026-12-26T05:16:01.199793591Z {"ts": "2026-12-26T05:16:01.199424+00:00", "event": "task_event", "progress_event": "claimed", "task_id": 1, "task_type": "fi_probe", "status": "running", "attempt": 1, "error_code": null}
+worker-1  | 2026-12-26T05:16:01.204796136Z {"ts": "2026-12-26T05:16:01.204375+00:00", "event": "probe_event", "task_id": 1, "attempt": 1, "probe_event": "started", "tag": "fi01-worker-kill"}
+worker-1  | 2026-12-26T05:16:05.903116072Z {"ts": "2026-12-26T05:16:05.902484+00:00", "event": "worker_started", "worker_id": "p4-16-worker-a", "poll_seconds": 1.0}
+worker-1  | 2026-12-26T05:17:02.061867472Z {"ts": "2026-12-26T05:17:02.061250+00:00", "event": "task_event", "progress_event": "claimed", "task_id": 1, "task_type": "fi_probe", "status": "running", "attempt": 2, "error_code": null}
+worker-1  | 2026-12-26T05:17:02.066655595Z {"ts": "2026-12-26T05:17:02.066192+00:00", "event": "probe_event", "task_id": 1, "attempt": 2, "probe_event": "started", "tag": "fi01-worker-kill"}
+worker-1  | 2026-12-26T05:17:08.077741773Z {"ts": "2026-12-26T05:17:08.077182+00:00", "event": "probe_event", "task_id": 1, "attempt": 2, "probe_event": "succeeded", "tag": "fi01-worker-kill"}
+worker-1  | 2026-12-26T05:17:08.090075521Z {"ts": "2026-12-26T05:17:08.089665+00:00", "event": "task_event", "progress_event": "succeeded", "task_id": 1, "task_type": "fi_probe", "status": "succeeded", "attempt": 2, "error_code": null}
+worker-1  | 2026-12-26T05:17:09.289737749Z {"ts": "2026-12-26T05:17:09.289217+00:00", "event": "task_event", "progress_event": "claimed", "task_id": 2, "task_type": "fi_probe", "status": "running", "attempt": 1, "error_code": null}
+worker-1  | 2026-12-26T05:17:09.294198944Z {"ts": "2026-12-26T05:17:09.293776+00:00", "event": "probe_event", "task_id": 2, "attempt": 1, "probe_event": "started", "tag": "fi03-duplicate"}
+worker-1  | 2026-12-26T05:17:09.799677137Z {"ts": "2026-12-26T05:17:09.799227+00:00", "event": "probe_event", "task_id": 2, "attempt": 1, "probe_event": "succeeded", "tag": "fi03-duplicate"}
+worker-1  | 2026-12-26T05:17:09.809357919Z {"ts": "2026-12-26T05:17:09.808872+00:00", "event": "task_event", "progress_event": "succeeded", "task_id": 2, "task_type": "fi_probe", "status": "succeeded", "attempt": 1, "error_code": null}
+worker-1  | 2026-12-26T05:17:13.448832474Z {"ts": "2026-12-26T05:17:13.448443+00:00", "event": "task_event", "progress_event": "claimed", "task_id": 3, "task_type": "fi_retry", "status": "running", "attempt": 1, "error_code": null}
+worker-1  | 2026-12-26T05:17:13.453025989Z {"ts": "2026-12-26T05:17:13.452600+00:00", "event": "probe_event", "task_id": 3, "attempt": 1, "probe_event": "error", "tag": "fi04-retry"}
+worker-1  | 2026-12-26T05:17:13.461800436Z {"ts": "2026-12-26T05:17:13.461446+00:00", "event": "task_event", "progress_event": "queued", "task_id": 3, "task_type": "fi_retry", "status": "queued", "attempt": 1, "error_code": "RuntimeError"}
+worker-1  | 2026-12-26T05:17:18.998863872Z {"ts": "2026-12-26T05:17:18.998458+00:00", "event": "task_event", "progress_event": "claimed", "task_id": 3, "task_type": "fi_retry", "status": "running", "attempt": 2, "error_code": null}
+worker-1  | 2026-12-26T05:17:19.003045944Z {"ts": "2026-12-26T05:17:19.002670+00:00", "event": "probe_event", "task_id": 3, "attempt": 2, "probe_event": "error", "tag": "fi04-retry"}
+worker-1  | 2026-12-26T05:17:19.011270778Z {"ts": "2026-12-26T05:17:19.010824+00:00", "event": "task_event", "progress_event": "failed", "task_id": 3, "task_type": "fi_retry", "status": "failed", "attempt": 2, "error_code": "RuntimeError"}
+worker-1  | 2026-12-26T05:17:19.265673444Z {"ts": "2026-12-26T05:17:19.265270+00:00", "event": "task_event", "progress_event": "claimed", "task_id": 4, "task_type": "fi_perm", "status": "running", "attempt": 1, "error_code": null}
+worker-1  | 2026-12-26T05:17:19.269862257Z {"ts": "2026-12-26T05:17:19.269473+00:00", "event": "probe_event", "task_id": 4, "attempt": 1, "probe_event": "error", "tag": "fi04-permanent"}
+worker-1  | 2026-12-26T05:17:19.278102599Z {"ts": "2026-12-26T05:17:19.277673+00:00", "event": "task_event", "progress_event": "failed", "task_id": 4, "task_type": "fi_perm", "status": "failed", "attempt": 1, "error_code": "PERMANENT_BAD_INPUT"}
+worker-1  | 2026-12-26T05:17:21.342032337Z {"ts": "2026-12-26T05:17:21.341667+00:00", "event": "task_event", "progress_event": "claimed", "task_id": 5, "task_type": "fi_probe", "status": "running", "attempt": 1, "error_code": null}
+worker-1  | 2026-12-26T05:17:21.346480873Z {"ts": "2026-12-26T05:17:21.346041+00:00", "event": "probe_event", "task_id": 5, "attempt": 1, "probe_event": "started", "tag": "fi02-redis-write-stop"}
+worker-1  | 2026-12-26T05:17:21.550998044Z {"ts": "2026-12-26T05:17:21.550584+00:00", "event": "probe_event", "task_id": 5, "attempt": 1, "probe_event": "succeeded", "tag": "fi02-redis-write-stop"}
+worker-1  | 2026-12-26T05:17:21.558924929Z {"ts": "2026-12-26T05:17:21.558488+00:00", "event": "task_event", "progress_event": "succeeded", "task_id": 5, "task_type": "fi_probe", "status": "succeeded", "attempt": 1, "error_code": null}
+worker-1  | 2026-12-26T05:17:22.239203162Z worker_loop_error
+worker-1  | 2026-12-26T05:17:22.239234510Z Traceback (most recent call last):
+worker-1  | 2026-12-26T05:17:22.239239389Z   File "/app/backend/app/worker/runner.py", line 95, in run_forever
+worker-1  | 2026-12-26T05:17:22.239243748Z     await self.run_once()
+worker-1  | 2026-12-26T05:17:22.239248246Z   File "/app/backend/app/worker/runner.py", line 85, in run_once
+worker-1  | 2026-12-26T05:17:22.239252464Z     entries = await self._queue.read(self._worker.worker_id, block_ms=int(self._poll_interval * 1000), count=10)
+worker-1  | 2026-12-26T05:17:22.239259487Z               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:22.239263004Z   File "/app/backend/app/worker/runner.py", line 45, in read
+worker-1  | 2026-12-26T05:17:22.239266490Z     entries = await self._redis.xreadgroup(self._group, consumer, {self._stream: ">"}, count=count, block=block_ms)
+worker-1  | 2026-12-26T05:17:22.239270367Z               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:22.239273804Z   File "/usr/local/lib/python3.12/site-packages/redis/commands/core.py", line 8966, in _record_and_return
+worker-1  | 2026-12-26T05:17:22.239277110Z     actual_response = await response
+worker-1  | 2026-12-26T05:17:22.239280476Z                       ^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:22.239283953Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/client.py", line 998, in execute_command
+worker-1  | 2026-12-26T05:17:22.239287490Z     result = await conn.retry.call_with_retry(
+worker-1  | 2026-12-26T05:17:22.239290976Z              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:22.239294302Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/retry.py", line 94, in call_with_retry
+worker-1  | 2026-12-26T05:17:22.239297639Z     raise error
+worker-1  | 2026-12-26T05:17:22.239302107Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/retry.py", line 74, in call_with_retry
+worker-1  | 2026-12-26T05:17:22.239305533Z     return await do()
+worker-1  | 2026-12-26T05:17:22.239308900Z            ^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:22.239312166Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/client.py", line 921, in _send_command_parse_response
+worker-1  | 2026-12-26T05:17:22.239317836Z     return await self.parse_response(conn, command_name, **options)
+worker-1  | 2026-12-26T05:17:22.239321273Z            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:22.239324589Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/client.py", line 1047, in parse_response
+worker-1  | 2026-12-26T05:17:22.239328156Z     response = await connection.read_response()
+worker-1  | 2026-12-26T05:17:22.239331592Z                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:22.239334878Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/connection.py", line 1650, in read_response
+worker-1  | 2026-12-26T05:17:22.239338275Z     response = await self._read_response_from_parser(
+worker-1  | 2026-12-26T05:17:22.239341701Z                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:22.239346500Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/connection.py", line 1726, in _read_response_from_parser
+worker-1  | 2026-12-26T05:17:22.239350107Z     return await self._parser.read_response(
+worker-1  | 2026-12-26T05:17:22.239353543Z            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:22.239356840Z   File "/usr/local/lib/python3.12/site-packages/redis/_parsers/resp3.py", line 202, in read_response
+worker-1  | 2026-12-26T05:17:22.239360106Z     response = await self._read_response(
+worker-1  | 2026-12-26T05:17:22.239380464Z                ^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:22.239383990Z   File "/usr/local/lib/python3.12/site-packages/redis/_parsers/resp3.py", line 215, in _read_response
+worker-1  | 2026-12-26T05:17:22.239387417Z     raw = await self._readline()
+worker-1  | 2026-12-26T05:17:22.239393448Z           ^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:22.239396905Z   File "/usr/local/lib/python3.12/site-packages/redis/_parsers/base.py", line 664, in _readline
+worker-1  | 2026-12-26T05:17:22.239400622Z     raise ConnectionError(SERVER_CLOSED_CONNECTION_ERROR)
+worker-1  | 2026-12-26T05:17:22.239403978Z redis.exceptions.ConnectionError: Connection closed by server.
+worker-1  | 2026-12-26T05:17:27.234859576Z worker_loop_error
+worker-1  | 2026-12-26T05:17:27.234899110Z Traceback (most recent call last):
+worker-1  | 2026-12-26T05:17:27.234905983Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/connection.py", line 1106, in connect_check_health
+worker-1  | 2026-12-26T05:17:27.234911714Z     await self._connect()
+worker-1  | 2026-12-26T05:17:27.234917304Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/connection.py", line 1893, in _connect
+worker-1  | 2026-12-26T05:17:27.234922344Z     reader, writer = await asyncio.open_connection(
+worker-1  | 2026-12-26T05:17:27.234927293Z                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:27.234932082Z   File "/usr/local/lib/python3.12/asyncio/streams.py", line 48, in open_connection
+worker-1  | 2026-12-26T05:17:27.234937593Z     transport, _ = await loop.create_connection(
+worker-1  | 2026-12-26T05:17:27.234942662Z                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:27.234947541Z   File "/usr/local/lib/python3.12/asyncio/base_events.py", line 1083, in create_connection
+worker-1  | 2026-12-26T05:17:27.234952460Z     infos = await self._ensure_resolved(
+worker-1  | 2026-12-26T05:17:27.234957289Z             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:27.234962098Z   File "/usr/local/lib/python3.12/asyncio/base_events.py", line 1466, in _ensure_resolved
+worker-1  | 2026-12-26T05:17:27.234966968Z     return await loop.getaddrinfo(host, port, family=family, type=type,
+worker-1  | 2026-12-26T05:17:27.234972748Z            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:27.234977567Z   File "/usr/local/lib/python3.12/asyncio/base_events.py", line 905, in getaddrinfo
+worker-1  | 2026-12-26T05:17:27.234982417Z     return await self.run_in_executor(
+worker-1  | 2026-12-26T05:17:27.234987226Z            ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:27.234992025Z   File "/usr/local/lib/python3.12/concurrent/futures/thread.py", line 59, in run
+worker-1  | 2026-12-26T05:17:27.234997054Z     result = self.fn(*self.args, **self.kwargs)
+worker-1  | 2026-12-26T05:17:27.235002164Z              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:27.235007403Z   File "/usr/local/lib/python3.12/socket.py", line 978, in getaddrinfo
+worker-1  | 2026-12-26T05:17:27.235012333Z     for res in _socket.getaddrinfo(host, port, family, type, proto, flags):
+worker-1  | 2026-12-26T05:17:27.235017172Z                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:27.235021991Z socket.gaierror: [Errno -2] Name or service not known
+worker-1  | 2026-12-26T05:17:27.235026870Z 
+worker-1  | 2026-12-26T05:17:27.235031629Z The above exception was the direct cause of the following exception:
+worker-1  | 2026-12-26T05:17:27.235036478Z 
+worker-1  | 2026-12-26T05:17:27.235041147Z Traceback (most recent call last):
+worker-1  | 2026-12-26T05:17:27.235046036Z   File "/app/backend/app/worker/runner.py", line 95, in run_forever
+worker-1  | 2026-12-26T05:17:27.235050835Z     await self.run_once()
+worker-1  | 2026-12-26T05:17:27.235055784Z   File "/app/backend/app/worker/runner.py", line 85, in run_once
+worker-1  | 2026-12-26T05:17:27.235060753Z     entries = await self._queue.read(self._worker.worker_id, block_ms=int(self._poll_interval * 1000), count=10)
+worker-1  | 2026-12-26T05:17:27.235067576Z               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:27.235072475Z   File "/app/backend/app/worker/runner.py", line 45, in read
+worker-1  | 2026-12-26T05:17:27.235077314Z     entries = await self._redis.xreadgroup(self._group, consumer, {self._stream: ">"}, count=count, block=block_ms)
+worker-1  | 2026-12-26T05:17:27.235082604Z               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:27.235087704Z   File "/usr/local/lib/python3.12/site-packages/redis/commands/core.py", line 8966, in _record_and_return
+worker-1  | 2026-12-26T05:17:27.235110597Z     actual_response = await response
+worker-1  | 2026-12-26T05:17:27.235114103Z                       ^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:27.235117019Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/client.py", line 979, in execute_command
+worker-1  | 2026-12-26T05:17:27.235119944Z     conn = self.connection or await pool.get_connection()
+worker-1  | 2026-12-26T05:17:27.235122870Z                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:27.235125875Z   File "/usr/local/lib/python3.12/site-packages/redis/utils.py", line 365, in async_wrapper
+worker-1  | 2026-12-26T05:17:27.235128951Z     return await func(*args, **kwargs)
+worker-1  | 2026-12-26T05:17:27.235132047Z            ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:27.235134862Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/connection.py", line 3340, in get_connection
+worker-1  | 2026-12-26T05:17:27.235137688Z     await self.ensure_connection(connection)
+worker-1  | 2026-12-26T05:17:27.235140583Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/connection.py", line 3381, in ensure_connection
+worker-1  | 2026-12-26T05:17:27.235146544Z     await connection.connect()
+worker-1  | 2026-12-26T05:17:27.235149660Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/connection.py", line 1075, in connect
+worker-1  | 2026-12-26T05:17:27.235152736Z     await self.retry.call_with_retry(
+worker-1  | 2026-12-26T05:17:27.235155581Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/retry.py", line 94, in call_with_retry
+worker-1  | 2026-12-26T05:17:27.235158436Z     raise error
+worker-1  | 2026-12-26T05:17:27.235162334Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/retry.py", line 74, in call_with_retry
+worker-1  | 2026-12-26T05:17:27.235165229Z     return await do()
+worker-1  | 2026-12-26T05:17:27.235168255Z            ^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:27.235171220Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/connection.py", line 1137, in connect_check_health
+worker-1  | 2026-12-26T05:17:27.235174386Z     raise conn_error from e
+worker-1  | 2026-12-26T05:17:27.235177522Z redis.exceptions.ConnectionError: Error -2 connecting to redis:6379. Name or service not known.
+worker-1  | 2026-12-26T05:17:28.250323358Z {"ts": "2026-12-26T05:17:28.249823+00:00", "event": "task_event", "progress_event": "claimed", "task_id": 6, "task_type": "fi_probe", "status": "running", "attempt": 1, "error_code": null}
+worker-1  | 2026-12-26T05:17:28.255945725Z {"ts": "2026-12-26T05:17:28.255423+00:00", "event": "probe_event", "task_id": 6, "attempt": 1, "probe_event": "started", "tag": "fi02-redis-outage"}
+worker-1  | 2026-12-26T05:17:28.461863966Z {"ts": "2026-12-26T05:17:28.461419+00:00", "event": "probe_event", "task_id": 6, "attempt": 1, "probe_event": "succeeded", "tag": "fi02-redis-outage"}
+worker-1  | 2026-12-26T05:17:28.477031140Z {"ts": "2026-12-26T05:17:28.476630+00:00", "event": "task_event", "progress_event": "succeeded", "task_id": 6, "task_type": "fi_probe", "status": "succeeded", "attempt": 1, "error_code": null}
+worker-1  | 2026-12-26T05:17:32.483118288Z worker_loop_error
+worker-1  | 2026-12-26T05:17:32.483147082Z Traceback (most recent call last):
+worker-1  | 2026-12-26T05:17:32.483153204Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/connection.py", line 1106, in connect_check_health
+worker-1  | 2026-12-26T05:17:32.483158053Z     await self._connect()
+worker-1  | 2026-12-26T05:17:32.483162892Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/connection.py", line 1893, in _connect
+worker-1  | 2026-12-26T05:17:32.483166849Z     reader, writer = await asyncio.open_connection(
+worker-1  | 2026-12-26T05:17:32.483171388Z                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:32.483176878Z   File "/usr/local/lib/python3.12/asyncio/streams.py", line 48, in open_connection
+worker-1  | 2026-12-26T05:17:32.483184523Z     transport, _ = await loop.create_connection(
+worker-1  | 2026-12-26T05:17:32.483188650Z                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:32.483192107Z   File "/usr/local/lib/python3.12/asyncio/base_events.py", line 1083, in create_connection
+worker-1  | 2026-12-26T05:17:32.483196174Z     infos = await self._ensure_resolved(
+worker-1  | 2026-12-26T05:17:32.483199771Z             ^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:32.483203147Z   File "/usr/local/lib/python3.12/asyncio/base_events.py", line 1466, in _ensure_resolved
+worker-1  | 2026-12-26T05:17:32.483225499Z     return await loop.getaddrinfo(host, port, family=family, type=type,
+worker-1  | 2026-12-26T05:17:32.483232873Z            ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:32.483236550Z   File "/usr/local/lib/python3.12/asyncio/base_events.py", line 905, in getaddrinfo
+worker-1  | 2026-12-26T05:17:32.483240798Z     return await self.run_in_executor(
+worker-1  | 2026-12-26T05:17:32.483244455Z            ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:32.483247641Z   File "/usr/local/lib/python3.12/concurrent/futures/thread.py", line 59, in run
+worker-1  | 2026-12-26T05:17:32.483250125Z     result = self.fn(*self.args, **self.kwargs)
+worker-1  | 2026-12-26T05:17:32.483252550Z              ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:32.483254955Z   File "/usr/local/lib/python3.12/socket.py", line 978, in getaddrinfo
+worker-1  | 2026-12-26T05:17:32.483257399Z     for res in _socket.getaddrinfo(host, port, family, type, proto, flags):
+worker-1  | 2026-12-26T05:17:32.483259713Z                ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:32.483262018Z socket.gaierror: [Errno -2] Name or service not known
+worker-1  | 2026-12-26T05:17:32.483264633Z 
+worker-1  | 2026-12-26T05:17:32.483266987Z The above exception was the direct cause of the following exception:
+worker-1  | 2026-12-26T05:17:32.483269311Z 
+worker-1  | 2026-12-26T05:17:32.483271626Z Traceback (most recent call last):
+worker-1  | 2026-12-26T05:17:32.483273980Z   File "/app/backend/app/worker/runner.py", line 95, in run_forever
+worker-1  | 2026-12-26T05:17:32.483276946Z     await self.run_once()
+worker-1  | 2026-12-26T05:17:32.483280683Z   File "/app/backend/app/worker/runner.py", line 85, in run_once
+worker-1  | 2026-12-26T05:17:32.483284139Z     entries = await self._queue.read(self._worker.worker_id, block_ms=int(self._poll_interval * 1000), count=10)
+worker-1  | 2026-12-26T05:17:32.483289760Z               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:32.483293627Z   File "/app/backend/app/worker/runner.py", line 45, in read
+worker-1  | 2026-12-26T05:17:32.483297514Z     entries = await self._redis.xreadgroup(self._group, consumer, {self._stream: ">"}, count=count, block=block_ms)
+worker-1  | 2026-12-26T05:17:32.483301091Z               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:32.483303686Z   File "/usr/local/lib/python3.12/site-packages/redis/commands/core.py", line 8966, in _record_and_return
+worker-1  | 2026-12-26T05:17:32.483306140Z     actual_response = await response
+worker-1  | 2026-12-26T05:17:32.483308585Z                       ^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:32.483311080Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/client.py", line 979, in execute_command
+worker-1  | 2026-12-26T05:17:32.483313414Z     conn = self.connection or await pool.get_connection()
+worker-1  | 2026-12-26T05:17:32.483316199Z                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:32.483318524Z   File "/usr/local/lib/python3.12/site-packages/redis/utils.py", line 365, in async_wrapper
+worker-1  | 2026-12-26T05:17:32.483320838Z     return await func(*args, **kwargs)
+worker-1  | 2026-12-26T05:17:32.483323162Z            ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:32.483325507Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/connection.py", line 3340, in get_connection
+worker-1  | 2026-12-26T05:17:32.483328011Z     await self.ensure_connection(connection)
+worker-1  | 2026-12-26T05:17:32.483330326Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/connection.py", line 3381, in ensure_connection
+worker-1  | 2026-12-26T05:17:32.483332680Z     await connection.connect()
+worker-1  | 2026-12-26T05:17:32.483335175Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/connection.py", line 1075, in connect
+worker-1  | 2026-12-26T05:17:32.483337970Z     await self.retry.call_with_retry(
+worker-1  | 2026-12-26T05:17:32.483340274Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/retry.py", line 94, in call_with_retry
+worker-1  | 2026-12-26T05:17:32.483342649Z     raise error
+worker-1  | 2026-12-26T05:17:32.483345905Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/retry.py", line 74, in call_with_retry
+worker-1  | 2026-12-26T05:17:32.483348289Z     return await do()
+worker-1  | 2026-12-26T05:17:32.483350814Z            ^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:32.483353239Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/connection.py", line 1137, in connect_check_health
+worker-1  | 2026-12-26T05:17:32.483366063Z     raise conn_error from e
+worker-1  | 2026-12-26T05:17:32.483368748Z redis.exceptions.ConnectionError: Error -2 connecting to redis:6379. Name or service not known.
+worker-1  | 2026-12-26T05:17:33.497853230Z worker_loop_error
+worker-1  | 2026-12-26T05:17:33.497887855Z Traceback (most recent call last):
+worker-1  | 2026-12-26T05:17:33.497893445Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/connection.py", line 1106, in connect_check_health
+worker-1  | 2026-12-26T05:17:33.497897623Z     await self._connect()
+worker-1  | 2026-12-26T05:17:33.497901651Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/connection.py", line 1893, in _connect
+worker-1  | 2026-12-26T05:17:33.497905418Z     reader, writer = await asyncio.open_connection(
+worker-1  | 2026-12-26T05:17:33.497909555Z                      ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:33.497912761Z   File "/usr/local/lib/python3.12/asyncio/streams.py", line 48, in open_connection
+worker-1  | 2026-12-26T05:17:33.497916408Z     transport, _ = await loop.create_connection(
+worker-1  | 2026-12-26T05:17:33.497919855Z                    ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:33.497922670Z   File "/usr/local/lib/python3.12/asyncio/base_events.py", line 1132, in create_connection
+worker-1  | 2026-12-26T05:17:33.497925766Z     raise exceptions[0]
+worker-1  | 2026-12-26T05:17:33.497928892Z   File "/usr/local/lib/python3.12/asyncio/base_events.py", line 1107, in create_connection
+worker-1  | 2026-12-26T05:17:33.497931777Z     sock = await self._connect_sock(
+worker-1  | 2026-12-26T05:17:33.497934512Z            ^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:33.497937959Z   File "/usr/local/lib/python3.12/asyncio/base_events.py", line 1010, in _connect_sock
+worker-1  | 2026-12-26T05:17:33.497941395Z     await self.sock_connect(sock, address)
+worker-1  | 2026-12-26T05:17:33.497944751Z   File "/usr/local/lib/python3.12/asyncio/selector_events.py", line 651, in sock_connect
+worker-1  | 2026-12-26T05:17:33.497947998Z     return await fut
+worker-1  | 2026-12-26T05:17:33.497951153Z            ^^^^^^^^^
+worker-1  | 2026-12-26T05:17:33.497954470Z   File "/usr/local/lib/python3.12/asyncio/selector_events.py", line 691, in _sock_connect_cb
+worker-1  | 2026-12-26T05:17:33.497957465Z     raise OSError(err, f'Connect call failed {address}')
+worker-1  | 2026-12-26T05:17:33.497960651Z ConnectionRefusedError: [Errno 111] Connect call failed ('172.18.0.2', 6379)
+worker-1  | 2026-12-26T05:17:33.497964348Z 
+worker-1  | 2026-12-26T05:17:33.497967354Z The above exception was the direct cause of the following exception:
+worker-1  | 2026-12-26T05:17:33.497970440Z 
+worker-1  | 2026-12-26T05:17:33.497973585Z Traceback (most recent call last):
+worker-1  | 2026-12-26T05:17:33.497976681Z   File "/app/backend/app/worker/runner.py", line 95, in run_forever
+worker-1  | 2026-12-26T05:17:33.497979767Z     await self.run_once()
+worker-1  | 2026-12-26T05:17:33.497982943Z   File "/app/backend/app/worker/runner.py", line 85, in run_once
+worker-1  | 2026-12-26T05:17:33.497986209Z     entries = await self._queue.read(self._worker.worker_id, block_ms=int(self._poll_interval * 1000), count=10)
+worker-1  | 2026-12-26T05:17:33.497989796Z               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:33.497994234Z   File "/app/backend/app/worker/runner.py", line 45, in read
+worker-1  | 2026-12-26T05:17:33.498001167Z     entries = await self._redis.xreadgroup(self._group, consumer, {self._stream: ">"}, count=count, block=block_ms)
+worker-1  | 2026-12-26T05:17:33.498006667Z               ^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:33.498009833Z   File "/usr/local/lib/python3.12/site-packages/redis/commands/core.py", line 8966, in _record_and_return
+worker-1  | 2026-12-26T05:17:33.498013039Z     actual_response = await response
+worker-1  | 2026-12-26T05:17:33.498016095Z                       ^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:33.498019331Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/client.py", line 979, in execute_command
+worker-1  | 2026-12-26T05:17:33.498022687Z     conn = self.connection or await pool.get_connection()
+worker-1  | 2026-12-26T05:17:33.498025753Z                               ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:33.498028719Z   File "/usr/local/lib/python3.12/site-packages/redis/utils.py", line 365, in async_wrapper
+worker-1  | 2026-12-26T05:17:33.498031785Z     return await func(*args, **kwargs)
+worker-1  | 2026-12-26T05:17:33.498034740Z            ^^^^^^^^^^^^^^^^^^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:33.498055289Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/connection.py", line 3340, in get_connection
+worker-1  | 2026-12-26T05:17:33.498059336Z     await self.ensure_connection(connection)
+worker-1  | 2026-12-26T05:17:33.498062873Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/connection.py", line 3381, in ensure_connection
+worker-1  | 2026-12-26T05:17:33.498066059Z     await connection.connect()
+worker-1  | 2026-12-26T05:17:33.498069505Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/connection.py", line 1075, in connect
+worker-1  | 2026-12-26T05:17:33.498072922Z     await self.retry.call_with_retry(
+worker-1  | 2026-12-26T05:17:33.498076148Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/retry.py", line 94, in call_with_retry
+worker-1  | 2026-12-26T05:17:33.498079544Z     raise error
+worker-1  | 2026-12-26T05:17:33.498083622Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/retry.py", line 74, in call_with_retry
+worker-1  | 2026-12-26T05:17:33.498087098Z     return await do()
+worker-1  | 2026-12-26T05:17:33.498090705Z            ^^^^^^^^^^
+worker-1  | 2026-12-26T05:17:33.498094682Z   File "/usr/local/lib/python3.12/site-packages/redis/asyncio/connection.py", line 1137, in connect_check_health
+worker-1  | 2026-12-26T05:17:33.498098019Z     raise conn_error from e
+worker-1  | 2026-12-26T05:17:33.498101585Z redis.exceptions.ConnectionError: Error 111 connecting to redis:6379. Connect call failed ('172.18.0.2', 6379).
+worker-1  | 2026-12-26T05:17:37.207347286Z {"ts": "2026-12-26T05:17:37.206933+00:00", "event": "task_event", "progress_event": "claimed", "task_id": 7, "task_type": "fi_probe", "status": "running", "attempt": 1, "error_code": null}
+worker-1  | 2026-12-26T05:17:37.211840972Z {"ts": "2026-12-26T05:17:37.211464+00:00", "event": "probe_event", "task_id": 7, "attempt": 1, "probe_event": "started", "tag": "fi02-after-redis-recovered"}
+worker-1  | 2026-12-26T05:17:37.416083660Z {"ts": "2026-12-26T05:17:37.415676+00:00", "event": "probe_event", "task_id": 7, "attempt": 1, "probe_event": "succeeded", "tag": "fi02-after-redis-recovered"}
+worker-1  | 2026-12-26T05:17:37.423961830Z {"ts": "2026-12-26T05:17:37.423527+00:00", "event": "task_event", "progress_event": "succeeded", "task_id": 7, "task_type": "fi_probe", "status": "succeeded", "attempt": 1, "error_code": null}
+
+===== FI-09 worker 日志摘录（PostgreSQL 停机期间循环异常不退出，恢复后处理任务） =====
+===== backend logs (captured 2026-12-26T05:18:00Z) =====
+===== worker logs (captured 2026-12-26T05:18:01Z) =====
+worker-1  | 2026-12-26T05:16:01.199793591Z {"ts": "2026-12-26T05:16:01.199424+00:00", "event": "task_event", "progress_event": "claimed", "task_id": 1, "task_type": "fi_probe", "status": "running", "attempt": 1, "error_code": null}
+worker-1  | 2026-12-26T05:16:01.204796136Z {"ts": "2026-12-26T05:16:01.204375+00:00", "event": "probe_event", "task_id": 1, "attempt": 1, "probe_event": "started", "tag": "fi01-worker-kill"}
+worker-1  | 2026-12-26T05:17:02.061867472Z {"ts": "2026-12-26T05:17:02.061250+00:00", "event": "task_event", "progress_event": "claimed", "task_id": 1, "task_type": "fi_probe", "status": "running", "attempt": 2, "error_code": null}
+worker-1  | 2026-12-26T05:17:02.066655595Z {"ts": "2026-12-26T05:17:02.066192+00:00", "event": "probe_event", "task_id": 1, "attempt": 2, "probe_event": "started", "tag": "fi01-worker-kill"}
+worker-1  | 2026-12-26T05:17:08.077741773Z {"ts": "2026-12-26T05:17:08.077182+00:00", "event": "probe_event", "task_id": 1, "attempt": 2, "probe_event": "succeeded", "tag": "fi01-worker-kill"}
+worker-1  | 2026-12-26T05:17:08.090075521Z {"ts": "2026-12-26T05:17:08.089665+00:00", "event": "task_event", "progress_event": "succeeded", "task_id": 1, "task_type": "fi_probe", "status": "succeeded", "attempt": 2, "error_code": null}
+worker-1  | 2026-12-26T05:17:09.289737749Z {"ts": "2026-12-26T05:17:09.289217+00:00", "event": "task_event", "progress_event": "claimed", "task_id": 2, "task_type": "fi_probe", "status": "running", "attempt": 1, "error_code": null}
+worker-1  | 2026-12-26T05:17:09.294198944Z {"ts": "2026-12-26T05:17:09.293776+00:00", "event": "probe_event", "task_id": 2, "attempt": 1, "probe_event": "started", "tag": "fi03-duplicate"}
+worker-1  | 2026-12-26T05:17:09.799677137Z {"ts": "2026-12-26T05:17:09.799227+00:00", "event": "probe_event", "task_id": 2, "attempt": 1, "probe_event": "succeeded", "tag": "fi03-duplicate"}
+worker-1  | 2026-12-26T05:17:09.809357919Z {"ts": "2026-12-26T05:17:09.808872+00:00", "event": "task_event", "progress_event": "succeeded", "task_id": 2, "task_type": "fi_probe", "status": "succeeded", "attempt": 1, "error_code": null}
+worker-1  | 2026-12-26T05:17:13.448832474Z {"ts": "2026-12-26T05:17:13.448443+00:00", "event": "task_event", "progress_event": "claimed", "task_id": 3, "task_type": "fi_retry", "status": "running", "attempt": 1, "error_code": null}
+worker-1  | 2026-12-26T05:17:13.453025989Z {"ts": "2026-12-26T05:17:13.452600+00:00", "event": "probe_event", "task_id": 3, "attempt": 1, "probe_event": "error", "tag": "fi04-retry"}
+worker-1  | 2026-12-26T05:17:13.461800436Z {"ts": "2026-12-26T05:17:13.461446+00:00", "event": "task_event", "progress_event": "queued", "task_id": 3, "task_type": "fi_retry", "status": "queued", "attempt": 1, "error_code": "RuntimeError"}
+worker-1  | 2026-12-26T05:17:18.998863872Z {"ts": "2026-12-26T05:17:18.998458+00:00", "event": "task_event", "progress_event": "claimed", "task_id": 3, "task_type": "fi_retry", "status": "running", "attempt": 2, "error_code": null}
+worker-1  | 2026-12-26T05:17:19.003045944Z {"ts": "2026-12-26T05:17:19.002670+00:00", "event": "probe_event", "task_id": 3, "attempt": 2, "probe_event": "error", "tag": "fi04-retry"}
+worker-1  | 2026-12-26T05:17:19.011270778Z {"ts": "2026-12-26T05:17:19.010824+00:00", "event": "task_event", "progress_event": "failed", "task_id": 3, "task_type": "fi_retry", "status": "failed", "attempt": 2, "error_code": "RuntimeError"}
+worker-1  | 2026-12-26T05:17:19.265673444Z {"ts": "2026-12-26T05:17:19.265270+00:00", "event": "task_event", "progress_event": "claimed", "task_id": 4, "task_type": "fi_perm", "status": "running", "attempt": 1, "error_code": null}
+worker-1  | 2026-12-26T05:17:19.269862257Z {"ts": "2026-12-26T05:17:19.269473+00:00", "event": "probe_event", "task_id": 4, "attempt": 1, "probe_event": "error", "tag": "fi04-permanent"}
+worker-1  | 2026-12-26T05:17:19.278102599Z {"ts": "2026-12-26T05:17:19.277673+00:00", "event": "task_event", "progress_event": "failed", "task_id": 4, "task_type": "fi_perm", "status": "failed", "attempt": 1, "error_code": "PERMANENT_BAD_INPUT"}
+worker-1  | 2026-12-26T05:17:21.342032337Z {"ts": "2026-12-26T05:17:21.341667+00:00", "event": "task_event", "progress_event": "claimed", "task_id": 5, "task_type": "fi_probe", "status": "running", "attempt": 1, "error_code": null}
+worker-1  | 2026-12-26T05:17:21.346480873Z {"ts": "2026-12-26T05:17:21.346041+00:00", "event": "probe_event", "task_id": 5, "attempt": 1, "probe_event": "started", "tag": "fi02-redis-write-stop"}
+worker-1  | 2026-12-26T05:17:21.550998044Z {"ts": "2026-12-26T05:17:21.550584+00:00", "event": "probe_event", "task_id": 5, "attempt": 1, "probe_event": "succeeded", "tag": "fi02-redis-write-stop"}
+worker-1  | 2026-12-26T05:17:21.558924929Z {"ts": "2026-12-26T05:17:21.558488+00:00", "event": "task_event", "progress_event": "succeeded", "task_id": 5, "task_type": "fi_probe", "status": "succeeded", "attempt": 1, "error_code": null}
+worker-1  | 2026-12-26T05:17:22.239203162Z worker_loop_error
+worker-1  | 2026-12-26T05:17:27.234859576Z worker_loop_error
+worker-1  | 2026-12-26T05:17:28.250323358Z {"ts": "2026-12-26T05:17:28.249823+00:00", "event": "task_event", "progress_event": "claimed", "task_id": 6, "task_type": "fi_probe", "status": "running", "attempt": 1, "error_code": null}
+worker-1  | 2026-12-26T05:17:28.255945725Z {"ts": "2026-12-26T05:17:28.255423+00:00", "event": "probe_event", "task_id": 6, "attempt": 1, "probe_event": "started", "tag": "fi02-redis-outage"}
+worker-1  | 2026-12-26T05:17:28.461863966Z {"ts": "2026-12-26T05:17:28.461419+00:00", "event": "probe_event", "task_id": 6, "attempt": 1, "probe_event": "succeeded", "tag": "fi02-redis-outage"}
+worker-1  | 2026-12-26T05:17:28.477031140Z {"ts": "2026-12-26T05:17:28.476630+00:00", "event": "task_event", "progress_event": "succeeded", "task_id": 6, "task_type": "fi_probe", "status": "succeeded", "attempt": 1, "error_code": null}
+worker-1  | 2026-12-26T05:17:32.483118288Z worker_loop_error
+worker-1  | 2026-12-26T05:17:33.497853230Z worker_loop_error
+worker-1  | 2026-12-26T05:17:37.207347286Z {"ts": "2026-12-26T05:17:37.206933+00:00", "event": "task_event", "progress_event": "claimed", "task_id": 7, "task_type": "fi_probe", "status": "running", "attempt": 1, "error_code": null}
+worker-1  | 2026-12-26T05:17:37.211840972Z {"ts": "2026-12-26T05:17:37.211464+00:00", "event": "probe_event", "task_id": 7, "attempt": 1, "probe_event": "started", "tag": "fi02-after-redis-recovered"}
+worker-1  | 2026-12-26T05:17:37.416083660Z {"ts": "2026-12-26T05:17:37.415676+00:00", "event": "probe_event", "task_id": 7, "attempt": 1, "probe_event": "succeeded", "tag": "fi02-after-redis-recovered"}
+worker-1  | 2026-12-26T05:17:37.423961830Z {"ts": "2026-12-26T05:17:37.423527+00:00", "event": "task_event", "progress_event": "succeeded", "task_id": 7, "task_type": "fi_probe", "status": "succeeded", "attempt": 1, "error_code": null}
+worker-1  | 2026-12-26T05:17:40.708324710Z worker_loop_error
+worker-1  | 2026-12-26T05:17:40.708501872Z psycopg.OperationalError: connection failed: connection to server at "172.18.0.3", port 5432 failed: FATAL:  the database system is shutting down
+worker-1  | 2026-12-26T05:17:40.708752542Z sqlalchemy.exc.OperationalError: (psycopg.OperationalError) connection failed: connection to server at "172.18.0.3", port 5432 failed: FATAL:  the database system is shutting down
+worker-1  | 2026-12-26T05:17:45.713056789Z worker_loop_error
+worker-1  | 2026-12-26T05:17:45.713364085Z psycopg.OperationalError: failed to resolve host 'postgres': [Errno -2] Name or service not known
+worker-1  | 2026-12-26T05:17:45.713724100Z sqlalchemy.exc.OperationalError: (psycopg.OperationalError) failed to resolve host 'postgres': [Errno -2] Name or service not known
+worker-1  | 2026-12-26T05:17:50.720263510Z worker_loop_error
+worker-1  | 2026-12-26T05:17:50.720474856Z psycopg.OperationalError: failed to resolve host 'postgres': [Errno -2] Name or service not known
+worker-1  | 2026-12-26T05:17:50.720790027Z sqlalchemy.exc.OperationalError: (psycopg.OperationalError) failed to resolve host 'postgres': [Errno -2] Name or service not known
+worker-1  | 2026-12-26T05:17:55.680404475Z worker_loop_error
+worker-1  | 2026-12-26T05:17:55.680667598Z psycopg.OperationalError: failed to resolve host 'postgres': [Errno -2] Name or service not known
+worker-1  | 2026-12-26T05:17:55.681052198Z sqlalchemy.exc.OperationalError: (psycopg.OperationalError) failed to resolve host 'postgres': [Errno -2] Name or service not known
+worker-1  | 2026-12-26T05:17:59.571892555Z {"ts": "2026-12-26T05:17:59.571483+00:00", "event": "task_event", "progress_event": "claimed", "task_id": 8, "task_type": "fi_probe", "status": "running", "attempt": 1, "error_code": null}
+worker-1  | 2026-12-26T05:17:59.576141167Z {"ts": "2026-12-26T05:17:59.575768+00:00", "event": "probe_event", "task_id": 8, "attempt": 1, "probe_event": "started", "tag": "fi09-after-db-recovered"}
+worker-1  | 2026-12-26T05:17:59.781366212Z {"ts": "2026-12-26T05:17:59.780910+00:00", "event": "probe_event", "task_id": 8, "attempt": 1, "probe_event": "succeeded", "tag": "fi09-after-db-recovered"}
+worker-1  | 2026-12-26T05:17:59.789619859Z {"ts": "2026-12-26T05:17:59.789191+00:00", "event": "task_event", "progress_event": "succeeded", "task_id": 8, "task_type": "fi_probe", "status": "succeeded", "attempt": 1, "error_code": null}
+===== WebSocket 日志摘录（票据申请、握手、断线重连 after_sequence） =====
+===== backend logs (captured 2026-12-26T05:18:02Z) =====
+backend-1  | 2026-12-26T05:18:01.700488196Z INFO:     172.18.0.1:58070 - "POST /api/v1/ws/tickets HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:18:01.724107493Z INFO:     172.18.0.1:58076 - "WebSocket /api/v1/ws/agent/1?ticket=<REDACTED>&after_sequence=0" [accepted]
+backend-1  | 2026-12-26T05:18:02.416790948Z INFO:     172.18.0.1:56130 - "POST /api/v1/ws/tickets HTTP/1.1" 200 OK
+backend-1  | 2026-12-26T05:18:02.430981932Z INFO:     172.18.0.1:56144 - "WebSocket /api/v1/ws/agent/1?ticket=<REDACTED>&after_sequence=2" [accepted]
+backend-1  | 2026-12-26T05:18:02.445720932Z INFO:     172.18.0.1:56156 - "WebSocket /api/v1/ws/agent/1?ticket=<REDACTED>&after_sequence=0" [accepted]
+===== worker logs (captured 2026-12-26T05:18:03Z) =====
