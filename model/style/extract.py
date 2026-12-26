@@ -1,4 +1,9 @@
-"""风格特征提取（P2-16）：ViT 编码器 + 512 维投影层。
+"""风格特征提取（P2-16）：ViT-B/16 编码器 + 512 维投影层。
+
+选型对齐：骨干为 torchvision ``vit_b_16``（768 维、14×14=196 patch + CLS token，
+内置可学习位置编码 ``encoder.pos_embedding`` 形状 (1, 197, 768)），支持加载
+ImageNet 预训练权重（``pretrained=True``）；投影层 ``Linear(768, 512)`` 输出归一化
+512 维风格向量。
 
 投影层训练见 ``model/style/train.py``（输出 ``vit_style.pt`` 与 ``style_meta.json``），
 UMAP 可视化见 ``model/scripts/visualize_style_umap.py``（``umap-learn`` 按需依赖）。
@@ -19,6 +24,11 @@ from model.utils.image import preprocess_image
 from model.utils.weights import require_weights
 
 STYLE_VECTOR_DIM = 512
+STYLE_BACKBONE_NAME = "vit_b_16"
+STYLE_EMBEDDING_DIM = 768
+STYLE_IMAGE_SIZE = 224
+STYLE_PATCH_SIZE = 16
+STYLE_MODEL_NAME = "vit-b16-style"
 
 
 class StyleModelNotReady(RuntimeError):
@@ -26,41 +36,71 @@ class StyleModelNotReady(RuntimeError):
 
 
 def build_vit_style_encoder(
-    *, image_size: int = 224, patch_size: int = 16, embedding_dim: int = 256
+    *,
+    pretrained: bool = False,
+    image_size: int = STYLE_IMAGE_SIZE,
+    patch_size: int = STYLE_PATCH_SIZE,
+    embedding_dim: int = STYLE_EMBEDDING_DIM,
 ) -> Any:
-    """构建简化 ViT（patch embedding + 2 层 Transformer Encoder + 512 维投影头）；需 torch。"""
+    """构建 ViT-B/16 风格编码器（位置编码 + 768 维骨干 + 512 维投影头）；需 torch/torchvision。
 
+    - 骨干使用 torchvision ``vit_b_16``：patch embedding → 拼接 CLS token → 加上可学习位置编码
+      ``encoder.pos_embedding`` → 12 层 Transformer Encoder → CLS 输出（768 维）；
+    - ``pretrained=True`` 加载 torchvision ``IMAGENET1K_SWAG_E2E_V1`` 预训练骨干权重（仅加载
+      骨干，投影头重新初始化，用于后续风格投影有标签微调）；
+    - 仅支持 ViT-B/16 固定规格（224/16/768），其它参数直接拒绝，避免再次静默偏离选型。
+    """
+
+    if (image_size, patch_size, embedding_dim) != (
+        STYLE_IMAGE_SIZE,
+        STYLE_PATCH_SIZE,
+        STYLE_EMBEDDING_DIM,
+    ):
+        raise ValueError(
+            f"风格编码器固定为 ViT-B/16（image_size=224, patch_size=16, embedding_dim=768），"
+            f"收到 image_size={image_size}, patch_size={patch_size}, embedding_dim={embedding_dim}"
+        )
     import torch
     from torch import nn
 
+    try:
+        from torchvision.models import ViT_B_16_Weights, vit_b_16
+    except ImportError as exc:  # pragma: no cover - 取决于训练环境
+        raise StyleModelNotReady(
+            "STYLE_MODEL_NOT_READY：缺少 torchvision，无法构建 ViT-B/16 风格编码器"
+        ) from exc
+
+    weights = ViT_B_16_Weights.IMAGENET1K_SWAG_E2E_V1 if pretrained else None
+    try:
+        backbone = vit_b_16(weights=weights)
+    except Exception as exc:
+        raise StyleModelNotReady(
+            f"STYLE_MODEL_NOT_READY：ViT-B/16 预训练权重加载失败（{exc}）"
+        ) from exc
+
     class ViTStyleEncoder(nn.Module):
-        def __init__(self) -> None:
+        def __init__(self, vit: nn.Module) -> None:
             super().__init__()
-            self.patch_embed = nn.Conv2d(
-                3, embedding_dim, kernel_size=patch_size, stride=patch_size
+            self.backbone = vit
+            self.backbone.heads = nn.Identity()
+            self.projection = nn.Linear(vit.hidden_dim, STYLE_VECTOR_DIM)
+            self.image_size = image_size
+            self.patch_size = patch_size
+            self.embedding_dim = embedding_dim
+            self.has_positional_encoding = tuple(
+                self.backbone.encoder.pos_embedding.shape
+            ) == (
+                1,
+                1 + (image_size // patch_size) ** 2,
+                embedding_dim,
             )
-            self.cls_token = nn.Parameter(torch.zeros(1, 1, embedding_dim))
-            layer = nn.TransformerEncoderLayer(
-                d_model=embedding_dim,
-                nhead=4,
-                dim_feedforward=embedding_dim * 2,
-                dropout=0.1,
-                activation="gelu",
-                batch_first=True,
-            )
-            self.encoder = nn.TransformerEncoder(layer, num_layers=2)
-            self.norm = nn.LayerNorm(embedding_dim)
-            self.projection = nn.Linear(embedding_dim, STYLE_VECTOR_DIM)
-            self.patch_count = (image_size // patch_size) ** 2
 
         def forward(self, inputs: torch.Tensor) -> torch.Tensor:
-            tokens = self.patch_embed(inputs).flatten(2).transpose(1, 2)
-            cls_tokens = self.cls_token.expand(inputs.shape[0], -1, -1)
-            encoded = self.encoder(torch.cat([cls_tokens, tokens], dim=1))
-            pooled = self.norm(encoded[:, 0])
-            return torch.nn.functional.normalize(self.projection(pooled), dim=-1)
+            # torchvision VisionTransformer.forward 内部完成 patch 展开、CLS 拼接与位置编码相加
+            features = self.backbone(inputs)
+            return torch.nn.functional.normalize(self.projection(features), dim=-1)
 
-    return ViTStyleEncoder()
+    return ViTStyleEncoder(backbone)
 
 
 def load_style_encoder(weights_dir: str | Path) -> tuple[Any, dict[str, Any]]:
@@ -87,7 +127,7 @@ def load_style_encoder(weights_dir: str | Path) -> tuple[Any, dict[str, Any]]:
         encoder.eval()
     except (
         Exception
-    ) as exc:  # noqa: BLE001 - torch 缺失或权重损坏统一视为风格模型不可用
+    ) as exc:
         raise StyleModelNotReady("STYLE_MODEL_NOT_READY：风格模型权重无法加载") from exc
     return encoder, {**meta, "model_version": manifest.get("model_version")}
 

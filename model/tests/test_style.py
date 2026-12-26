@@ -9,8 +9,10 @@ import pytest
 
 from model.scripts.make_smoke_dataset import _draw_synthetic
 from model.style.extract import (
+    STYLE_EMBEDDING_DIM,
     STYLE_VECTOR_DIM,
     StyleModelNotReady,
+    build_vit_style_encoder,
     extract_style_vector,
     load_style_encoder,
     style_vector_is_valid,
@@ -76,7 +78,10 @@ def test_style_ready_meta_without_torch_is_reported(tmp_path: Path) -> None:
 
 
 def test_style_projection_training_and_umap_visualization(
-    smoke_dataset: Path, smoke_manifest: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    smoke_dataset: Path,
+    smoke_manifest: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     pytest.importorskip("torch")
     from model.scripts.visualize_style_umap import project_style_umap
@@ -131,3 +136,26 @@ def test_style_projection_training_and_umap_visualization(
     assert result["sample_count"] == 4
     assert Path(result["umap_json"]).is_file()
     assert Path(result["umap_image"]).is_file()
+
+
+def test_vit_style_encoder_uses_vit_b16_with_positional_encoding() -> None:
+    """IL657R：风格编码器对齐 ViT-B/16（768 维 + 位置编码）与 512 维投影头。"""
+
+    import torch
+
+    encoder = build_vit_style_encoder(pretrained=False)
+    state = encoder.state_dict()
+    positional = state["backbone.encoder.pos_embedding"]
+    assert tuple(positional.shape) == (1, 197, STYLE_EMBEDDING_DIM)
+    assert encoder.projection.in_features == 768
+    assert encoder.projection.out_features == STYLE_VECTOR_DIM
+    assert encoder.has_positional_encoding is True
+
+    encoder.eval()
+    with torch.no_grad():
+        vector = encoder(torch.zeros(1, 3, 224, 224))
+    assert tuple(vector.shape) == (1, STYLE_VECTOR_DIM)
+    assert abs(float(vector.norm(dim=-1)[0]) - 1.0) < 1e-4
+
+    with pytest.raises(ValueError, match="ViT-B/16"):
+        build_vit_style_encoder(embedding_dim=256)

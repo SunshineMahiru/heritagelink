@@ -20,12 +20,20 @@ import torch
 from torch import nn
 from torch.utils.data import DataLoader
 
-from model.style.extract import STYLE_VECTOR_DIM, build_vit_style_encoder
+from model.style.extract import (
+    STYLE_BACKBONE_NAME,
+    STYLE_EMBEDDING_DIM,
+    STYLE_IMAGE_SIZE,
+    STYLE_MODEL_NAME,
+    STYLE_PATCH_SIZE,
+    STYLE_VECTOR_DIM,
+    build_vit_style_encoder,
+)
 from model.taxonomy import STYLE_TAGS
 from model.train.dataset import WorkImageDataset, read_jsonl
 from model.utils.weights import build_manifest, write_manifest
 
-STYLE_MODEL_VERSION = "vit-style-v1"
+STYLE_MODEL_VERSION = "vit-b16-style-v2"
 
 
 def _set_seed(seed: int) -> None:
@@ -49,6 +57,7 @@ def train_style_projection(
     seed: int = 20261224,
     device: str = "cpu",
     max_train_samples: int | None = None,
+    pretrained: bool = False,
 ) -> dict[str, Any]:
     """训练 ViT 风格编码器与 512 维投影层；返回训练摘要并写出权重、元数据与清单。"""
 
@@ -67,7 +76,7 @@ def train_style_projection(
     dataset = WorkImageDataset(train_items, root, train=True, seed=seed)
     loader = DataLoader(dataset, batch_size=batch_size, shuffle=True, num_workers=0)
 
-    encoder = build_vit_style_encoder().to(torch_device)
+    encoder = build_vit_style_encoder(pretrained=pretrained).to(torch_device)
     style_pairs = _style_pairs()
     classifier = nn.Linear(STYLE_VECTOR_DIM, len(style_pairs)).to(torch_device)
     optimizer = torch.optim.AdamW(
@@ -105,13 +114,17 @@ def train_style_projection(
     checkpoint_path = weights_dir / "vit_style.pt"
     torch.save(encoder.state_dict(), checkpoint_path)
     meta = {
-        "model_name": "vit-style",
+        "model_name": STYLE_MODEL_NAME,
         "model_version": STYLE_MODEL_VERSION,
+        "architecture": "vit_b_16_style_projection",
+        "backbone": f"torchvision.{STYLE_BACKBONE_NAME}",
+        "pretrained": pretrained,
         "trained": True,
         "projection_trained": True,
-        "image_size": 224,
-        "patch_size": 16,
-        "embedding_dim": 256,
+        "image_size": STYLE_IMAGE_SIZE,
+        "patch_size": STYLE_PATCH_SIZE,
+        "embedding_dim": STYLE_EMBEDDING_DIM,
+        "positional_encoding": "encoder.pos_embedding",
         "style_vector_dim": STYLE_VECTOR_DIM,
         "style_labels": {craft: list(tags) for craft, tags in STYLE_TAGS.items()},
         "trained_epochs": epochs,
@@ -126,6 +139,8 @@ def train_style_projection(
         model_version=STYLE_MODEL_VERSION,
         extra={
             "model_type": "vit_style_projection",
+            "architecture": "vit_b_16_style_projection",
+            "pretrained": pretrained,
             "projection_trained": True,
             "labels": {"style": meta["style_labels"]},
             "trained_epochs": epochs,
@@ -150,7 +165,9 @@ def train_style_projection(
 
 
 def main(argv: list[str] | None = None) -> int:  # pragma: no cover - 命令行入口
-    parser = argparse.ArgumentParser(description="训练 ViT 风格编码器与 512 维投影层（P2-16）")
+    parser = argparse.ArgumentParser(
+        description="训练 ViT 风格编码器与 512 维投影层（P2-16）"
+    )
     parser.add_argument("--dataset-root", required=True)
     parser.add_argument("--manifest-dir", required=True)
     parser.add_argument("--output-dir", required=True)
@@ -160,6 +177,12 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - 命令行�
     parser.add_argument("--seed", type=int, default=20261224)
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--max-train-samples", type=int, default=None)
+    parser.add_argument(
+        "--pretrained",
+        action=argparse.BooleanOptionalAction,
+        default=True,
+        help="默认加载 ImageNet 预训练 ViT-B/16 骨干后训练投影层；--no-pretrained 仅用于冒烟调节",
+    )
     args = parser.parse_args(argv)
     summary = train_style_projection(
         dataset_root=args.dataset_root,
@@ -171,6 +194,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - 命令行�
         seed=args.seed,
         device=args.device,
         max_train_samples=args.max_train_samples,
+        pretrained=args.pretrained,
     )
     print(
         json.dumps(

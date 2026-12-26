@@ -134,6 +134,7 @@ def build_agent_stack(
         agent_data=store,
         publish_data=publish_store,
         publish=resolved_publish_service,
+        storage=object_storage,
         url_signer=url_signer,
         budget_context_factory=budget_factory,
         clock=resolved_clock,
@@ -168,6 +169,7 @@ def build_agent_stack(
         enqueue=enqueue,
         clock=resolved_clock,
         quota=task_quota,
+        url_signer=url_signer,
     )
     return AgentStack(
         store=store,

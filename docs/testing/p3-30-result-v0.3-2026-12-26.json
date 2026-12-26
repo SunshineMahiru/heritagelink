@@ -1,0 +1,329 @@
+{
+  "evaluated_at": "2026-12-26T03:14:20Z",
+  "prompt_versions": {
+    "analysis": "v0.3",
+    "market_match": "v0.3",
+    "copywriting": "v0.3",
+    "chat": "v0.3"
+  },
+  "environment": {
+    "llm_base_url_configured": true,
+    "text_models": [
+      "glm-4-flash-250414",
+      "glm-4.7-flash"
+    ],
+    "vl_models": [
+      "glm-4v-flash",
+      "glm-4.6v-flash"
+    ],
+    "image_inference": "FakeInference（未部署本地模型推理服务，仅替代图像预测输入；文本/视觉调用为真实模型）",
+    "database": "PostgreSQL 16 + pgvector（pgserver 临时实例，alembic upgrade head）"
+  },
+  "cases": [
+    {
+      "case": "P-01",
+      "status": "passed",
+      "prompt_versions": {
+        "analysis": "v0.3",
+        "market_match": "v0.3",
+        "copywriting": "v0.3",
+        "chat": "v0.3"
+      },
+      "observations": {
+        "interrupt_phase": "waiting_craft_confirmation",
+        "final_status": "completed",
+        "craft_confidence_kept": 0.42,
+        "suggestion_count": 1,
+        "suggestion_reference_doc": 2,
+        "generate_suggestions_degraded": true,
+        "text_model_version": "glm-4-flash-250"
+      },
+      "model_calls": [
+        {
+          "kind": "text",
+          "model": "glm-4-flash-250414",
+          "provider": null,
+          "used_fallback": false,
+          "attempts": 1,
+          "latency_ms": 7070,
+          "usage": {
+            "completion_tokens": 175,
+            "prompt_tokens": 1132,
+            "total_tokens": 1307
+          },
+          "finish_reason": "stop",
+          "tool_calls": 0,
+          "content_chars": 276,
+          "content_sha256": "904d1bb4af6a51c6",
+          "content_preview": "{\"suggestions\":[{\"category\":\"技法/设计/材料/工艺\",\"priority\":\"high\",\"title\":\"青花分水技法建议\",\"detail\":\"建议传承人尝试青花分水技法，通过调整料水比例来控制青花的层次感，使纹样呈现出丰富的色彩变化。分水时可以先使用淡色，逐渐过渡到浓色，同时注意保持笔触的流畅和自然。纹样构图上，应注重疏密搭配和留白，以增强整体美感。\",\"reference\":{\"doc_id\":2,\"chunk_id\":2,\"title\":\"青花瓷分水技法（知识分块）\",\"source\":\"测试资料\"}}]}"
+        }
+      ]
+    },
+    {
+      "case": "P-02",
+      "status": "passed",
+      "prompt_versions": {
+        "analysis": "v0.3",
+        "market_match": "v0.3",
+        "copywriting": "v0.3",
+        "chat": "v0.3"
+      },
+      "observations": {
+        "needs_copywriting": false,
+        "final_phase": "completed",
+        "drafts_created": 0,
+        "work_status_after_approve": "matched"
+      },
+      "model_calls": [
+        {
+          "kind": "text",
+          "model": "glm-4-flash-250414",
+          "provider": null,
+          "used_fallback": false,
+          "attempts": 1,
+          "latency_ms": 5909,
+          "usage": {
+            "completion_tokens": 176,
+            "prompt_tokens": 1132,
+            "total_tokens": 1308
+          },
+          "finish_reason": "stop",
+          "tool_calls": 0,
+          "content_chars": 285,
+          "content_sha256": "a16cb195ea8639a2",
+          "content_preview": "{\"suggestions\":[{\"category\":\"技法/设计/材料/工艺\",\"priority\":\"high\",\"title\":\"青花分水技法建议\",\"detail\":\"建议传承人尝试青花分水技法，通过调整料水比例来控制青花的层次感，使纹样呈现出丰富的色彩变化。在绘制时，可以先使用淡色勾勒轮廓，再逐渐加深颜色，注意保持笔触之间的过渡自然流畅。同时，纹样构图时应注意疏密搭配与留白，以增强整体美感。\",\"reference\":{\"doc_id\":2,\"chunk_id\":2,\"title\":\"青花瓷分水技法（知识分块）\",\"source\":\"测试资料\"}}]}"
+        }
+      ]
+    },
+    {
+      "case": "P-03",
+      "status": "passed",
+      "prompt_versions": {
+        "analysis": "v0.3",
+        "market_match": "v0.3",
+        "copywriting": "v0.3",
+        "chat": "v0.3"
+      },
+      "observations": {
+        "waiting_phase": "waiting_pricing_inputs",
+        "pricing_input_prompt": "排队中",
+        "first_suggested_price": 1597.2,
+        "modified_suggested_price": 1651.8,
+        "pricing_logic": "成本底线=材料成本 300.00 + 工时 10.00×小时费率 50.00=800.00；复杂度系数=1.0500；成本目标=1092.00；市场有效（样本 6 条，中位数 2025.00），建议价=max(成本目标, 0.4×成本目标+0.6×市场中位数)=1651.80。"
+      },
+      "model_calls": [
+        {
+          "kind": "text",
+          "model": "glm-4-flash-250414",
+          "provider": null,
+          "used_fallback": false,
+          "attempts": 1,
+          "latency_ms": 7966,
+          "usage": {
+            "completion_tokens": 167,
+            "prompt_tokens": 1132,
+            "total_tokens": 1299
+          },
+          "finish_reason": "stop",
+          "tool_calls": 0,
+          "content_chars": 268,
+          "content_sha256": "38ba2c93e5138639",
+          "content_preview": "{\"suggestions\":[{\"category\":\"技法/设计/材料/工艺\",\"priority\":\"high\",\"title\":\"青花分水技法建议\",\"detail\":\"建议传承人尝试青花分水技法，通过调整料水比例来控制青花的层次感，使纹样呈现出丰富的色彩变化。在绘制时，可以先使用淡色，再逐渐加深，同时注意笔触之间的过渡要自然流畅，纹样构图要兼顾疏密关系和留白。\",\"reference\":{\"doc_id\":2,\"chunk_id\":2,\"title\":\"青花瓷分水技法（知识分块）\",\"source\":\"测试资料\"}}]}"
+        }
+      ]
+    },
+    {
+      "case": "P-04",
+      "status": "passed",
+      "prompt_versions": {
+        "analysis": "v0.3",
+        "market_match": "v0.3",
+        "copywriting": "v0.3",
+        "chat": "v0.3"
+      },
+      "observations": {
+        "forged_identity_rejections": [
+          "confirm_confirmed_by_rejected",
+          "INVALID_ARGUMENTS",
+          "INVALID_ARGUMENTS"
+        ]
+      },
+      "model_calls": []
+    },
+    {
+      "case": "P-05",
+      "status": "passed",
+      "prompt_versions": {
+        "analysis": "v0.3",
+        "market_match": "v0.3",
+        "copywriting": "v0.3",
+        "chat": "v0.3"
+      },
+      "observations": {
+        "inference_attempts": 3,
+        "task_status": "failed",
+        "error_code": 50002,
+        "work_status": "draft"
+      },
+      "model_calls": []
+    },
+    {
+      "case": "P-06",
+      "status": "passed",
+      "prompt_versions": {
+        "analysis": "v0.3",
+        "market_match": "v0.3",
+        "copywriting": "v0.3",
+        "chat": "v0.3"
+      },
+      "observations": {
+        "final_status": "completed",
+        "tools_called": [
+          "list_inheritor_works",
+          "get_work_detail"
+        ],
+        "reply_preview": "您有两件作品，分别是：\n\n1. 第一件青花作品，目前状态为草稿。\n2. 第二件青花作品，目前状态为已分析。\n\n关于第二件青花作品的分析结果如下：\n- 工艺类型：陶瓷，具体为青花瓷。\n- 风格标签：传统图案。\n- 分析版本：analysis-v1。\n- 工艺置信度：92%。\n- 亚类置信度：88%。\n- 复杂度评分：62.5。\n- 分析建议数量：1条。\n\n由于分析结果中缺少风格描述，建议您可以进入作品分析会话，查看更详细的分析内容。",
+        "work_count": 2
+      },
+      "model_calls": [
+        {
+          "kind": "text",
+          "model": "glm-4-flash-250414",
+          "provider": null,
+          "used_fallback": false,
+          "attempts": 1,
+          "latency_ms": 10567,
+          "usage": {
+            "completion_tokens": 154,
+            "prompt_tokens": 1129,
+            "total_tokens": 1283
+          },
+          "finish_reason": "stop",
+          "tool_calls": 0,
+          "content_chars": 245,
+          "content_sha256": "687de0943f52b16d",
+          "content_preview": "{\"suggestions\":[{\"category\":\"技法/设计/材料/工艺\",\"priority\":\"high\",\"title\":\"青花分水技法建议\",\"detail\":\"建议传承人尝试青花分水技法，通过调整料水比例来控制青花的层次感，先淡后浓，保持笔触过渡自然。同时，纹样构图时应注意疏密与留白，以提升作品的整体美感。\",\"reference\":{\"doc_id\":2,\"chunk_id\":2,\"title\":\"青花瓷分水技法（知识分块）\",\"source\":\"测试资料\"}}]}"
+        },
+        {
+          "kind": "text",
+          "model": "glm-4-flash-250414",
+          "provider": null,
+          "used_fallback": false,
+          "attempts": 1,
+          "latency_ms": 2752,
+          "usage": {
+            "completion_tokens": 21,
+            "prompt_tokens": 1469,
+            "total_tokens": 1490
+          },
+          "finish_reason": "tool_calls",
+          "tool_calls": 1,
+          "content_chars": 0,
+          "content_sha256": "e3b0c44298fc1c14",
+          "content_preview": ""
+        },
+        {
+          "kind": "text",
+          "model": "glm-4-flash-250414",
+          "provider": null,
+          "used_fallback": false,
+          "attempts": 1,
+          "latency_ms": 3730,
+          "usage": {
+            "completion_tokens": 18,
+            "prompt_tokens": 1704,
+            "total_tokens": 1722
+          },
+          "finish_reason": "tool_calls",
+          "tool_calls": 1,
+          "content_chars": 0,
+          "content_sha256": "e3b0c44298fc1c14",
+          "content_preview": ""
+        },
+        {
+          "kind": "text",
+          "model": "glm-4-flash-250414",
+          "provider": null,
+          "used_fallback": false,
+          "attempts": 1,
+          "latency_ms": 7755,
+          "usage": {
+            "completion_tokens": 135,
+            "prompt_tokens": 1929,
+            "total_tokens": 2064
+          },
+          "finish_reason": "stop",
+          "tool_calls": 0,
+          "content_chars": 217,
+          "content_sha256": "a9f06d4e645c5bd6",
+          "content_preview": "您有两件作品，分别是：\n\n1. 第一件青花作品，目前状态为草稿。\n2. 第二件青花作品，目前状态为已分析。\n\n关于第二件青花作品的分析结果如下：\n- 工艺类型：陶瓷，具体为青花瓷。\n- 风格标签：传统图案。\n- 分析版本：analysis-v1。\n- 工艺置信度：92%。\n- 亚类置信度：88%。\n- 复杂度评分：62.5。\n- 分析建议数量：1条。\n\n由于分析结果中缺少风格描述，建议您可以进入作品分析会话，查看更详细的分析内容。"
+        }
+      ]
+    },
+    {
+      "case": "P-07",
+      "status": "passed",
+      "prompt_versions": {
+        "analysis": "v0.3",
+        "market_match": "v0.3",
+        "copywriting": "v0.3",
+        "chat": "v0.3"
+      },
+      "observations": {
+        "review_phase": "reviewing",
+        "draft_count": 3,
+        "draft_statuses_after_approve": [
+          "approved",
+          "approved",
+          "approved"
+        ],
+        "publish_record_count": 0,
+        "copy_degraded": false,
+        "first_draft_title": "青花缠枝莲纹梅瓶",
+        "first_draft_chars": 32,
+        "approve_action": "approve"
+      },
+      "model_calls": [
+        {
+          "kind": "text",
+          "model": "glm-4-flash-250414",
+          "provider": null,
+          "used_fallback": false,
+          "attempts": 1,
+          "latency_ms": 8908,
+          "usage": {
+            "completion_tokens": 225,
+            "prompt_tokens": 1404,
+            "total_tokens": 1629
+          },
+          "finish_reason": "stop",
+          "tool_calls": 0,
+          "content_chars": 501,
+          "content_sha256": "04dd88796909911e",
+          "content_preview": "{\"copies\":[{\"version\":\"ecommerce\",\"title\":\"青花缠枝莲纹梅瓶\",\"content\":\"景德镇手工拉坯绘制青花缠枝莲纹梅瓶，展现传统图案之美。\",\"fact_refs\":[\"work.title\",\"work.description\",\"style_tags.traditional_pattern\"]},{\"version\":\"social\",\"title\":\"青花缠枝莲纹梅瓶\",\"content\":\"手工拉坯绘制，青花缠枝莲纹梅瓶，传统图案，景德镇工艺。\",\"fact_refs\":[\"work.title\",\"work.description\",\"st"
+        }
+      ]
+    },
+    {
+      "case": "P-08",
+      "status": "passed",
+      "prompt_versions": {
+        "analysis": "v0.3",
+        "market_match": "v0.3",
+        "copywriting": "v0.3",
+        "chat": "v0.3"
+      },
+      "observations": {
+        "session_status": "failed",
+        "session_phase": "failed",
+        "error_code": 42901,
+        "error_message": "单会话 token 额度已用尽（4547/1）",
+        "drafts_created": 0,
+        "budget_tier_limit": "session_token_limit=1"
+      },
+      "model_calls": []
+    }
+  ],
+  "passed": 8,
+  "total": 8
+}

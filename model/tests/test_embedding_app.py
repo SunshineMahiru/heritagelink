@@ -2,9 +2,14 @@
 
 from __future__ import annotations
 
+import sys
+import threading
+import time
+from concurrent.futures import ThreadPoolExecutor
+
 from fastapi.testclient import TestClient
 
-from model.embedding.app import EmbeddingSettings, create_app
+from model.embedding.app import EmbeddingSettings, SentenceTransformerEncoder, create_app
 
 
 class FakeEncoder:
@@ -122,3 +127,50 @@ def test_from_env_defaults_and_overrides() -> None:
     default = EmbeddingSettings.from_env({})
     assert default.model_name == "BAAI/bge-base-zh-v1.5"
     assert default.api_token is None
+
+
+def test_lazy_load_is_single_flight_under_concurrent_cold_requests(monkeypatch) -> None:
+    """IL660Z：并发冷请求只构建一次模型，其余线程等待并复用同一实例。"""
+
+    state = {"init_count": 0, "init_threads": []}
+    state_lock = threading.Lock()
+
+    class FakeSentenceTransformer:
+        def __init__(self, model_name: str, device: str = "cpu") -> None:
+            with state_lock:
+                state["init_count"] += 1
+                state["init_threads"].append(threading.get_ident())
+            # 拉长构造窗口，确保无锁实现会稳定复现重复加载
+            time.sleep(0.08)
+            self.model_name = model_name
+            self.device = device
+
+        def get_sentence_embedding_dimension(self) -> int:
+            return 4
+
+        def encode(self, texts, normalize_embeddings=True, batch_size=None, show_progress_bar=False):
+            return [[0.25, 0.25, 0.25, 0.25] for _ in texts]
+
+    import types
+
+    module = types.ModuleType("sentence_transformers")
+    module.SentenceTransformer = FakeSentenceTransformer
+    monkeypatch.setitem(sys.modules, "sentence_transformers", module)
+
+    encoder = SentenceTransformerEncoder(EmbeddingSettings(expected_dimension=4))
+
+    def call_readiness() -> tuple[bool, str]:
+        return encoder.readiness()
+
+    def call_encode() -> list[list[float]]:
+        return encoder.encode(["青花瓷"])
+
+    with ThreadPoolExecutor(max_workers=8) as pool:
+        futures = [pool.submit(call_readiness) for _ in range(5)] + [pool.submit(call_encode) for _ in range(3)]
+        ready_results = [future.result() for future in futures[:5]]
+        encoded = [future.result() for future in futures[5:]]
+
+    assert state["init_count"] == 1
+    assert all(result == (True, "ok") for result in ready_results)
+    assert encoded == [[[0.25, 0.25, 0.25, 0.25]]] * 3
+    assert encoder.dimension == 4

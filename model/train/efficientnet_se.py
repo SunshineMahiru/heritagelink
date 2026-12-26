@@ -19,7 +19,7 @@ from torch import nn
 
 from ..taxonomy import CRAFT_LABELS, CRAFT_SUB_TYPES, CRAFT_TYPES, STYLE_TAGS
 
-MODEL_VERSION = "efficientnet_b0_se-v2"
+MODEL_VERSION = "efficientnet_b0_se-v3"
 
 _B0_CONFIG = [
     # (expand_ratio, kernel, stride, out_channels, repeats, se_ratio)
@@ -181,8 +181,7 @@ class EfficientNetB0SE(nn.Module):
         return {
             "craft": self.craft_head(embedding),
             "subtypes": {
-                craft: head(embedding)
-                for craft, head in self.subtype_heads.items()
+                craft: head(embedding) for craft, head in self.subtype_heads.items()
             },
             "style": self.style_head(embedding),
         }
@@ -196,7 +195,9 @@ _PRETRAINED_SOURCE = "torchvision:EfficientNet_B0_Weights.IMAGENET1K_V1"
 _HEAD_KEY_PREFIXES = ("craft_head.", "subtype_heads.", "style_head.")
 
 
-def map_torchvision_state_dict(tv_state: dict[str, torch.Tensor]) -> dict[str, torch.Tensor]:
+def map_torchvision_state_dict(
+    tv_state: dict[str, torch.Tensor],
+) -> dict[str, torch.Tensor]:
     """把 torchvision ``efficientnet_b0`` 的 state_dict 映射到本模型主干键名。
 
     torchvision 与本地 MBConv 块结构一一对应（expand/depthwise/SE/project 顺序一致）；

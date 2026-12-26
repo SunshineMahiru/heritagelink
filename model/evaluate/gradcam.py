@@ -82,14 +82,10 @@ def compute_gradcam(
     return cam, confidence
 
 
-def save_gradcam_overlay(
-    cam: np.ndarray,
-    image: Image.Image,
-    output_path: str | Path,
-    *,
-    alpha: float = 0.45,
-) -> Path:
-    """将热力图双线性放大并与原图叠加保存为 PNG。"""
+def render_gradcam_overlay_image(
+    cam: np.ndarray, image: Image.Image, *, alpha: float = 0.45
+) -> Image.Image:
+    """把热力图双线性放大并与原图叠加，返回 PNG 可编码的叠加图像。"""
 
     base = image.convert("RGB")
     heat = Image.fromarray((np.clip(cam, 0, 1) * 255).astype(np.uint8), mode="L")
@@ -99,7 +95,31 @@ def save_gradcam_overlay(
     )
     values = np.asarray(heat, dtype=np.float32) / 255.0
     color = Image.fromarray(_colormap(values), mode="RGB")
-    blended = Image.blend(base, color, alpha)
+    return Image.blend(base, color, alpha)
+
+
+def render_gradcam_overlay_png(
+    cam: np.ndarray, image: Image.Image, *, alpha: float = 0.45
+) -> bytes:
+    """返回热力图叠加的 PNG 字节流（供推理服务落盘或内联输出）。"""
+
+    import io
+
+    buffer = io.BytesIO()
+    render_gradcam_overlay_image(cam, image, alpha=alpha).save(buffer, format="PNG")
+    return buffer.getvalue()
+
+
+def save_gradcam_overlay(
+    cam: np.ndarray,
+    image: Image.Image,
+    output_path: str | Path,
+    *,
+    alpha: float = 0.45,
+) -> Path:
+    """将热力图双线性放大并与原图叠加保存为 PNG。"""
+
+    blended = render_gradcam_overlay_image(cam, image, alpha=alpha)
     target = Path(output_path)
     target.parent.mkdir(parents=True, exist_ok=True)
     blended.save(target, format="PNG")

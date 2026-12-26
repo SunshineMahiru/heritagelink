@@ -137,6 +137,7 @@ class AgentToolHandlers:
         agent_data: AgentDataPort,
         publish_data: PublishDataPort,
         publish: PublishPort | None,
+        storage: Any | None = None,
         url_signer: Callable[[str | None], str | None] | None = None,
         budget_context_factory: Callable[[int, int | None], Any] | None = None,
         clock: Callable[[], datetime] | None = None,
@@ -150,6 +151,7 @@ class AgentToolHandlers:
         self._agent_data = agent_data
         self._publish_data = publish_data
         self._publish = publish
+        self._storage = storage
         self._url_signer = url_signer
         self._budget_context_factory = budget_context_factory
         self._clock = clock or (lambda: datetime.now(UTC))
@@ -329,6 +331,21 @@ class AgentToolHandlers:
 
         degraded = bool(prediction.degraded)
         reasons = list(prediction.degradation_reasons)
+        grad_cam_urls = list(prediction.grad_cam_urls)
+        if prediction.grad_cam_images:
+            if self._storage is None:
+                grad_cam_urls = []
+                gradcam_failed = True
+            else:
+                from app.services.inference import persist_grad_cam_images
+
+                grad_cam_urls, gradcam_failed = await persist_grad_cam_images(
+                    self._storage, work.id, prediction.grad_cam_images
+                )
+            if gradcam_failed:
+                degraded = True
+                if "GRADCAM_UNAVAILABLE" not in reasons:
+                    reasons.append("GRADCAM_UNAVAILABLE")
         style_description = prediction.style_description
         visible_details = list(prediction.visible_details)
         quality_score = prediction.quality_score
@@ -413,7 +430,7 @@ class AgentToolHandlers:
             "complexity_score": prediction.complexity_score,
             "complexity_components": prediction.complexity_components,
             "quality_score": quality_score,
-            "grad_cam_urls": prediction.grad_cam_urls,
+            "grad_cam_urls": grad_cam_urls,
             "vl_review": vl_review,
             "uncertain_fields": uncertain_fields,
             "degraded": degraded,
@@ -438,27 +455,36 @@ class AgentToolHandlers:
             if exc.code == 50301:
                 raise ToolError("KNOWLEDGE_UNAVAILABLE", exc.message, retryable=True) from exc
             raise ToolError("INVALID_ARGUMENTS", exc.message) from exc
+        degraded = bool(response.get("degraded"))
+        search_mode = str(response.get("search_mode") or ("keyword" if degraded else "vector"))
+        query_version = str(
+            response.get("query_version") or ("kw-v1" if degraded else "vec-v1")
+        )
         items = []
         for item in response.get("items", []):
+            # doc_id 指向原文档（parent_doc_id），chunk_id 指向具体分块（knowledge_docs 分块行 ID），
+            # 两者不再混用同一字段，保证回答引用能回溯到原文具体分块。
             items.append(
                 {
-                    "doc_id": item["doc_id"],
-                    "chunk_id": item["doc_id"],
+                    "doc_id": item.get("parent_doc_id") or item["doc_id"],
+                    "chunk_id": item.get("chunk_id") or item["doc_id"],
+                    "chunk_index": item.get("chunk_index"),
                     "title": item["title"],
                     "content": item["snippet"],
                     "snippet": item["snippet"],
                     "source": item.get("source"),
                     "source_url": item.get("source_url"),
                     "similarity": item.get("similarity"),
-                    "search_mode": "keyword" if response.get("degraded") else "vector",
+                    "search_mode": search_mode,
                 }
             )
         return {
             "results": items,
             "items": items,
             "total": response.get("total", len(items)),
-            "degraded": bool(response.get("degraded")),
-            "query_version": "kw-v1",
+            "degraded": degraded,
+            "search_mode": search_mode,
+            "query_version": query_version,
         }
 
     # ------------------------------------------------------------------ 工具 3
