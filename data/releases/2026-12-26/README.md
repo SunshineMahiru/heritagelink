@@ -89,6 +89,8 @@ python data/scripts/build_dataset_release_v2.py --release-date 2026-12-26
 pytest tests/data/test_dataset_release_v2.py -q
 ```
 
+> 换行与校验和：仓库根目录 `.gitattributes` 已对本目录文本文件固定 `text eol=lf`，Windows 下 `core.autocrlf=true` 检出后 JSONL/CSV 仍为 LF，`SHA256SUMS` 校验跨平台一致；若旧工作区已被转成 CRLF，重新检出或执行 `git add --renormalize .` 恢复 LF 后再校验。`tests/data/test_dataset_release_v2.py` 含逐文件 LF 与 SHA-256 断言。
+
 ## 8. 局限声明（必须随数据引用）
 
 1. 标签复核为成员B 单人逐张看图判定（拼图缩略图 + 来源标题/检索词），不是博物馆级鉴定，也不是双人人工交叉校验；成员C 独立第二标注员签署仍未完成，`agreement_report.json` 的 20/20 仍只是规则复核口径（沿用旧包）。
