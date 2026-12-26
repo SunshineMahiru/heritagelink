@@ -438,27 +438,36 @@ class AgentToolHandlers:
             if exc.code == 50301:
                 raise ToolError("KNOWLEDGE_UNAVAILABLE", exc.message, retryable=True) from exc
             raise ToolError("INVALID_ARGUMENTS", exc.message) from exc
+        degraded = bool(response.get("degraded"))
+        search_mode = str(response.get("search_mode") or ("keyword" if degraded else "vector"))
+        query_version = str(
+            response.get("query_version") or ("kw-v1" if degraded else "vec-v1")
+        )
         items = []
         for item in response.get("items", []):
+            # doc_id 指向原文档（parent_doc_id），chunk_id 指向具体分块（knowledge_docs 分块行 ID），
+            # 两者不再混用同一字段，保证回答引用能回溯到原文具体分块。
             items.append(
                 {
-                    "doc_id": item["doc_id"],
-                    "chunk_id": item["doc_id"],
+                    "doc_id": item.get("parent_doc_id") or item["doc_id"],
+                    "chunk_id": item.get("chunk_id") or item["doc_id"],
+                    "chunk_index": item.get("chunk_index"),
                     "title": item["title"],
                     "content": item["snippet"],
                     "snippet": item["snippet"],
                     "source": item.get("source"),
                     "source_url": item.get("source_url"),
                     "similarity": item.get("similarity"),
-                    "search_mode": "keyword" if response.get("degraded") else "vector",
+                    "search_mode": search_mode,
                 }
             )
         return {
             "results": items,
             "items": items,
             "total": response.get("total", len(items)),
-            "degraded": bool(response.get("degraded")),
-            "query_version": "kw-v1",
+            "degraded": degraded,
+            "search_mode": search_mode,
+            "query_version": query_version,
         }
 
     # ------------------------------------------------------------------ 工具 3
