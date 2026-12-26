@@ -12,8 +12,11 @@ from playwright.sync_api import Browser, BrowserContext, Page, sync_playwright
 ARTIFACTS_DIR = Path(os.getenv("UI_ARTIFACTS_DIR", str(Path(__file__).parent / "artifacts")))
 
 
-def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo) -> None:
-    setattr(item, f"rep_{call.when}", call)
+@pytest.hookimpl(hookwrapper=True)
+def pytest_runtest_makereport(item: pytest.Item, call: pytest.CallInfo) -> Iterator[None]:
+    outcome = yield
+    report = outcome.get_result()
+    setattr(item, f"rep_{report.when}", report)
 
 
 @pytest.fixture(scope="session")
