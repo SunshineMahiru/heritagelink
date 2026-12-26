@@ -325,7 +325,7 @@ def build_gateway_from_settings_v2(settings: Any) -> MultiProviderGateway:
                     input_per_million=primary.input_per_million,
                     cached_input_per_million=primary.cached_input_per_million,
                     output_per_million=primary.output_per_million,
-                    price_version=primary.price_version,
+                    version=primary.price_version,
                 ),
             )
         return MultiProviderGateway(
