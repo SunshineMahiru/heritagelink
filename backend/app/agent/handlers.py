@@ -491,26 +491,36 @@ class AgentToolHandlers:
 
     async def _fetch_suggestion_knowledge(self, analysis: Any) -> tuple[list[dict[str, Any]], bool]:
         query = f"{analysis.craft_type_pred} {analysis.sub_type_pred or ''} 技法 工艺 建议".strip()
-        try:
-            response = await self._knowledge.search(
-                None,
-                query=query[:300],
-                craft_type=analysis.craft_type_pred,
-                sub_type=analysis.sub_type_pred,
-                doc_type=None,
-                top_k=5,
-            )
-        except Exception:  # noqa: BLE001 - 知识检索失败按缺依据处理
+
+        async def _search(sub_type: str | None) -> Any | None:
+            try:
+                return await self._knowledge.search(
+                    None,
+                    query=query[:200],
+                    craft_type=analysis.craft_type_pred,
+                    sub_type=sub_type,
+                    doc_type=None,
+                    top_k=5,
+                )
+            except Exception:  # noqa: BLE001 - 知识检索失败按缺依据处理
+                return None
+
+        response = await _search(analysis.sub_type_pred)
+        items = list((response or {}).get("items") or [])
+        if not items and analysis.sub_type_pred:
+            response = await _search(None)
+            items = list((response or {}).get("items") or [])
+        if response is None:
             return [], True
         knowledge = [
             {
                 "doc_id": item["doc_id"],
-                "chunk_id": item["doc_id"],
+                "chunk_id": item.get("chunk_id") or item["doc_id"],
                 "title": item["title"],
                 "snippet": item["snippet"],
                 "source": item.get("source"),
             }
-            for item in response.get("items", [])
+            for item in items
         ]
         return knowledge, bool(response.get("degraded", False))
 
