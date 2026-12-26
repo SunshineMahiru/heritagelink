@@ -117,7 +117,9 @@ def _subtype_class_weights(items: list[dict[str, Any]]) -> dict[str, np.ndarray]
             total / (len(sub_types) * counts[sub_type]) if counts[sub_type] else 0.0
             for sub_type in sub_types
         ]
-    return {craft: np.asarray(values, dtype=np.float32) for craft, values in weights.items()}
+    return {
+        craft: np.asarray(values, dtype=np.float32) for craft, values in weights.items()
+    }
 
 
 def train_progressive(
@@ -177,9 +179,17 @@ def train_progressive(
         parameter.requires_grad = True
     craft_weights = np.asarray(
         [
-            max(1, len(train_items)) / (
+            max(1, len(train_items))
+            / (
                 len(CRAFT_LABELS)
-                * max(1, sum(1 for item in train_items if str(item.get("craft_type")) == craft))
+                * max(
+                    1,
+                    sum(
+                        1
+                        for item in train_items
+                        if str(item.get("craft_type")) == craft
+                    ),
+                )
             )
             for craft in CRAFT_TYPES
         ],
@@ -337,7 +347,9 @@ def train_progressive(
         "state_dict": model.state_dict(),
         "craft_labels": CRAFT_LABELS,
         "subtype_labels": SUB_TYPE_LABELS,
-        "subtype_by_craft": {craft: list(subs) for craft, subs in CRAFT_SUB_TYPES.items()},
+        "subtype_by_craft": {
+            craft: list(subs) for craft, subs in CRAFT_SUB_TYPES.items()
+        },
         "style_labels": {craft: list(tags) for craft, tags in STYLE_TAGS.items()},
         "input_size": 224,
         "normalize": {"mean": [0.485, 0.456, 0.406], "std": [0.229, 0.224, 0.225]},
@@ -377,9 +389,7 @@ def train_progressive(
                 },
                 dynamo=False,
             )
-        except (
-            Exception
-        ) as exc:  # noqa: BLE001 - ONNX 导出失败不阻断权重保存，需如实记录
+        except Exception as exc:  # noqa: BLE001 - 不阻断主流程，按约定降级或记录
             history["onnx_export_error"] = [str(exc)]
     manifest = build_manifest(
         weights_dir,

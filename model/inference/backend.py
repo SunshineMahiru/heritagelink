@@ -65,9 +65,7 @@ def _add_reason(reasons: list[str], reason: str) -> None:
 
 def _style_pairs(style_labels: dict[str, Any]) -> list[tuple[str, str]]:
     return [
-        (craft, code)
-        for craft, codes in style_labels.items()
-        for code in list(codes)
+        (craft, code) for craft, codes in style_labels.items() for code in list(codes)
     ]
 
 
@@ -225,7 +223,9 @@ class TorchEfficientNetBackend:
                 self._subtype_by_craft[craft] = list(subs)
         self._style_labels = checkpoint["style_labels"]
         self._style_head_trained = bool(
-            checkpoint.get("style_head_trained", manifest.get("style_head_trained", False))
+            checkpoint.get(
+                "style_head_trained", manifest.get("style_head_trained", False)
+            )
         )
         self.model_version = str(
             manifest.get("model_version") or checkpoint.get("model_version") or "v1"
@@ -252,7 +252,9 @@ class TorchEfficientNetBackend:
         try:
             with torch.no_grad():
                 outputs = self._model(
-                    torch.zeros(1, 3, 224, 224, dtype=torch.float32, device=self._device)
+                    torch.zeros(
+                        1, 3, 224, 224, dtype=torch.float32, device=self._device
+                    )
                 )
             craft = outputs["craft"].detach().cpu().numpy()
             if craft.shape != (1, len(self._craft_labels)):
@@ -321,7 +323,9 @@ class TorchEfficientNetBackend:
             "style_tags": tags,
             "style_vector": (style_vector or {}).get("style_vector"),
             "style_embedding_model": (style_vector or {}).get("style_embedding_model"),
-            "style_embedding_version": (style_vector or {}).get("style_embedding_version"),
+            "style_embedding_version": (style_vector or {}).get(
+                "style_embedding_version"
+            ),
             "complexity_score": complexity["score"],
             "complexity_components": {
                 **complexity["components"],
@@ -364,7 +368,7 @@ class OnnxEfficientNetBackend:
                 sess_options=options,
                 providers=["CPUExecutionProvider"],
             )
-        except Exception as exc:  # noqa: BLE001 - 权重损坏或算子不兼容统一报未就绪
+        except Exception as exc:
             raise ModelNotReadyError(f"ONNX 权重加载失败：{exc}") from exc
         self._weights_dir = root
         self._input_name = self._session.get_inputs()[0].name
@@ -398,7 +402,7 @@ class OnnxEfficientNetBackend:
             return None
         try:
             self._gradcam_backend = TorchEfficientNetBackend(self._weights_dir)
-        except Exception:  # noqa: BLE001 - 无 torch/权重不可用时仅缺 Grad-CAM，不影响分类
+        except Exception:  # noqa: BLE001 - 缺少 torch 或检查点不可用时仅缺 Grad-CAM
             self._gradcam_backend = None
         return self._gradcam_backend
 
@@ -412,7 +416,9 @@ class OnnxEfficientNetBackend:
             outputs = self._session.run(None, {self._input_name: probe})
             named = {
                 meta.name: np.asarray(value)
-                for meta, value in zip(self._session.get_outputs(), outputs, strict=False)
+                for meta, value in zip(
+                    self._session.get_outputs(), outputs, strict=False
+                )
             }
             craft = self._pick(named, "craft", index=2)
             if craft.shape != (1, len(self._craft_labels)):
@@ -420,7 +426,9 @@ class OnnxEfficientNetBackend:
             if not np.isfinite(craft).all():
                 raise RuntimeError("craft 输出包含非有限值")
             for keyword in ("subtype_ceramic", "subtype_embroidery"):
-                matched = [value for name, value in named.items() if keyword in name.lower()]
+                matched = [
+                    value for name, value in named.items() if keyword in name.lower()
+                ]
                 if matched and not np.isfinite(matched[0]).all():
                     raise RuntimeError(f"{keyword} 输出包含非有限值")
             self._ready_result = (True, "ok")
@@ -442,9 +450,7 @@ class OnnxEfficientNetBackend:
         craft_index = int(craft_probs.argmax())
         craft_type = self._craft_labels[craft_index]
         # 级联分类：按工艺头结果选用对应子类分类器
-        routed_logits = (
-            ceramic_logits if craft_type == "ceramic" else embroidery_logits
-        )
+        routed_logits = ceramic_logits if craft_type == "ceramic" else embroidery_logits
         subtype_probs = _softmax(routed_logits.astype(np.float64))[0]
         best = int(subtype_probs.argmax())
         sub_type = self._subtype_by_craft[craft_type][best]
@@ -487,7 +493,9 @@ class OnnxEfficientNetBackend:
             "style_tags": tags,
             "style_vector": (style_vector or {}).get("style_vector"),
             "style_embedding_model": (style_vector or {}).get("style_embedding_model"),
-            "style_embedding_version": (style_vector or {}).get("style_embedding_version"),
+            "style_embedding_version": (style_vector or {}).get(
+                "style_embedding_version"
+            ),
             "complexity_score": complexity["score"],
             "complexity_components": {
                 **complexity["components"],

@@ -4,7 +4,7 @@ from __future__ import annotations
 
 import numpy as np
 
-from model.evaluate.evaluate import cascade_subtype_probabilities, _top_k
+from model.evaluate.evaluate import _top_k, cascade_subtype_probabilities
 from model.taxonomy import SUB_TYPE_LABEL_NAMES
 
 

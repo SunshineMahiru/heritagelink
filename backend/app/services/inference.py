@@ -211,7 +211,6 @@ class HttpInferenceClient:
             raise InferenceError("MODEL_UNAVAILABLE", "模型推理服务暂时不可用", retryable=True)
         raise InferenceError("MODEL_UNAVAILABLE", f"模型推理服务返回异常状态 {response.status_code}", retryable=False)
 
-
     async def _attach_grad_cam_images(self, prediction: InferencePrediction) -> None:
         """拉取推理服务生成的 Grad-CAM 图片字节，供后端写入对象存储后再签发访问 URL。
 
@@ -227,9 +226,7 @@ class HttpInferenceClient:
         images: list[bytes] = []
         external: list[str] = []
         failed = False
-        async with httpx.AsyncClient(
-            timeout=min(self._timeout, 10.0), transport=self._transport
-        ) as client:
+        async with httpx.AsyncClient(timeout=min(self._timeout, 10.0), transport=self._transport) as client:
             for url in urls:
                 if url.startswith("/"):
                     absolute = f"{base}{url}"
@@ -265,9 +262,7 @@ class MissingInferenceClient:
         raise InferenceError("INFERENCE_NOT_CONFIGURED", "模型推理服务尚未配置", retryable=False)
 
 
-async def persist_grad_cam_images(
-    storage: Any, work_id: int, images: list[bytes]
-) -> tuple[list[str], bool]:
+async def persist_grad_cam_images(storage: Any, work_id: int, images: list[bytes]) -> tuple[list[str], bool]:
     """把 Grad-CAM PNG 写入对象存储 ``derived`` 桶；返回规范路径列表与是否存在失败。"""
 
     if not images:

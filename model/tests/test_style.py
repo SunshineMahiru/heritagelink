@@ -78,7 +78,10 @@ def test_style_ready_meta_without_torch_is_reported(tmp_path: Path) -> None:
 
 
 def test_style_projection_training_and_umap_visualization(
-    smoke_dataset: Path, smoke_manifest: Path, tmp_path: Path, monkeypatch: pytest.MonkeyPatch
+    smoke_dataset: Path,
+    smoke_manifest: Path,
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
 ) -> None:
     pytest.importorskip("torch")
     from model.scripts.visualize_style_umap import project_style_umap

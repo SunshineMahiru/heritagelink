@@ -11,8 +11,8 @@ from pathlib import Path
 import pytest
 
 pytest.importorskip("torch")
-import torch  # noqa: E402
-from PIL import Image  # noqa: E402
+import torch
+from PIL import Image
 
 from model.evaluate.evaluate import evaluate_model
 from model.evaluate.gradcam import run_gradcam_for_image
@@ -62,7 +62,10 @@ def test_torchvision_pretrained_state_dict_mapping() -> None:
         assert tuple(tensor.shape) == tuple(own_state[key].shape)
     incompatible = model.load_state_dict(mapped, strict=False)
     assert not incompatible.unexpected_keys
-    assert all(key.startswith(("craft_head.", "subtype_heads.", "style_head.")) for key in incompatible.missing_keys)
+    assert all(
+        key.startswith(("craft_head.", "subtype_heads.", "style_head."))
+        for key in incompatible.missing_keys
+    )
     assert torch.equal(model.stem[0].weight, reference.features[0][0].weight)
     assert torch.equal(
         model.features[0].block[1].reduce.weight,
@@ -71,7 +74,9 @@ def test_torchvision_pretrained_state_dict_mapping() -> None:
     assert torch.equal(model.head_conv[0].weight, reference.features[8][0].weight)
 
 
-def test_dataset_returns_tensors_and_style_targets(smoke_dataset: Path, smoke_manifest: Path) -> None:
+def test_dataset_returns_tensors_and_style_targets(
+    smoke_dataset: Path, smoke_manifest: Path
+) -> None:
     items = read_jsonl(smoke_manifest / "train.jsonl")
     dataset = WorkImageDataset(items, smoke_dataset, train=False)
     sample = dataset[0]
@@ -113,7 +118,9 @@ def test_progressive_training_evaluation_and_gradcam_smoke(
         "style_loss_weight",
     } <= set(stage2)
     assert stage2["craft_loss_weight"] == pytest.approx(0.5)
-    assert stage2["style_loss_weight"] == 0.0  # 冒烟数据 style_tags 全空，不施加无效风格损失
+    assert (
+        stage2["style_loss_weight"] == 0.0
+    )  # 冒烟数据 style_tags 全空，不施加无效风格损失
     assert 0.0 <= stage2["val_accuracy"] <= 1.0
     assert summary["best_epoch"] == 1
     assert summary["best_val_accuracy"] == stage2["val_accuracy"]
@@ -127,34 +134,53 @@ def test_progressive_training_evaluation_and_gradcam_smoke(
     assert manifest["best_epoch"] == 1
     assert manifest["best_val_accuracy"] == summary["best_val_accuracy"]
     assert manifest["style_head_trained"] is False
-    saved_checkpoint = torch.load(weights_dir / "efficientnet_b0_se.pt", map_location="cpu", weights_only=False)
+    saved_checkpoint = torch.load(
+        weights_dir / "efficientnet_b0_se.pt", map_location="cpu", weights_only=False
+    )
     assert saved_checkpoint["best_epoch"] == 1
     assert saved_checkpoint["best_val_accuracy"] == summary["best_val_accuracy"]
-    assert "onnx_export_error" not in summary["history"], summary["history"].get("onnx_export_error")
+    assert "onnx_export_error" not in summary["history"], summary["history"].get(
+        "onnx_export_error"
+    )
     onnx_path = weights_dir / "efficientnet_b0_se.onnx"
     if onnx_path.is_file():
-        from model.scripts.make_smoke_dataset import _draw_synthetic
-
         import onnxruntime as ort
+
+        from model.scripts.make_smoke_dataset import _draw_synthetic
 
         probe = ort.InferenceSession(str(onnx_path), providers=["CPUExecutionProvider"])
         output_names = {item.name for item in probe.get_outputs()}
-        assert {"subtype_ceramic_logits", "subtype_embroidery_logits", "craft_logits", "style_logits"} <= output_names
+        assert {
+            "subtype_ceramic_logits",
+            "subtype_embroidery_logits",
+            "craft_logits",
+            "style_logits",
+        } <= output_names
         assert manifest.get("style_head_trained") is False
 
         onnx_backend = build_backend("onnx", weights_dir)
         assert isinstance(onnx_backend, OnnxEfficientNetBackend)
         assert onnx_backend.readiness() == (True, "ok")
-        onnx_prediction = onnx_backend.predict(_draw_synthetic(("ceramic", "blue_and_white"), 99, size=320))
+        onnx_prediction = onnx_backend.predict(
+            _draw_synthetic(("ceramic", "blue_and_white"), 99, size=320)
+        )
         assert onnx_prediction["craft_type"] in {"ceramic", "embroidery"}
-        assert onnx_prediction["sub_type"] in {"blue_and_white", "famille_rose", "su_xiu", "xiang_xiu"}
+        assert onnx_prediction["sub_type"] in {
+            "blue_and_white",
+            "famille_rose",
+            "su_xiu",
+            "xiang_xiu",
+        }
         assert 0.0 <= onnx_prediction["sub_confidence"] <= 1.0
         # 无风格标签训练：输出为空但必须显式降级，不能 degraded=False 掩盖
         assert onnx_prediction["style_tags"] == []
         assert onnx_prediction["degraded"] is True
         assert "STYLE_MODEL_NOT_READY" in onnx_prediction["degradation_reasons"]
         assert 0.0 <= onnx_prediction["complexity_score"] <= 100.0
-        assert onnx_prediction["complexity_components"]["formula_version"] == "complexity-v1"
+        assert (
+            onnx_prediction["complexity_components"]["formula_version"]
+            == "complexity-v1"
+        )
         # 同目录存在 .pt 检查点时 ONNX 路径复用其计算 Grad-CAM
         assert isinstance(onnx_prediction.get("grad_cam_png"), (bytes, bytearray))
         assert bytes(onnx_prediction["grad_cam_png"]).startswith(b"\x89PNG\r\n\x1a\n")
@@ -171,12 +197,16 @@ def test_progressive_training_evaluation_and_gradcam_smoke(
     assert evaluation["sample_count"] == 4
     assert 0.0 <= evaluation["metrics"]["accuracy"] <= 1.0
     assert evaluation["metrics"]["top_k"]["k2"] >= evaluation["metrics"]["accuracy"]
-    assert evaluation["metrics"]["top_k"]["method"] == "full_4class_cascade_probabilities"
+    assert (
+        evaluation["metrics"]["top_k"]["method"] == "full_4class_cascade_probabilities"
+    )
     assert 0.0 <= evaluation["craft_accuracy"] <= 1.0
     assert evaluation["metrics"]["sample_count"] == 4
     assert "baseline_comparison" in evaluation
     assert (tmp_path / "eval" / "model_evaluation_report.md").is_file()
-    report_json = json.loads((tmp_path / "eval" / "model_evaluation.json").read_text(encoding="utf-8"))
+    report_json = json.loads(
+        (tmp_path / "eval" / "model_evaluation.json").read_text(encoding="utf-8")
+    )
     assert report_json["metrics"]["accuracy"] == evaluation["metrics"]["accuracy"]
 
     image_path = smoke_dataset / "ceramic" / "blue_and_white" / "blue_and_white_001.jpg"
@@ -199,6 +229,9 @@ def test_gradcam_requires_weights(smoke_dataset: Path, tmp_path: Path) -> None:
     with pytest.raises((WeightIntegrityError, FileNotFoundError)):
         run_gradcam_for_image(
             weights_dir=tmp_path / "missing",
-            image_path=smoke_dataset / "ceramic" / "blue_and_white" / "blue_and_white_001.jpg",
+            image_path=smoke_dataset
+            / "ceramic"
+            / "blue_and_white"
+            / "blue_and_white_001.jpg",
             output_path=tmp_path / "out.png",
         )

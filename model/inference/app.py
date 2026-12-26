@@ -109,20 +109,19 @@ class HttpImageFetcher:
         try:
             async with httpx.AsyncClient(
                 timeout=self._timeout, follow_redirects=False
-            ) as client:
-                async with client.stream("GET", url) as response:
-                    if response.status_code != 200:
-                        raise ImageFetchError(400, "IMAGE_FETCH_FAILED", "图片获取失败")
-                    chunks: list[bytes] = []
-                    total = 0
-                    async for chunk in response.aiter_bytes():
-                        total += len(chunk)
-                        if total > self._max_bytes:
-                            raise ImageFetchError(
-                                413, "IMAGE_TOO_LARGE", "图片大小超过限制"
-                            )
-                        chunks.append(chunk)
-                    return b"".join(chunks)
+            ) as client, client.stream("GET", url) as response:
+                if response.status_code != 200:
+                    raise ImageFetchError(400, "IMAGE_FETCH_FAILED", "图片获取失败")
+                chunks: list[bytes] = []
+                total = 0
+                async for chunk in response.aiter_bytes():
+                    total += len(chunk)
+                    if total > self._max_bytes:
+                        raise ImageFetchError(
+                            413, "IMAGE_TOO_LARGE", "图片大小超过限制"
+                        )
+                    chunks.append(chunk)
+                return b"".join(chunks)
         except ImageFetchError:
             raise
         except httpx.HTTPError as exc:
@@ -209,7 +208,9 @@ def _resolved_gradcam_dir(settings: InferenceSettings) -> Path:
     return Path(tempfile.gettempdir()) / "heritagelink-gradcam"
 
 
-def _persist_gradcam_artifact(result: dict[str, Any], settings: InferenceSettings) -> dict[str, Any]:
+def _persist_gradcam_artifact(
+    result: dict[str, Any], settings: InferenceSettings
+) -> dict[str, Any]:
     """将后端返回的 Grad-CAM PNG 落盘为不可猜测文件名，并填入可读取的 URL。
 
     ``result`` 可能来自真实后端（含 ``grad_cam_png`` 字节）或测试替身；没有 PNG 时原样返回。
@@ -345,9 +346,7 @@ def create_app(
             )
         except TimeoutError:
             return _error_response(504, "MODEL_TIMEOUT", "模型推理超时")
-        except (
-            Exception
-        ) as exc:  # noqa: BLE001 - 推理失败统一返回可重试错误，不泄露内部细节
+        except Exception as exc:  # noqa: BLE001 - 不阻断主流程，按约定降级或记录
             return _error_response(
                 503, "MODEL_INFERENCE_FAILED", f"模型推理失败：{type(exc).__name__}"
             )
@@ -367,14 +366,16 @@ def create_app(
 
         if not _GRADCAM_NAME.match(name):
             return JSONResponse(
-                status_code=404, content={"error": {"code": "NOT_FOUND", "message": "资源不存在"}}
+                status_code=404,
+                content={"error": {"code": "NOT_FOUND", "message": "资源不存在"}},
             )
         path = _resolved_gradcam_dir(resolved) / name
         try:
             content = await asyncio.to_thread(path.read_bytes)
         except OSError:
             return JSONResponse(
-                status_code=404, content={"error": {"code": "NOT_FOUND", "message": "资源不存在"}}
+                status_code=404,
+                content={"error": {"code": "NOT_FOUND", "message": "资源不存在"}},
             )
         return Response(
             content=content,

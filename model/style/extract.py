@@ -66,13 +66,17 @@ def build_vit_style_encoder(
     try:
         from torchvision.models import ViT_B_16_Weights, vit_b_16
     except ImportError as exc:  # pragma: no cover - 取决于训练环境
-        raise StyleModelNotReady("STYLE_MODEL_NOT_READY：缺少 torchvision，无法构建 ViT-B/16 风格编码器") from exc
+        raise StyleModelNotReady(
+            "STYLE_MODEL_NOT_READY：缺少 torchvision，无法构建 ViT-B/16 风格编码器"
+        ) from exc
 
     weights = ViT_B_16_Weights.IMAGENET1K_SWAG_E2E_V1 if pretrained else None
     try:
         backbone = vit_b_16(weights=weights)
-    except Exception as exc:  # noqa: BLE001 - 预训练权重下载/缓存失败需明确报错
-        raise StyleModelNotReady(f"STYLE_MODEL_NOT_READY：ViT-B/16 预训练权重加载失败（{exc}）") from exc
+    except Exception as exc:
+        raise StyleModelNotReady(
+            f"STYLE_MODEL_NOT_READY：ViT-B/16 预训练权重加载失败（{exc}）"
+        ) from exc
 
     class ViTStyleEncoder(nn.Module):
         def __init__(self, vit: nn.Module) -> None:
@@ -83,7 +87,9 @@ def build_vit_style_encoder(
             self.image_size = image_size
             self.patch_size = patch_size
             self.embedding_dim = embedding_dim
-            self.has_positional_encoding = tuple(self.backbone.encoder.pos_embedding.shape) == (
+            self.has_positional_encoding = tuple(
+                self.backbone.encoder.pos_embedding.shape
+            ) == (
                 1,
                 1 + (image_size // patch_size) ** 2,
                 embedding_dim,
@@ -121,7 +127,7 @@ def load_style_encoder(weights_dir: str | Path) -> tuple[Any, dict[str, Any]]:
         encoder.eval()
     except (
         Exception
-    ) as exc:  # noqa: BLE001 - torch 缺失或权重损坏统一视为风格模型不可用
+    ) as exc:
         raise StyleModelNotReady("STYLE_MODEL_NOT_READY：风格模型权重无法加载") from exc
     return encoder, {**meta, "model_version": manifest.get("model_version")}
 

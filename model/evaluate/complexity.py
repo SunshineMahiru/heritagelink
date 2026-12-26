@@ -58,9 +58,7 @@ def estimate_complexity(image: Image.Image) -> dict[str, object]:
     width, height = rgb.size
     resized = rgb.resize((IMAGE_SIZE, IMAGE_SIZE), Image.Resampling.BILINEAR)
     array = np.asarray(resized, dtype=np.float32) / 255.0
-    gray = (
-        0.299 * array[:, :, 0] + 0.587 * array[:, :, 1] + 0.114 * array[:, :, 2]
-    )
+    gray = 0.299 * array[:, :, 0] + 0.587 * array[:, :, 1] + 0.114 * array[:, :, 2]
     edge_density = float((_sobel_magnitude(gray) > 0.12).mean())
 
     histogram, _ = np.histogram(gray, bins=256, range=(0.0, 1.0))

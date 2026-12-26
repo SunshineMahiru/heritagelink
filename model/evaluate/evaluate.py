@@ -126,14 +126,20 @@ def evaluate_model(
         "method": "full_4class_cascade_probabilities",
     }
     craft_accuracy = round(
-        sum(1 for truth, predicted in zip(craft_true, craft_pred, strict=False) if truth == predicted)
+        sum(
+            1
+            for truth, predicted in zip(craft_true, craft_pred, strict=False)
+            if truth == predicted
+        )
         / len(craft_true),
         4,
     )
     analysis = error_analysis(items, y_true, y_pred)
     meets_target = report["accuracy"] >= TARGET_TOP1
     result: dict[str, Any] = {
-        "model_version": str(checkpoint.get("model_version") or "efficientnet_b0_se-v3"),
+        "model_version": str(
+            checkpoint.get("model_version") or "efficientnet_b0_se-v3"
+        ),
         "evaluated_at": datetime.now(UTC).isoformat(),
         "dataset_manifest": str(manifest_path),
         "split": split,
@@ -153,8 +159,12 @@ def evaluate_model(
             "baseline_macro_f1": baseline_test.get("macro_f1"),
             "main_accuracy": report["accuracy"],
             "main_macro_f1": report["macro_f1"],
-            "accuracy_delta": round(report["accuracy"] - float(baseline_test.get("accuracy", 0.0)), 4),
-            "macro_f1_delta": round(report["macro_f1"] - float(baseline_test.get("macro_f1", 0.0)), 4),
+            "accuracy_delta": round(
+                report["accuracy"] - float(baseline_test.get("accuracy", 0.0)), 4
+            ),
+            "macro_f1_delta": round(
+                report["macro_f1"] - float(baseline_test.get("macro_f1", 0.0)), 4
+            ),
         }
     (out / "model_evaluation.json").write_text(
         json.dumps(result, ensure_ascii=False, indent=2) + "\n", encoding="utf-8"
@@ -206,19 +216,27 @@ def _render_markdown(result: dict[str, Any]) -> str:
         f"- 模型版本：{result['model_version']}",
         f"- 评估时间（UTC）：{result['evaluated_at']}",
         f"- 数据集清单：{result['dataset_manifest']}；划分：{result['split']}；样本数：{result['sample_count']}",
-        f"- 子类 Top-1 准确率：{metrics['accuracy']}；macro-F1：{metrics['macro_f1']}；"
-        f"Top-2 准确率（完整 4 类联合概率）：{metrics['top_k']['k2']}；"
-        f"工艺大类准确率：{result.get('craft_accuracy')}",
+        (
+            f"- 子类 Top-1 准确率：{metrics['accuracy']}；macro-F1：{metrics['macro_f1']}；"
+            f"Top-2 准确率（完整 4 类联合概率）：{metrics['top_k']['k2']}；"
+            f"工艺大类准确率：{result.get('craft_accuracy')}"
+        ),
         "- P0 目标（子类 Top-1 ≥ {}）：{}".format(
             result["target_top1"],
-            ("达标" if result["meets_top1_target"] else "未达标（按 R-07/RSK-03 如实报告，不调整口径）"),
+            (
+                "达标"
+                if result["meets_top1_target"]
+                else "未达标（按 R-07/RSK-03 如实报告，不调整口径）"
+            ),
         ),
         "",
         "| 子类 | precision | recall | f1 | support |",
         "| --- | --- | --- | --- | --- |",
     ]
     for label, item in metrics["per_label"].items():
-        lines.append(f"| {label} | {item['precision']} | {item['recall']} | {item['f1']} | {item['support']} |")
+        lines.append(
+            f"| {label} | {item['precision']} | {item['recall']} | {item['f1']} | {item['support']} |"
+        )
     lines.extend(
         [
             "",
@@ -239,8 +257,10 @@ def _render_markdown(result: dict[str, Any]) -> str:
                 "",
                 "| 模型 | accuracy | macro-F1 |",
                 "| --- | --- | --- |",
-                f"| 基线 {comparison['baseline_model']} | {comparison['baseline_accuracy']} | "
-                f"{comparison['baseline_macro_f1']} |",
+                (
+                    f"| 基线 {comparison['baseline_model']} | {comparison['baseline_accuracy']} | "
+                    f"{comparison['baseline_macro_f1']} |"
+                ),
                 f"| 主模型 | {comparison['main_accuracy']} | {comparison['main_macro_f1']} |",
                 f"| 差值（主模型-基线） | {comparison['accuracy_delta']} | {comparison['macro_f1_delta']} |",
             ]
@@ -263,8 +283,10 @@ def _render_markdown(result: dict[str, Any]) -> str:
     lines.extend(
         [
             "",
-            "> 说明：本报告由 `model.evaluate.evaluate` 实际推理生成；"
-            "若使用合成冒烟数据，仅用于验证训练/评估链路，不作为真实数据集指标。",
+            (
+                "> 说明：本报告由 `model.evaluate.evaluate` 实际推理生成；"
+                "若使用合成冒烟数据，仅用于验证训练/评估链路，不作为真实数据集指标。"
+            ),
         ]
     )
     return "\n".join(lines) + "\n"

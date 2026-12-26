@@ -165,7 +165,9 @@ def train_style_projection(
 
 
 def main(argv: list[str] | None = None) -> int:  # pragma: no cover - 命令行入口
-    parser = argparse.ArgumentParser(description="训练 ViT 风格编码器与 512 维投影层（P2-16）")
+    parser = argparse.ArgumentParser(
+        description="训练 ViT 风格编码器与 512 维投影层（P2-16）"
+    )
     parser.add_argument("--dataset-root", required=True)
     parser.add_argument("--manifest-dir", required=True)
     parser.add_argument("--output-dir", required=True)
