@@ -54,7 +54,22 @@ const {
 
 const selectedDraft = computed(() => drafts.value.find((item) => item.draft_id === selectedDraftId.value) ?? null);
 const sessionActive = computed(
-  () => sessionState.transport !== "idle" && !["completed", "failed"].includes(sessionState.status),
+  () =>
+    sessionState.transport !== "idle" &&
+    !["completed", "failed"].includes(sessionState.status) &&
+    // 到达 reviewing 阶段表示草稿已生成并等待人工审阅，不再显示为“生成中”
+    sessionState.phase !== "reviewing",
+);
+
+// 文案生成在 reviewing 阶段中断等待人工确认（不会收到 completed）；到达该阶段时自动刷新草稿列表，
+// 避免用户必须手动点击“刷新草稿”才能看到生成结果（P4-04 流程 2 实测发现）。
+watch(
+  () => sessionState.phase,
+  (phase) => {
+    if (phase === "reviewing") {
+      void loadDrafts();
+    }
+  },
 );
 const canUsePublishing = computed(() => {
   if (!work.value) {
@@ -69,12 +84,17 @@ const isDirty = computed(() => {
   return editTitle.value !== selectedDraft.value.title || editContent.value !== selectedDraft.value.content;
 });
 
-watch(selectedDraft, (draft) => {
-  editTitle.value = draft?.title ?? "";
-  editContent.value = draft?.content ?? "";
-  editMessage.value = "";
-  editError.value = "";
-});
+// 仅在切换草稿时重置编辑区；保存后刷新同一草稿列表不应清空“已保存，当前版本”提示
+watch(
+  () => selectedDraft.value?.draft_id,
+  () => {
+    const draft = selectedDraft.value;
+    editTitle.value = draft?.title ?? "";
+    editContent.value = draft?.content ?? "";
+    editMessage.value = "";
+    editError.value = "";
+  },
+);
 
 async function loadWork() {
   if (!Number.isFinite(workId.value) || workId.value <= 0) {
@@ -385,10 +405,17 @@ function stopGeneration() {
             </div>
             <el-form label-position="top" class="mt-12">
               <el-form-item label="标题（1～200 字符）" required>
-                <el-input v-model="editTitle" maxlength="200" show-word-limit />
+                <el-input v-model="editTitle" data-testid="draft-title-input" maxlength="200" show-word-limit />
               </el-form-item>
               <el-form-item label="正文（1～20000 字符）" required>
-                <el-input v-model="editContent" type="textarea" :rows="10" maxlength="20000" show-word-limit />
+                <el-input
+                  v-model="editContent"
+                  data-testid="draft-content-input"
+                  type="textarea"
+                  :rows="10"
+                  maxlength="20000"
+                  show-word-limit
+                />
               </el-form-item>
             </el-form>
             <el-alert v-if="editError" type="error" :closable="false" class="mb-12" :title="editError" />
