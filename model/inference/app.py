@@ -69,6 +69,8 @@ class InferenceSettings:
             ),
             inference_timeout_seconds=float(env.get("INFERENCE_TIMEOUT_SECONDS", "15")),
             device=env.get("INFERENCE_DEVICE", "cpu"),
+            gradcam_dir=env.get("INFERENCE_GRADCAM_DIR") or None,
+            public_base_url=(env.get("INFERENCE_PUBLIC_BASE_URL") or "").strip() or None,
         )
 
 
