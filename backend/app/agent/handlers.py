@@ -137,6 +137,7 @@ class AgentToolHandlers:
         agent_data: AgentDataPort,
         publish_data: PublishDataPort,
         publish: PublishPort | None,
+        storage: Any | None = None,
         url_signer: Callable[[str | None], str | None] | None = None,
         budget_context_factory: Callable[[int, int | None], Any] | None = None,
         clock: Callable[[], datetime] | None = None,
@@ -150,6 +151,7 @@ class AgentToolHandlers:
         self._agent_data = agent_data
         self._publish_data = publish_data
         self._publish = publish
+        self._storage = storage
         self._url_signer = url_signer
         self._budget_context_factory = budget_context_factory
         self._clock = clock or (lambda: datetime.now(UTC))
@@ -329,6 +331,21 @@ class AgentToolHandlers:
 
         degraded = bool(prediction.degraded)
         reasons = list(prediction.degradation_reasons)
+        grad_cam_urls = list(prediction.grad_cam_urls)
+        if prediction.grad_cam_images:
+            if self._storage is None:
+                grad_cam_urls = []
+                gradcam_failed = True
+            else:
+                from app.services.inference import persist_grad_cam_images
+
+                grad_cam_urls, gradcam_failed = await persist_grad_cam_images(
+                    self._storage, work.id, prediction.grad_cam_images
+                )
+            if gradcam_failed:
+                degraded = True
+                if "GRADCAM_UNAVAILABLE" not in reasons:
+                    reasons.append("GRADCAM_UNAVAILABLE")
         style_description = prediction.style_description
         visible_details = list(prediction.visible_details)
         quality_score = prediction.quality_score
@@ -413,7 +430,7 @@ class AgentToolHandlers:
             "complexity_score": prediction.complexity_score,
             "complexity_components": prediction.complexity_components,
             "quality_score": quality_score,
-            "grad_cam_urls": prediction.grad_cam_urls,
+            "grad_cam_urls": grad_cam_urls,
             "vl_review": vl_review,
             "uncertain_fields": uncertain_fields,
             "degraded": degraded,

@@ -6,10 +6,10 @@ import io
 import time
 
 import pytest
+from app.services.inference import InferenceError, InferencePrediction, parse_prediction
 from fastapi.testclient import TestClient
 from PIL import Image
 
-from app.services.inference import InferenceError, InferencePrediction, parse_prediction
 from model.inference.app import (
     HttpImageFetcher,
     ImageFetchError,
@@ -439,3 +439,57 @@ def test_inference_settings_from_env() -> None:
 def test_backend_error_types_are_strings() -> None:
     error = InferenceError("MODEL_TIMEOUT", "模型推理超时", retryable=True)
     assert error.code == "MODEL_TIMEOUT" and error.retryable is True
+
+
+def test_gradcam_artifact_persisted_served_and_degrades_preserved(tmp_path) -> None:
+    """IL657P：Grad-CAM PNG 落盘为随机文件名并可通过 /artifacts/gradcam 读取，降级原因保留。"""
+
+    png = b"\x89PNG\r\n\x1a\n" + b"fake-gradcam-overlay"
+
+    class GradcamStub(StubBackend):
+        def predict(self, image: Image.Image) -> dict:
+            result = super().predict(image)
+            result["grad_cam_png"] = png
+            result["style_tags"] = []
+            result["degraded"] = True
+            result["degradation_reasons"] = [
+                "STYLE_MODEL_NOT_READY",
+                "STYLE_VECTOR_NOT_READY",
+            ]
+            return result
+
+    settings = InferenceSettings(
+        weights_dir="unused",
+        backend="stub",
+        api_token="secret-token",
+        allowed_hosts=("backend",),
+        gradcam_dir=str(tmp_path / "gradcam"),
+        public_base_url="http://127.0.0.1:18100/",
+    )
+
+    async def fetcher(url: str) -> bytes:
+        return _jpeg()
+
+    app = create_app(settings, backend=GradcamStub(), image_fetcher=fetcher)
+    with TestClient(app) as client:
+        response = client.post(
+            "/infer", json=_payload(), headers={"X-Internal-Token": "secret-token"}
+        )
+        assert response.status_code == 200, response.text
+        prediction = response.json()["prediction"]
+        assert "grad_cam_png" not in prediction
+        url = prediction["grad_cam_urls"][0]
+        assert url.startswith("http://127.0.0.1:18100/artifacts/gradcam/")
+        assert url.endswith(".png")
+        assert prediction["degraded"] is True
+        assert prediction["degradation_reasons"] == [
+            "STYLE_MODEL_NOT_READY",
+            "STYLE_VECTOR_NOT_READY",
+        ]
+
+        served = client.get("/artifacts/gradcam/" + url.rsplit("/", 1)[-1])
+        assert served.status_code == 200
+        assert served.headers["content-type"].startswith("image/png")
+        assert served.content == png
+        assert client.get("/artifacts/gradcam/not-a-token.png").status_code == 404
+        assert client.get("/artifacts/gradcam/" + "0" * 32 + ".png").status_code == 404

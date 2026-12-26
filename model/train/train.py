@@ -3,8 +3,10 @@
 - 默认加载 ImageNet 预训练 EfficientNet-B0 主干权重后微调（A1）；`--no-pretrained` 可显式关闭，
   仅用于合成冒烟或离线调试；
 - 阶段一：冻结主干，仅训练工艺大类头（craft），先学大类判别；
-- 阶段二：解冻全部层，按工艺大类路由到对应的子类分类器（级联分类，B1），并联合风格多标签辅助损失；
+- 阶段二：解冻全部层，按工艺大类路由到对应的子类分类器（级联分类，B1），损失包含
+  子类交叉熵、工艺大类交叉熵（防止大类头漂移，IL657O）与有标签时的风格多标签辅助损失；
 - 困难样本挖掘：每轮按样本损失更新采样权重，加权交叉熵提升错分样本贡献；
+- 按验证集级联子类准确率保存最优轮权重（并列取先出现轮次），而不是固定落盘最后一轮；
 - 仅执行真实训练，不伪造指标；权重、训练历史与校验清单输出到指定目录（不入库二进制）。
 """
 
@@ -36,6 +38,10 @@ from .efficientnet_se import (
     EfficientNetB0SE,
     load_imagenet_pretrained,
 )
+
+# 阶段二损失权重：子类主任务 1.0 + 大类一致性 0.5 + 风格辅助 0.2（仅当训练集存在非空 style_tags）
+CRAFT_LOSS_WEIGHT = 0.5
+STYLE_LOSS_WEIGHT = 0.2
 
 
 def set_seed(seed: int) -> None:
@@ -111,7 +117,9 @@ def _subtype_class_weights(items: list[dict[str, Any]]) -> dict[str, np.ndarray]
             total / (len(sub_types) * counts[sub_type]) if counts[sub_type] else 0.0
             for sub_type in sub_types
         ]
-    return {craft: np.asarray(values, dtype=np.float32) for craft, values in weights.items()}
+    return {
+        craft: np.asarray(values, dtype=np.float32) for craft, values in weights.items()
+    }
 
 
 def train_progressive(
@@ -171,9 +179,17 @@ def train_progressive(
         parameter.requires_grad = True
     craft_weights = np.asarray(
         [
-            max(1, len(train_items)) / (
+            max(1, len(train_items))
+            / (
                 len(CRAFT_LABELS)
-                * max(1, sum(1 for item in train_items if str(item.get("craft_type")) == craft))
+                * max(
+                    1,
+                    sum(
+                        1
+                        for item in train_items
+                        if str(item.get("craft_type")) == craft
+                    ),
+                )
             )
             for craft in CRAFT_TYPES
         ],
@@ -226,6 +242,11 @@ def train_progressive(
     }
     optimizer = torch.optim.AdamW(model.parameters(), lr=learning_rate)
     sample_weights = np.ones(len(train_items), dtype=np.float64)
+    style_supervised = any(bool(item.get("style_tags")) for item in train_items)
+    effective_style_weight = STYLE_LOSS_WEIGHT if style_supervised else 0.0
+    best_val_accuracy = -1.0
+    best_epoch = 0
+    best_state: dict[str, torch.Tensor] | None = None
     for epoch in range(1, epochs_subtype + 1):
         train_dataset.set_epoch(epochs_craft + epoch)
         sampler = WeightedRandomSampler(
@@ -259,7 +280,12 @@ def train_progressive(
                 per_item = per_item + torch.where(
                     mask, loss_values, torch.zeros_like(loss_values)
                 )
-            loss = per_item.mean() + 0.2 * _style_loss(outputs["style"], style_targets)
+            craft_loss = craft_loss_fn(outputs["craft"], craft_labels)
+            loss = (
+                per_item.mean()
+                + CRAFT_LOSS_WEIGHT * craft_loss
+                + effective_style_weight * _style_loss(outputs["style"], style_targets)
+            )
             loss.backward()
             optimizer.step()
             losses.append(float(loss.detach()))
@@ -278,23 +304,52 @@ def train_progressive(
                 0.5 * sample_weights + 0.5 * (1.0 + normalized), 0.5, 5.0
             )
         val_accuracy = _evaluate_subtype_accuracy(model, val_loader)
+        is_best = val_accuracy > best_val_accuracy
+        if is_best:
+            best_val_accuracy = val_accuracy
+            best_epoch = epoch
+            best_state = {
+                key: value.detach().cpu().clone()
+                for key, value in model.state_dict().items()
+            }
         history["stage2_subtype"].append(
             {
                 "epoch": epoch,
                 "train_loss": round(float(np.mean(losses)), 4),
+                "craft_loss_weight": CRAFT_LOSS_WEIGHT,
+                "style_loss_weight": effective_style_weight,
                 "val_accuracy": val_accuracy,
+                "is_best": is_best,
                 "hard_sample_weight_max": round(float(sample_weights.max()), 4),
                 "hard_sample_weight_mean": round(float(sample_weights.mean()), 4),
             }
         )
 
+    # 仅落盘验证集最优轮的权重；导出 ONNX 与写入清单均使用恢复后的最优状态
+    final_val_accuracy = history["stage2_subtype"][-1]["val_accuracy"]
+    if best_state is not None:
+        model.load_state_dict(best_state)
+        model.to(torch_device)
+    history["best_checkpoint"] = [
+        {
+            "best_epoch": best_epoch,
+            "best_val_accuracy": round(float(best_val_accuracy), 4),
+            "final_val_accuracy": final_val_accuracy,
+            "selection_metric": "cascade_subtype_val_accuracy",
+        }
+    ]
+
+    style_head_trained = any(bool(item.get("style_tags")) for item in train_items)
     checkpoint = {
         "model_version": MODEL_VERSION,
+        "style_head_trained": style_head_trained,
         "architecture": "efficientnet_b0_se_cascade",
         "state_dict": model.state_dict(),
         "craft_labels": CRAFT_LABELS,
         "subtype_labels": SUB_TYPE_LABELS,
-        "subtype_by_craft": {craft: list(subs) for craft, subs in CRAFT_SUB_TYPES.items()},
+        "subtype_by_craft": {
+            craft: list(subs) for craft, subs in CRAFT_SUB_TYPES.items()
+        },
         "style_labels": {craft: list(tags) for craft, tags in STYLE_TAGS.items()},
         "input_size": 224,
         "normalize": {"mean": [0.485, 0.456, 0.406], "std": [0.229, 0.224, 0.225]},
@@ -302,6 +357,8 @@ def train_progressive(
         "pretrained": pretrained_loaded,
         "epochs_craft": epochs_craft,
         "epochs_subtype": epochs_subtype,
+        "best_epoch": best_epoch,
+        "best_val_accuracy": round(float(best_val_accuracy), 4),
     }
     weights_dir = out / "weights"
     weights_dir.mkdir(parents=True, exist_ok=True)
@@ -321,18 +378,18 @@ def train_progressive(
                     "subtype_ceramic_logits",
                     "subtype_embroidery_logits",
                     "craft_logits",
+                    "style_logits",
                 ],
                 dynamic_axes={
                     "image": {0: "batch"},
                     "subtype_ceramic_logits": {0: "batch"},
                     "subtype_embroidery_logits": {0: "batch"},
                     "craft_logits": {0: "batch"},
+                    "style_logits": {0: "batch"},
                 },
                 dynamo=False,
             )
-        except (
-            Exception
-        ) as exc:  # noqa: BLE001 - ONNX 导出失败不阻断权重保存，需如实记录
+        except Exception as exc:  # noqa: BLE001 - 不阻断主流程，按约定降级或记录
             history["onnx_export_error"] = [str(exc)]
     manifest = build_manifest(
         weights_dir,
@@ -349,6 +406,9 @@ def train_progressive(
             },
             "trained_epochs": epochs_craft + epochs_subtype,
             "pretrained": pretrained_loaded,
+            "best_epoch": best_epoch,
+            "best_val_accuracy": round(float(best_val_accuracy), 4),
+            "style_head_trained": style_head_trained,
             "dataset_manifest": str(manifest_path),
         },
     )
@@ -361,6 +421,8 @@ def train_progressive(
         "device": device,
         "train_count": len(train_items),
         "validation_count": len(val_items),
+        "best_epoch": best_epoch,
+        "best_val_accuracy": round(float(best_val_accuracy), 4),
         "history": history,
         "checkpoint": str(checkpoint_path),
         "weights_dir": str(weights_dir),
@@ -379,12 +441,13 @@ class _OnnxWrapper(nn.Module):
 
     def forward(
         self, image: torch.Tensor
-    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor]:
+    ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
         outputs = self.model(image)
         return (
             outputs["subtypes"]["ceramic"],
             outputs["subtypes"]["embroidery"],
             outputs["craft"],
+            outputs["style"],
         )
 
 

@@ -2,6 +2,15 @@
 
 所有后端启动前必须通过权重清单 SHA-256 校验；权重缺失或哈希不符时不得就绪，
 不返回伪造预测。后端只读权重与输入图片，不访问业务数据库。
+
+输出契约（IL657P）：
+- 工艺/子类分类置信度来自实际推理；
+- 复杂度由 ``model.evaluate.complexity`` 的确定性规则从主图计算（可复算）；
+- Grad-CAM 由 PyTorch 梯度计算并返回 PNG 字节（由推理服务落盘后给出 URL）；ONNX 主路径
+  在存在同目录 ``.pt`` 检查点时复用 PyTorch 后端计算热力图，否则显式降级；
+- 风格标签/风格向量仅在权重清单/检查点声明 ``style_head_trained`` 或提供已训练风格投影时输出；
+  未训练时返回空值并设置 ``degraded=true`` 与 ``degradation_reasons=["STYLE_MODEL_NOT_READY"]``，
+  不再以 ``degraded=false`` 掩盖空输出。
 """
 
 from __future__ import annotations
@@ -12,6 +21,7 @@ from typing import Any, Protocol
 import numpy as np
 from PIL import Image
 
+from model.evaluate.complexity import COMPLEXITY_VERSION, estimate_complexity
 from model.taxonomy import (
     CRAFT_LABELS,
     CRAFT_SUB_TYPES,
@@ -22,6 +32,8 @@ from model.taxonomy import (
 )
 from model.utils.image import preprocess_image
 from model.utils.weights import WeightIntegrityError, require_weights
+
+_STYLE_ENCODER_CACHE: dict[str, tuple[Any, dict[str, Any]] | None] = {}
 
 
 class ModelNotReadyError(RuntimeError):
@@ -40,6 +52,70 @@ def _softmax(values: np.ndarray) -> np.ndarray:
     shifted = values - values.max(axis=-1, keepdims=True)
     exp = np.exp(shifted)
     return exp / exp.sum(axis=-1, keepdims=True)
+
+
+def _sigmoid(values: np.ndarray) -> np.ndarray:
+    return 1.0 / (1.0 + np.exp(-values))
+
+
+def _add_reason(reasons: list[str], reason: str) -> None:
+    if reason not in reasons:
+        reasons.append(reason)
+
+
+def _style_pairs(style_labels: dict[str, Any]) -> list[tuple[str, str]]:
+    return [
+        (craft, code) for craft, codes in style_labels.items() for code in list(codes)
+    ]
+
+
+def _style_tags_from_scores(
+    scores: np.ndarray,
+    style_labels: dict[str, Any],
+    craft_type: str,
+    *,
+    threshold: float = 0.5,
+) -> list[dict[str, Any]]:
+    tags: list[dict[str, Any]] = []
+    for index, (craft, code) in enumerate(_style_pairs(style_labels)):
+        if index >= len(scores):
+            break
+        if craft == craft_type and float(scores[index]) >= threshold:
+            tags.append({"code": code, "confidence": round(float(scores[index]), 4)})
+    tags.sort(key=lambda item: item["confidence"], reverse=True)
+    return tags
+
+
+def _optional_style_vector(
+    weights_dir: Path, image: Image.Image
+) -> dict[str, Any] | None:
+    """若同目录 ``style/`` 含已训练 ViT-B/16 投影权重则返回 512 维向量，否则返回 None。"""
+
+    key = str(weights_dir.resolve())
+    if key not in _STYLE_ENCODER_CACHE:
+        try:
+            from model.style.extract import load_style_encoder
+
+            _STYLE_ENCODER_CACHE[key] = load_style_encoder(weights_dir / "style")
+        except Exception:  # noqa: BLE001 - 风格权重缺失/未训练均按不可用处理
+            _STYLE_ENCODER_CACHE[key] = None
+    cached = _STYLE_ENCODER_CACHE[key]
+    if cached is None:
+        return None
+    encoder, meta = cached
+    try:
+        import torch
+
+        tensor = torch.from_numpy(preprocess_image(image)).float().unsqueeze(0)
+        with torch.no_grad():
+            vector = encoder(tensor)[0].numpy().astype(np.float32)
+        return {
+            "style_vector": [round(float(value), 6) for value in vector.tolist()],
+            "style_embedding_model": str(meta.get("model_name") or "vit-b16-style"),
+            "style_embedding_version": str(meta.get("model_version") or "v1"),
+        }
+    except Exception:  # noqa: BLE001 - 编码失败不输出伪造向量
+        return None
 
 
 class HogSvmBackend:
@@ -79,6 +155,7 @@ class HogSvmBackend:
                 if SUB_TYPE_TO_CRAFT[label] == craft_type
             )
         )
+        complexity = estimate_complexity(image)
         return {
             "craft_type": craft_type,
             "craft_confidence": round(craft_confidence, 4),
@@ -88,10 +165,11 @@ class HogSvmBackend:
             "style_vector": None,
             "style_embedding_model": None,
             "style_embedding_version": None,
-            "complexity_score": None,
+            "complexity_score": complexity["score"],
             "complexity_components": {
+                **complexity["components"],
                 "backend": "hog_svm",
-                "note": "基线模型不输出复杂度评分",
+                "formula_version": COMPLEXITY_VERSION,
             },
             "quality_score": None,
             "grad_cam_urls": [],
@@ -100,12 +178,15 @@ class HogSvmBackend:
             "model_versions": {"image_model": self.model_version},
             "analysis_version": "analysis-v1",
             "degraded": True,
-            "degradation_reasons": ["baseline_model_without_style_head"],
+            "degradation_reasons": [
+                "baseline_model_without_style_head",
+                "GRADCAM_UNAVAILABLE",
+            ],
         }
 
 
 class TorchEfficientNetBackend:
-    """EfficientNet-B0 + SE PyTorch 检查点后端。"""
+    """EfficientNet-B0 + SE PyTorch 检查点后端（含 Grad-CAM 与风格头/投影按训练状态输出）。"""
 
     def __init__(self, weights_dir: str | Path, *, device: str = "cpu") -> None:
         root = Path(weights_dir)
@@ -122,6 +203,7 @@ class TorchEfficientNetBackend:
         from model.train.efficientnet_se import EfficientNetB0SE
 
         self._torch = torch
+        self._weights_dir = root
         checkpoint = torch.load(
             checkpoint_path, map_location=device, weights_only=False
         )
@@ -140,15 +222,62 @@ class TorchEfficientNetBackend:
             if craft in self._subtype_by_craft:
                 self._subtype_by_craft[craft] = list(subs)
         self._style_labels = checkpoint["style_labels"]
+        self._style_head_trained = bool(
+            checkpoint.get(
+                "style_head_trained", manifest.get("style_head_trained", False)
+            )
+        )
         self.model_version = str(
             manifest.get("model_version") or checkpoint.get("model_version") or "v1"
         )
+        self._ready_result: tuple[bool, str] | None = None
+
+    def gradcam_overlay_png(self, image: Image.Image, sub_type: str) -> bytes:
+        """对预测子类计算最后卷积层 Grad-CAM 并返回叠加 PNG 字节。"""
+
+        from model.evaluate.gradcam import compute_gradcam, render_gradcam_overlay_png
+
+        target_index = SUB_TYPE_LABELS[sub_type]
+        cam, _confidence = compute_gradcam(
+            self._model, image, target_index=target_index, device=self._device
+        )
+        return render_gradcam_overlay_png(cam, image)
 
     def readiness(self) -> tuple[bool, str]:
-        return True, "ok"
+        """就绪自检：零输入最小前向推理并校验输出形状与数值有限性（缓存结果）。"""
+
+        if self._ready_result is not None:
+            return self._ready_result
+        torch = self._torch
+        try:
+            with torch.no_grad():
+                outputs = self._model(
+                    torch.zeros(
+                        1, 3, 224, 224, dtype=torch.float32, device=self._device
+                    )
+                )
+            craft = outputs["craft"].detach().cpu().numpy()
+            if craft.shape != (1, len(self._craft_labels)):
+                raise RuntimeError(f"craft 输出形状异常：{craft.shape}")
+            if not np.isfinite(craft).all():
+                raise RuntimeError("craft 输出包含非有限值")
+            for craft, subs in self._subtype_by_craft.items():
+                logits = outputs["subtypes"][craft].detach().cpu().numpy()
+                if logits.shape != (1, len(subs)):
+                    raise RuntimeError(f"{craft} 子类输出形状异常：{logits.shape}")
+                if not np.isfinite(logits).all():
+                    raise RuntimeError(f"{craft} 子类输出包含非有限值")
+            style = outputs["style"].detach().cpu().numpy()
+            if style.ndim != 2 or style.shape[0] != 1 or not np.isfinite(style).all():
+                raise RuntimeError("style 输出异常")
+            self._ready_result = (True, "ok")
+        except Exception as exc:  # noqa: BLE001 - 自检失败明确报未就绪
+            self._ready_result = (False, f"自检推理失败：{type(exc).__name__}: {exc}")
+        return self._ready_result
 
     def predict(self, image: Image.Image) -> dict[str, Any]:
         torch = self._torch
+        reasons: list[str] = []
         tensor = (
             torch.from_numpy(preprocess_image(image))
             .float()
@@ -166,37 +295,52 @@ class TorchEfficientNetBackend:
         subtype_probs = torch.softmax(subtype_logits, dim=1)[0].cpu().numpy()
         sub_index = int(subtype_probs.argmax())
         sub_type = self._subtype_by_craft[craft_type][sub_index]
-        style_pairs = [
-            (craft, code)
-            for craft, codes in self._style_labels.items()
-            for code in codes
-        ]
-        tags = []
-        for index, (craft, code) in enumerate(style_pairs):
-            if craft == craft_type and float(style_probs[index]) >= 0.5:
-                tags.append(
-                    {"code": code, "confidence": round(float(style_probs[index]), 4)}
-                )
-        tags.sort(key=lambda item: item["confidence"], reverse=True)
+        if self._style_head_trained:
+            tags = _style_tags_from_scores(style_probs, self._style_labels, craft_type)
+            if not tags:
+                _add_reason(reasons, "STYLE_MODEL_NOT_READY")
+        else:
+            # 风格头未经有效 style_tags 监督训练：不把随机/全零监督权重当真实风格标签输出
+            tags = []
+            _add_reason(reasons, "STYLE_MODEL_NOT_READY")
+
+        style_vector = _optional_style_vector(self._weights_dir, image)
+        if style_vector is None:
+            _add_reason(reasons, "STYLE_VECTOR_NOT_READY")
+
+        grad_cam_png: bytes | None = None
+        try:
+            grad_cam_png = self.gradcam_overlay_png(image, sub_type)
+        except Exception:  # noqa: BLE001 - Grad-CAM 失败降级，不影响分类结果
+            _add_reason(reasons, "GRADCAM_UNAVAILABLE")
+
+        complexity = estimate_complexity(image)
         return {
             "craft_type": craft_type,
             "craft_confidence": round(float(craft_probs[craft_index]), 4),
             "sub_type": sub_type,
             "sub_confidence": round(float(subtype_probs[sub_index]), 4),
             "style_tags": tags,
-            "style_vector": None,
-            "style_embedding_model": None,
-            "style_embedding_version": None,
-            "complexity_score": None,
-            "complexity_components": {"backend": "efficientnet_b0_se"},
+            "style_vector": (style_vector or {}).get("style_vector"),
+            "style_embedding_model": (style_vector or {}).get("style_embedding_model"),
+            "style_embedding_version": (style_vector or {}).get(
+                "style_embedding_version"
+            ),
+            "complexity_score": complexity["score"],
+            "complexity_components": {
+                **complexity["components"],
+                "backend": "efficientnet_b0_se",
+                "formula_version": COMPLEXITY_VERSION,
+            },
             "quality_score": None,
             "grad_cam_urls": [],
+            "grad_cam_png": grad_cam_png,
             "style_description": None,
             "visible_details": [],
             "model_versions": {"image_model": self.model_version},
             "analysis_version": "analysis-v1",
-            "degraded": False,
-            "degradation_reasons": [],
+            "degraded": bool(reasons),
+            "degradation_reasons": reasons,
         }
 
 
@@ -224,8 +368,9 @@ class OnnxEfficientNetBackend:
                 sess_options=options,
                 providers=["CPUExecutionProvider"],
             )
-        except Exception as exc:  # noqa: BLE001 - 权重损坏或算子不兼容统一报未就绪
+        except Exception as exc:
             raise ModelNotReadyError(f"ONNX 权重加载失败：{exc}") from exc
+        self._weights_dir = root
         self._input_name = self._session.get_inputs()[0].name
         labels = manifest.get("labels") or {}
         self._craft_labels = list(labels.get("craft", {}).keys())
@@ -238,13 +383,61 @@ class OnnxEfficientNetBackend:
                 self._subtype_by_craft[craft] = list(subs)
         if not self._craft_labels:
             raise ModelNotReadyError("权重清单缺少分类标签映射")
+        self._style_labels = labels.get("style") or {
+            craft: list(tags) for craft, tags in STYLE_TAGS.items()
+        }
+        self._style_head_trained = bool(manifest.get("style_head_trained", False))
         self.model_version = str(manifest.get("model_version") or "v1")
         self._extra = manifest
+        self._ready_result: tuple[bool, str] | None = None
+        self._gradcam_backend: TorchEfficientNetBackend | None = None
+        self._gradcam_checked = False
+
+    def _gradcam(self) -> TorchEfficientNetBackend | None:
+        if self._gradcam_checked:
+            return self._gradcam_backend
+        self._gradcam_checked = True
+        checkpoint = self._weights_dir / "efficientnet_b0_se.pt"
+        if not checkpoint.is_file():
+            return None
+        try:
+            self._gradcam_backend = TorchEfficientNetBackend(self._weights_dir)
+        except Exception:  # noqa: BLE001 - 缺少 torch 或检查点不可用时仅缺 Grad-CAM
+            self._gradcam_backend = None
+        return self._gradcam_backend
 
     def readiness(self) -> tuple[bool, str]:
-        return True, "ok"
+        """就绪自检：零输入执行一次 ONNX 会话并校验分类输出形状与数值有限性。"""
+
+        if self._ready_result is not None:
+            return self._ready_result
+        try:
+            probe = np.zeros((1, 3, 224, 224), dtype=np.float32)
+            outputs = self._session.run(None, {self._input_name: probe})
+            named = {
+                meta.name: np.asarray(value)
+                for meta, value in zip(
+                    self._session.get_outputs(), outputs, strict=False
+                )
+            }
+            craft = self._pick(named, "craft", index=2)
+            if craft.shape != (1, len(self._craft_labels)):
+                raise RuntimeError(f"craft 输出形状异常：{craft.shape}")
+            if not np.isfinite(craft).all():
+                raise RuntimeError("craft 输出包含非有限值")
+            for keyword in ("subtype_ceramic", "subtype_embroidery"):
+                matched = [
+                    value for name, value in named.items() if keyword in name.lower()
+                ]
+                if matched and not np.isfinite(matched[0]).all():
+                    raise RuntimeError(f"{keyword} 输出包含非有限值")
+            self._ready_result = (True, "ok")
+        except Exception as exc:  # noqa: BLE001 - 自检失败明确报未就绪
+            self._ready_result = (False, f"自检推理失败：{type(exc).__name__}: {exc}")
+        return self._ready_result
 
     def predict(self, image: Image.Image) -> dict[str, Any]:
+        reasons: list[str] = []
         tensor = preprocess_image(image).reshape(1, 3, 224, 224).astype(np.float32)
         outputs = self._session.run(None, {self._input_name: tensor})
         named: dict[str, np.ndarray] = {}
@@ -257,31 +450,67 @@ class OnnxEfficientNetBackend:
         craft_index = int(craft_probs.argmax())
         craft_type = self._craft_labels[craft_index]
         # 级联分类：按工艺头结果选用对应子类分类器
-        routed_logits = (
-            ceramic_logits if craft_type == "ceramic" else embroidery_logits
-        )
+        routed_logits = ceramic_logits if craft_type == "ceramic" else embroidery_logits
         subtype_probs = _softmax(routed_logits.astype(np.float64))[0]
         best = int(subtype_probs.argmax())
         sub_type = self._subtype_by_craft[craft_type][best]
+
+        # 风格头：ONNX 需导出 style_logits 且权重声明 style_head_trained 才输出标签
+        style_output = next(
+            (value for name, value in named.items() if "style" in name.lower()), None
+        )
+        tags: list[dict[str, Any]] = []
+        if self._style_head_trained and style_output is not None:
+            probs = _sigmoid(np.asarray(style_output).astype(np.float64)[0])
+            tags = _style_tags_from_scores(probs, self._style_labels, craft_type)
+            if not tags:
+                _add_reason(reasons, "STYLE_MODEL_NOT_READY")
+        elif self._style_head_trained:
+            _add_reason(reasons, "STYLE_OUTPUT_MISSING")
+        else:
+            _add_reason(reasons, "STYLE_MODEL_NOT_READY")
+
+        style_vector = _optional_style_vector(self._weights_dir, image)
+        if style_vector is None:
+            _add_reason(reasons, "STYLE_VECTOR_NOT_READY")
+
+        grad_cam_png: bytes | None = None
+        gradcam_backend = self._gradcam()
+        if gradcam_backend is None:
+            _add_reason(reasons, "GRADCAM_UNAVAILABLE")
+        else:
+            try:
+                grad_cam_png = gradcam_backend.gradcam_overlay_png(image, sub_type)
+            except Exception:  # noqa: BLE001
+                _add_reason(reasons, "GRADCAM_UNAVAILABLE")
+
+        complexity = estimate_complexity(image)
         return {
             "craft_type": craft_type,
             "craft_confidence": round(float(craft_probs[craft_index]), 4),
             "sub_type": sub_type,
             "sub_confidence": round(float(subtype_probs[best]), 4),
-            "style_tags": [],
-            "style_vector": None,
-            "style_embedding_model": None,
-            "style_embedding_version": None,
-            "complexity_score": None,
-            "complexity_components": {"backend": "onnxruntime_cpu"},
+            "style_tags": tags,
+            "style_vector": (style_vector or {}).get("style_vector"),
+            "style_embedding_model": (style_vector or {}).get("style_embedding_model"),
+            "style_embedding_version": (style_vector or {}).get(
+                "style_embedding_version"
+            ),
+            "complexity_score": complexity["score"],
+            "complexity_components": {
+                **complexity["components"],
+                "backend": "onnxruntime_cpu",
+                "formula_version": COMPLEXITY_VERSION,
+            },
             "quality_score": None,
             "grad_cam_urls": [],
+            "grad_cam_png": grad_cam_png,
             "style_description": None,
             "visible_details": [],
             "model_versions": {"image_model": self.model_version},
             "analysis_version": "analysis-v1",
-            "degraded": False,
-            "degradation_reasons": [],
+            "degraded": bool(reasons),
+            "degradation_reasons": reasons,
         }
 
     @staticmethod
