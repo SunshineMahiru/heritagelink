@@ -13,6 +13,7 @@ from __future__ import annotations
 import asyncio
 import hmac
 import os
+import threading
 import time
 from dataclasses import dataclass, field
 from typing import Any
@@ -59,6 +60,9 @@ class SentenceTransformerEncoder:
         self._model: Any | None = None
         self._dimension: int | None = None
         self._error: str | None = None
+        # 冷启动时 /health/ready 与 /embed 各自通过 asyncio.to_thread 触发懒加载；
+        # 用进程内互斥锁保证并发冷请求只构建一次模型，其余线程等待并复用同一实例（IL660Z）。
+        self._load_lock = threading.Lock()
 
     @property
     def model_name(self) -> str:
@@ -73,32 +77,37 @@ class SentenceTransformerEncoder:
         return self._dimension
 
     def _load(self) -> Any:
+        # 快速路径：已加载完成时无锁返回（_model 只会在持锁时由 None 变为实例）
         if self._model is not None:
             return self._model
-        if self._error is not None:
-            raise RuntimeError(self._error)
-        try:
-            from sentence_transformers import SentenceTransformer
+        with self._load_lock:
+            # 双重检查：等待锁期间可能已由其他线程完成加载或记录失败
+            if self._model is not None:
+                return self._model
+            if self._error is not None:
+                raise RuntimeError(self._error)
+            try:
+                from sentence_transformers import SentenceTransformer
 
-            model = SentenceTransformer(self._settings.model_name, device=self._settings.device)
-            getter = getattr(model, "get_embedding_dimension", None) or getattr(
-                model, "get_sentence_embedding_dimension", None
-            )
-            dimension = getter() if getter is not None else None
-            if dimension is None:
-                probe = model.encode(["dimension-probe"], normalize_embeddings=True)
-                dimension = len(probe[0])
-            dimension = int(dimension)
-            if dimension != self._settings.expected_dimension:
-                raise RuntimeError(
-                    f"模型向量维度 {dimension} 与配置 EXPECTED_DIMENSION={self._settings.expected_dimension} 不一致"
+                model = SentenceTransformer(self._settings.model_name, device=self._settings.device)
+                getter = getattr(model, "get_embedding_dimension", None) or getattr(
+                    model, "get_sentence_embedding_dimension", None
                 )
-            self._model = model
-            self._dimension = dimension
-            return model
-        except Exception as exc:  # noqa: BLE001 - 模型加载失败保持 ready=503，不泄露堆栈
-            self._error = f"模型加载失败：{type(exc).__name__}: {exc}"
-            raise RuntimeError(self._error) from exc
+                dimension = getter() if getter is not None else None
+                if dimension is None:
+                    probe = model.encode(["dimension-probe"], normalize_embeddings=True)
+                    dimension = len(probe[0])
+                dimension = int(dimension)
+                if dimension != self._settings.expected_dimension:
+                    raise RuntimeError(
+                        f"模型向量维度 {dimension} 与配置 EXPECTED_DIMENSION={self._settings.expected_dimension} 不一致"
+                    )
+                self._model = model
+                self._dimension = dimension
+                return model
+            except Exception as exc:  # noqa: BLE001 - 模型加载失败保持 ready=503，不泄露堆栈
+                self._error = f"模型加载失败：{type(exc).__name__}: {exc}"
+                raise RuntimeError(self._error) from exc
 
     def readiness(self) -> tuple[bool, str]:
         try:
