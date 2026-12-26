@@ -427,13 +427,19 @@ def test_inference_settings_from_env() -> None:
             "INFERENCE_API_TOKEN": "token",
             "INFERENCE_ALLOWED_HOSTS": "backend, minio ,model-inference",
             "INFERENCE_TIMEOUT_SECONDS": "8",
+            "INFERENCE_GRADCAM_DIR": "/tmp/gradcam",
+            "INFERENCE_PUBLIC_BASE_URL": "http://127.0.0.1:18102",
         }
     )
     assert settings.weights_dir == "/models" and settings.backend == "onnx"
     assert settings.api_token == "token"
     assert settings.allowed_hosts == ("backend", "minio", "model-inference")
     assert settings.inference_timeout_seconds == 8.0
+    assert settings.gradcam_dir == "/tmp/gradcam"
+    assert settings.public_base_url == "http://127.0.0.1:18102"
     assert InferenceSettings.from_env({}).api_token is None
+    assert InferenceSettings.from_env({}).gradcam_dir is None
+    assert InferenceSettings.from_env({}).public_base_url is None
 
 
 def test_backend_error_types_are_strings() -> None:

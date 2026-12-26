@@ -50,3 +50,16 @@ pytest tests/fault_injection
 3. **故障注入范围**：FI-05/FI-06/FI-08 已在接口层与故障套件中验证；`/ws/agent/{session_id}` 真实网络断连重连、浏览器轮询补偿由成员C 的 UI 自动化与前端断线逻辑覆盖，本套件验证后端事件重放与快照接口。
 4. **JWT 家族撤销已修复**：Refresh 重放触发家族撤销后，`authenticate` 会校验 Access Token 绑定会话是否仍活跃（`auth_sessions.revoked_at IS NULL`），新旧 Access Token 均立即返回 `40102`；`test_fi06_refresh_reuse_revokes_whole_family` 已按新语义断言。登出幂等接口通过 `allow_revoked=True` 保留重复调用能力。
 5. **真实环境补齐待办**：Docker 可用后按上面命令补录 `async_tasks`/尝试表查询输出、Worker 日志与恢复耗时，并在测试报告标注实际执行日期与执行人。
+
+## 真实 Docker 环境执行（2026-12-26 已执行）
+
+本机 Docker Desktop 可用后，已用隔离 Compose 项目执行真实组件故障注入（真实 PostgreSQL 16+pgvector、真实 Redis、真实 backend/worker 镜像容器），脚本与记录：
+
+- 编排与执行器：`tests/fault_injection/real_docker/`（`docker-compose.p4-16.yml`、`fi_worker.py`、`run_p4_16.py`）
+- 执行命令（仓库根目录）：`backend/.venv/Scripts/python.exe tests/fault_injection/real_docker/run_p4_16.py`
+- 执行记录：`docs/testing/P4-16-真实Docker故障注入记录-2026-12-26.md`
+- 证据（数据库快照、日志摘录、结果 JSON）：`docs/testing/evidence/P4-16-2026-12-26/`
+
+覆盖场景：FI-01 Worker 强制终止与 60s 租约到期恢复（attempt1 `LEASE_EXPIRED` → attempt2 succeeded）、FI-03 Redis Streams 重复投递只执行一次与安全 ACK、FI-04 可重试错误退避至上限死信与永久错误不重试、FI-02 Redis 停写（`NOREPLICAS`）与完全不可用（入库 queued、Worker 保持 running、经 PostgreSQL 轮询补投成功、Redis 恢复后继续消费）、FI-09 数据库不可用（`/health/live` 200、`/health/ready` 503、进程不崩溃、恢复后继续处理任务）、WebSocket 票据连接/断线后 `after_sequence` 补发与旧票据 4401 拒绝。
+
+执行中发现并修复真实缺陷：WebSocket 路由 `get_ws_hub(request: Request)` 在真实 uvicorn WebSocket 作用域无法注入（握手 500），改为 `HTTPConnection` 并补不覆盖依赖的回归测试。
