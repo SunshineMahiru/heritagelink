@@ -1,0 +1,45 @@
+{
+  "checked_at": "2026-12-26T05:43:35Z",
+  "container_image": "heritagelink-model-inference:fi",
+  "ready": {
+    "status": 200,
+    "body": {
+      "status": "ready",
+      "checks": {
+        "model": "ok"
+      },
+      "model_version": "efficientnet_b0_se-v3"
+    }
+  },
+  "infer_status": 200,
+  "prediction": {
+    "craft_type": "ceramic",
+    "sub_type": "blue_and_white",
+    "craft_confidence": 1.0,
+    "sub_confidence": 0.9994,
+    "style_tags": [],
+    "style_vector": null,
+    "complexity_score": 44.34,
+    "grad_cam_urls": [
+      "http://127.0.0.1:18102/artifacts/gradcam/4664cdefc54a4da7adf14e2388b56a97.png"
+    ],
+    "degraded": true,
+    "degradation_reasons": [
+      "STYLE_MODEL_NOT_READY",
+      "STYLE_VECTOR_NOT_READY"
+    ],
+    "model_versions": {
+      "image_model": "efficientnet_b0_se-v3",
+      "inference_backend": "onnx"
+    },
+    "inference_time": 5.9596,
+    "complexity_formula_version": "complexity-v1"
+  },
+  "gradcam": {
+    "url": "http://127.0.0.1:18102/artifacts/gradcam/4664cdefc54a4da7adf14e2388b56a97.png",
+    "status": 200,
+    "content_type": "image/png",
+    "bytes": 3205946,
+    "png_magic": "89504e470d0a1a0a"
+  }
+}

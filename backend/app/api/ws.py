@@ -16,6 +16,7 @@ from typing import Annotated, Any, Literal
 
 from fastapi import APIRouter, Depends, Request, WebSocket, WebSocketDisconnect
 from pydantic import BaseModel, ConfigDict, Field
+from starlette.requests import HTTPConnection
 
 from app.api.auth import get_current_principal
 from app.core.errors import ApiError, StrictJSONRoute, success_response
@@ -56,8 +57,14 @@ class WsHub:
         return self.publisher.bus
 
 
-def get_ws_hub(request: Request) -> WsHub:
-    app = request.app
+def get_ws_hub(connection: HTTPConnection) -> WsHub:
+    """同时供 HTTP 票据接口与 WebSocket 握手复用。
+
+    注意：WebSocket 路由的依赖注入不能注入 ``Request``（FastAPI 会以缺少参数调用导致 500），
+    因此使用同时覆盖 HTTP 与 WebSocket 作用域的 ``HTTPConnection``，从 ``connection.app`` 取状态。
+    """
+
+    app = connection.app
     database: Database = app.state.database
     lookup = getattr(app.state, "ws_lookup", None)
     if lookup is None:

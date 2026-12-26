@@ -5,6 +5,7 @@ FROM python:3.12-slim
 
 ARG PIP_INDEX_URL=https://pypi.org/simple
 ARG PYTORCH_CPU_INDEX_URL=https://download.pytorch.org/whl/cpu
+ARG PYTORCH_TRUSTED_HOST=""
 ARG APT_MIRROR=""
 
 ENV PYTHONDONTWRITEBYTECODE=1 \
@@ -26,7 +27,10 @@ RUN if [ -n "${APT_MIRROR}" ]; then \
     && useradd --uid 10001 --gid app --create-home --home-dir /home/app --shell /usr/sbin/nologin app
 
 COPY model/requirements-embedding.txt ./model/requirements-embedding.txt
-RUN pip install --no-cache-dir --index-url "$PYTORCH_CPU_INDEX_URL" torch \
+# PYTORCH_TRUSTED_HOST 仅用于内网/本地 HTTP 镜像源；默认空值保持官方 HTTPS 源行为不变
+RUN TRUSTED_HOST_ARG=""; \
+    if [ -n "$PYTORCH_TRUSTED_HOST" ]; then TRUSTED_HOST_ARG="--trusted-host $PYTORCH_TRUSTED_HOST"; fi; \
+    pip install --no-cache-dir $TRUSTED_HOST_ARG --index-url "$PYTORCH_CPU_INDEX_URL" torch \
     && pip install --no-cache-dir --index-url "$PIP_INDEX_URL" -r model/requirements-embedding.txt
 
 COPY model ./model

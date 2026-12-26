@@ -1,0 +1,79 @@
+# P4-16 真实 Docker 故障注入隔离栈（真实 PostgreSQL16+pgvector、真实 Redis、真实后端与 Worker 容器）
+# 仅用于故障注入验证，使用独立项目名与端口，不触碰开发/生产栈。
+name: hl-p4-16
+
+services:
+  postgres:
+    image: pgvector/pgvector:pg16
+    environment:
+      POSTGRES_USER: heritagelink
+      POSTGRES_PASSWORD: heritagelink_p4_16
+      POSTGRES_DB: heritagelink
+    ports:
+      - "127.0.0.1:15432:5432"
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U heritagelink -d heritagelink"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 5s
+
+  redis:
+    image: redis:7-alpine
+    ports:
+      - "127.0.0.1:16379:6379"
+    healthcheck:
+      test: ["CMD", "redis-cli", "ping"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 3s
+
+  backend:
+    image: heritagelink-backend:fi
+    command: ["python", "-m", "uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+    environment:
+      APP_ENV: development
+      APP_BASE_URL: http://127.0.0.1:18000
+      CORS_ORIGINS: http://localhost:5173
+      APP_TIMEZONE: Asia/Shanghai
+      DATABASE_URL: postgresql+psycopg://heritagelink:heritagelink_p4_16@postgres:5432/heritagelink
+      REDIS_URL: redis://redis:6379/0
+      JWT_ALGORITHM: HS256
+      JWT_SECRET_KEY: p4-16-jwt-secret
+      JWT_ISSUER: heritagelink-api
+      JWT_AUDIENCE: heritagelink-web
+      FILE_SIGNING_SECRET: p4-16-file-signing-secret
+      STORAGE_BACKEND: local
+      UPLOAD_DIR: /data/uploads
+    ports:
+      - "127.0.0.1:18000:8000"
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8000/health/live', timeout=2)"]
+      interval: 2s
+      timeout: 3s
+      retries: 30
+      start_period: 8s
+
+  worker:
+    image: heritagelink-worker:fi
+    command: ["python", "/harness/fi_worker.py"]
+    environment:
+      APP_ENV: development
+      DATABASE_URL: postgresql+psycopg://heritagelink:heritagelink_p4_16@postgres:5432/heritagelink
+      REDIS_URL: redis://redis:6379/0
+      WORKER_ID: p4-16-worker-a
+      WORKER_POLL_SECONDS: "1.0"
+      PYTHONUNBUFFERED: "1"
+    volumes:
+      - ${P4_16_HARNESS_DIR:-.}:/harness:ro
+    depends_on:
+      postgres:
+        condition: service_healthy
+      redis:
+        condition: service_healthy

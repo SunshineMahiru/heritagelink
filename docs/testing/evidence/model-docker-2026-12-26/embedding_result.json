@@ -1,0 +1,27 @@
+{
+  "checked_at": "2026-12-26T05:44:18Z",
+  "container_image": "heritagelink-model-embedding:fi",
+  "ready": {
+    "status": 200,
+    "body": {
+      "status": "ready",
+      "checks": {
+        "model": "ok"
+      },
+      "model": "/models/bge-base-zh-v1.5",
+      "model_version": "bge-base-zh-v1.5",
+      "dimension": 768
+    }
+  },
+  "embed_status": 200,
+  "embed": {
+    "model": "/models/bge-base-zh-v1.5",
+    "model_version": "bge-base-zh-v1.5",
+    "dimension": 768,
+    "normalized": true,
+    "elapsed_ms": 5819.92,
+    "count": 3,
+    "cos_sim_t1_t2": 0.9419,
+    "cos_sim_t1_t3": 0.4482
+  }
+}

@@ -7,6 +7,7 @@ import json
 from types import SimpleNamespace
 
 import pytest
+from fastapi import Depends, FastAPI, WebSocket
 from fastapi.testclient import TestClient
 from starlette.websockets import WebSocketDisconnect
 
@@ -338,3 +339,28 @@ def test_ticket_store_record_json_roundtrip() -> None:
     record = TicketRecord(ticket="t", user_id=1, channel_type="agent_session", resource_id=2, expires_at=100.0)
     data = json.loads(record.to_json())
     assert data == {"user_id": 1, "channel_type": "agent_session", "resource_id": 2, "expires_at": 100.0}
+
+
+def test_ws_dependency_accepts_websocket_connection_without_override() -> None:
+    """回归：未覆盖依赖时 WebSocket 路由的 get_ws_hub 必须能注入连接上下文（真实 Docker 暴露 500 缺陷）。"""
+
+    from app.api.ws import get_ws_hub
+
+    lookup = FakeLookup()
+    bus = InMemoryEventBus()
+    mini = FastAPI()
+    mini.state.database = SimpleNamespace(configured=True)
+    mini.state.ws_lookup = lookup
+    mini.state.ws_ticket_store = InMemoryTicketStore(clock=lambda: NOW_TS)
+    mini.state.ws_publisher = WsEventPublisher(bus)
+    mini.state.settings = SimpleNamespace(app_base_url="http://testserver")
+
+    @mini.websocket("/ws-check")
+    async def ws_check(websocket: WebSocket, hub: WsHub = Depends(get_ws_hub)) -> None:
+        await websocket.accept()
+        await websocket.send_json({"lookup": hub.lookup is lookup, "has_publisher": hub.publisher is not None})
+        await websocket.close()
+
+    client = TestClient(mini)
+    with client.websocket_connect("/ws-check") as websocket:
+        assert websocket.receive_json() == {"lookup": True, "has_publisher": True}
