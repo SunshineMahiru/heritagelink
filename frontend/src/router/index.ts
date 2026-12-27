@@ -79,7 +79,12 @@ const router = createRouter({
         },
       ],
     },
-    { path: "/:pathMatch(.*)*", redirect: "/" },
+    {
+      path: "/:pathMatch(.*)*",
+      name: "not-found",
+      component: () => import("../views/not-found-view.vue"),
+      meta: { title: "页面未找到" },
+    },
   ],
 });
 

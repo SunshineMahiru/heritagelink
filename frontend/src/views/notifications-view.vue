@@ -80,16 +80,25 @@ function handlePageChange(nextPage: number) {
   void loadNotifications();
 }
 
+function applyNotificationRead(updated: NotificationItem | null | undefined, fallbackId: number): void {
+  const previous = items.value.find((current) => current.notification_id === fallbackId);
+  const nextItem = updated ?? (previous ? { ...previous, is_read: true, read_at: new Date().toISOString() } : null);
+  if (!nextItem) {
+    return;
+  }
+  items.value = items.value.map((current) =>
+    current.notification_id === nextItem.notification_id ? nextItem : current,
+  );
+  if (previous && !previous.is_read && nextItem.is_read) {
+    unreadCount.value = Math.max(0, unreadCount.value - 1);
+  }
+}
+
 async function handleMarkRead(item: NotificationItem) {
   actionError.value = "";
   try {
     const updated = await notificationsApi.markRead(item.notification_id);
-    items.value = items.value.map((current) =>
-      current.notification_id === updated.notification_id ? updated : current,
-    );
-    if (!item.is_read) {
-      unreadCount.value = Math.max(0, unreadCount.value - 1);
-    }
+    applyNotificationRead(updated, item.notification_id);
     ElMessage.success("已标记为已读");
   } catch (error) {
     actionError.value = toUserMessage(error);
@@ -100,11 +109,13 @@ async function handleOpen(item: NotificationItem) {
   if (!item.link) {
     return;
   }
+  actionError.value = "";
   if (!item.is_read) {
     try {
-      await notificationsApi.markRead(item.notification_id);
+      const updated = await notificationsApi.markRead(item.notification_id);
+      applyNotificationRead(updated, item.notification_id);
     } catch {
-      // 打开站内链接前标记已读失败不阻塞跳转，列表刷新后以服务端状态为准
+      actionError.value = "标记已读失败，可稍后刷新列表同步";
     }
   }
   await router.push(item.link);
