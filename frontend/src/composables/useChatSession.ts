@@ -65,6 +65,14 @@ function sortMessages(list: AgentMessage[]): AgentMessage[] {
   });
 }
 
+function isHighCostConcurrencyLimit(error: unknown): boolean {
+  if (!isApiError(error) || error.code !== 40903) {
+    return false;
+  }
+  const message = error.message ?? "";
+  return message.includes("高成本任务") || (message.includes("并发") && message.includes("上限"));
+}
+
 export function useChatSession(options: UseChatSessionOptions = {}) {
   const pollIntervalMs = options.pollIntervalMs ?? 2000;
   const postTimeoutMs = options.postTimeoutMs ?? 20000;
@@ -304,6 +312,14 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
         return {
           kind: "idempotency",
           message: `本次请求重复或已受理，请勿重复提交；如页面状态未更新，可刷新对话列表确认。（${error.message}）`,
+          retryable: false,
+        };
+      }
+      if (error.code === 40903 && isHighCostConcurrencyLimit(error)) {
+        return {
+          kind: "quota",
+          message:
+            "当前账号还有多个未完成的挂起任务占用并发额度，本次输入已为您保留草稿；可先结束或完成其他任务后再试，页面不会自动重发。",
           retryable: false,
         };
       }
@@ -1038,7 +1054,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
           if (isStale()) {
             return;
           }
-          if (isApiError(error) && error.code === 40903) {
+          if (isApiError(error) && error.code === 40903 && !isHighCostConcurrencyLimit(error)) {
             setInfo("已为您另启新对话继续追问，原对话记录已保留");
             const fallbackKey = generateIdempotencyKey("agent-chat");
             try {

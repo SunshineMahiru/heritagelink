@@ -18,6 +18,7 @@ const works = ref<WorkListItem[]>([]);
 const loading = ref(false);
 const errorMessage = ref("");
 const total = ref(0);
+const startingAnalysisId = ref<number | null>(null);
 
 const filters = reactive({
   keyword: "",
@@ -88,6 +89,27 @@ function goMarket(row: WorkListItem) {
 
 function goPublish(row: WorkListItem) {
   void router.push({ name: "copy-publish", params: { workId: row.id } });
+}
+
+async function handleStartWorkAnalysis(row: WorkListItem): Promise<void> {
+  if (row.status !== "draft" && row.status !== "analyzed") {
+    return;
+  }
+  if (startingAnalysisId.value !== null) {
+    return;
+  }
+  startingAnalysisId.value = row.id;
+  try {
+    const task = await worksApi.createAnalysisTask(row.id, row.status === "analyzed" ? "analyzed" : "draft");
+    ElMessage.success(
+      row.status === "analyzed" ? "已重新提交工艺识别，正在跳转到分析报告" : "已提交工艺识别，正在跳转到分析报告",
+    );
+    await router.push({ name: "analysis-report", params: { workId: row.id }, query: { taskId: task.task_id } });
+  } catch (error) {
+    ElMessage.error(toUserMessage(error));
+  } finally {
+    startingAnalysisId.value = null;
+  }
 }
 
 function rowActionLabel(status: string): string {
@@ -268,7 +290,18 @@ onMounted(() => {
                 </div>
                 <div class="work-actions">
                   <template v-if="row.status === 'draft'">
-                    <span class="muted small">草稿待完善</span>
+                    <el-button
+                      size="small"
+                      type="primary"
+                      plain
+                      class="start-analysis-btn"
+                      :loading="startingAnalysisId === row.id"
+                      :disabled="startingAnalysisId !== null && startingAnalysisId !== row.id"
+                      title="基于已上传作品图运行模型识别与工艺分析（约 15～25 秒）"
+                      @click="handleStartWorkAnalysis(row)"
+                    >
+                      发起工艺识别
+                    </el-button>
                   </template>
                   <template v-else>
                     <el-button link type="primary" @click="goReport(row)">
@@ -276,6 +309,18 @@ onMounted(() => {
                     </el-button>
                     <el-button v-if="row.status === 'analyzed'" link type="primary" @click="goMarket(row)">
                       市场匹配
+                    </el-button>
+                    <el-button
+                      v-if="row.status === 'analyzed'"
+                      size="small"
+                      link
+                      type="primary"
+                      class="start-analysis-btn"
+                      :loading="startingAnalysisId === row.id"
+                      :disabled="startingAnalysisId !== null && startingAnalysisId !== row.id"
+                      @click="handleStartWorkAnalysis(row)"
+                    >
+                      重新识别
                     </el-button>
                     <el-button
                       v-if="row.status === 'matched' || row.status === 'published'"
@@ -582,14 +627,20 @@ onMounted(() => {
   display: flex;
   flex-wrap: wrap;
   align-items: center;
-  gap: 8px;
+  gap: 6px;
 }
 
 .work-actions :deep(.el-button) {
   height: auto;
   padding: 0;
-  font-size: 12.5px;
+  font-size: 12px;
   font-weight: 600;
+}
+
+.work-actions :deep(.el-button.start-analysis-btn:not(.is-link)) {
+  height: 28px;
+  padding: 0 10px;
+  border-radius: 7px;
 }
 
 .empty-card {

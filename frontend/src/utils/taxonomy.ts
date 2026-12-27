@@ -80,7 +80,7 @@ const BUYER_TYPE_LABELS: Record<string, string> = {
 
 const DOC_TYPE_LABELS: Record<string, string> = {
   technique: "工艺技法",
-  history: "历史沿革",
+  history: "历史脉络",
   market: "市场行情",
   policy: "政策法规",
   case: "案例资料",

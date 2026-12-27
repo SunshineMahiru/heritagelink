@@ -322,6 +322,44 @@ describe("useChatSession", () => {
     expect(chat.inputLocked.value).toBe(false);
   });
 
+  it("does not create a fallback session when 40903 is a high-cost concurrency limit", async () => {
+    const completed = makeSession({ session_id: 10, status: "completed", phase: "completed", progress: 1 });
+    const oldMessages = [
+      makeMessage({ message_id: 1, sequence: 1, sender: "user", content: "旧问题" }),
+      makeMessage({ message_id: 2, sequence: 2, sender: "agent", content: "旧回答" }),
+    ];
+    vi.mocked(agentApi.getSession).mockResolvedValue(completed);
+    vi.mocked(agentApi.listMessages).mockResolvedValue(makePage(oldMessages, 200));
+    vi.mocked(agentApi.sendMessage).mockRejectedValueOnce(
+      new ApiError({
+        status: 409,
+        code: 40903,
+        message: "同时运行的高成本任务已达上限（3 个），请等待已有任务完成",
+      }),
+    );
+
+    const chat = createChat();
+    await chat.selectSession(10);
+    await flushAsync();
+    chat.draft.value = "并发上限时保留的问题";
+    await chat.submitDraft();
+    await flushAsync(10000);
+
+    expect(agentApi.createSession).not.toHaveBeenCalled();
+    expect(agentApi.sendMessage).toHaveBeenCalledTimes(1);
+    expect(chat.draft.value).toBe("并发上限时保留的问题");
+    expect(chat.currentSession.value?.session_id).toBe(10);
+    expect(chat.messages.value).toHaveLength(2);
+    expect(chat.sending.value).toBe(false);
+    expect(chat.awaitingReply.value).toBe(false);
+    expect(chat.infoNotice.value).toBe("");
+    expect(chat.retryableRequest.value).toBeNull();
+    expect(chat.errorNotice.value?.kind).toBe("quota");
+    expect(chat.errorNotice.value?.message).toContain("未完成的挂起任务");
+    expect(chat.errorNotice.value?.message).toContain("保留草稿");
+    expect(chat.errorNotice.value?.message).not.toContain("对话状态已更新");
+  });
+
   it.each(["failed", "interrupted"] as const)(
     "creates a new session directly for %s sessions without pre-sending to the old one",
     async (status) => {
