@@ -269,4 +269,74 @@ describe("analysis-report-view", () => {
     expect(wrapper.text()).toContain("当前识别置信度偏低，人工确认提交功能将在后续版本开放。");
     expect(wrapper.text()).not.toContain("确认子类");
   });
+
+  it("renders the five VL dimension reasons and algorithm source descriptions", async () => {
+    const reasons = [
+      "釉色匀净莹润，青花发色沉稳。",
+      "缠枝莲纹层次清楚，分水过渡自然。",
+      "青白对比清朗，釉面光泽柔和。",
+      "瓶身比例舒展，双耳与肩线协调。",
+      "沿用传统纹样，局部构图略有新意。",
+    ];
+    vi.mocked(worksApi.getAnalysisTask).mockResolvedValue(makeTask());
+    vi.mocked(agentApi.getSession).mockResolvedValue(makeAgentSession());
+    vi.mocked(worksApi.getAnalysisResult).mockResolvedValue(
+      makeResult({
+        vl_review: {
+          is_degraded: false,
+          dimensions: {
+            craft_completeness: { score: 4, reason: reasons[0] },
+            pattern_standard: { score: 4, reason: reasons[1] },
+            color_harmony: { score: 5, reason: reasons[2] },
+            form_composition: { score: 4, reason: reasons[3] },
+            innovation: { score: 3, reason: reasons[4] },
+          },
+        },
+      }),
+    );
+
+    const wrapper = await mountReport();
+    const text = wrapper.text();
+    for (const reason of reasons) {
+      expect(text).toContain(reason);
+    }
+    for (const label of ["工艺完成度", "纹样/针法规范性", "配色", "器型/构图", "创新性"]) {
+      expect(text).toContain(label);
+    }
+    expect(wrapper.find('[data-testid="vl-dimension-details"]').exists()).toBe(true);
+    expect(wrapper.findAll(".vl-detail-item")).toHaveLength(5);
+    expect(text).toContain("来源：视觉分类模型预测结果");
+    expect(text).toContain("来源：风格分类模型概率输出（仅列模型识别显著风格）");
+    expect(text).toContain("来源：视觉分类模型的复杂度预测输出");
+    expect(text).toContain("来源：视觉语言模型（VL）评审成功时采用其质量评分，未调用或降级时采用分类模型的质量输出。");
+    expect(text).toContain("来源：分类模型最后一层卷积特征的类激活热力图（Grad-CAM），用于展示模型关注的图像区域");
+    expect(text).toContain("来源：视觉语言模型（VL）五维评审（1–5 分）");
+    expect(text).toContain("LLM 文本生成与文献参考建议");
+    expect(text).not.toContain("VL 评价已降级 / 暂无数据");
+    expect(text).not.toContain("本次未返回该维文字评语");
+  });
+
+  it("replaces unknown standard model versions with a Chinese placeholder", async () => {
+    vi.mocked(worksApi.getAnalysisResult).mockResolvedValue(
+      makeResult({
+        task_id: null,
+        model_version: {
+          image: "unknown",
+          vl: "UNKNOWN",
+          text: "未记录",
+          extra_encoder: "v2",
+        },
+      }),
+    );
+
+    const wrapper = await mountReport();
+    const panel = wrapper.find('[data-testid="ai-trust-panel"]');
+    const text = panel.text();
+
+    expect(text).toContain("未记录版本信息");
+    expect((text.match(/未记录版本信息/g) ?? []).length).toBe(3);
+    expect(text.toLowerCase()).not.toContain("unknown");
+    expect(text).toContain("extra_encoder");
+    expect(text).toContain("v2");
+  });
 });
