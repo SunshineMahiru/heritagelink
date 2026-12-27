@@ -36,13 +36,29 @@ const errorMessage = ref("");
 const confirmedSubType = ref("");
 let initializeSeq = 0;
 let resultRequestSeq = 0;
+let trackedTaskId: number | null = null;
 
-const { state: taskState, start: startTaskProgress } = useTaskProgress({
+function getRouteTaskId(): number | null {
+  const raw = route.query.taskId;
+  return typeof raw === "string" && /^\d+$/.test(raw) ? Number(raw) : null;
+}
+
+const {
+  state: taskState,
+  start: startTaskProgress,
+  stop: stopTaskProgress,
+} = useTaskProgress({
   onCompleted: () => {
+    if (trackedTaskId === null || getRouteTaskId() !== trackedTaskId) {
+      return;
+    }
     void loadResult();
     void loadWork();
   },
   onFailed: (message) => {
+    if (trackedTaskId === null || getRouteTaskId() !== trackedTaskId) {
+      return;
+    }
     errorMessage.value = message;
   },
 });
@@ -147,13 +163,16 @@ async function initialize() {
   resultLoading.value = false;
   errorMessage.value = "";
   result.value = null;
+  trackedTaskId = null;
+  stopTaskProgress();
   await loadWork();
   if (seq !== initializeSeq) {
     return;
   }
-  const rawTaskId = route.query.taskId;
-  if (typeof rawTaskId === "string" && /^\d+$/.test(rawTaskId)) {
-    await startTaskProgress(Number(rawTaskId));
+  const taskId = getRouteTaskId();
+  if (taskId !== null) {
+    trackedTaskId = taskId;
+    await startTaskProgress(taskId);
     return;
   }
   if (work.value && ["analyzed", "matched", "published", "archived"].includes(work.value.status)) {
@@ -179,11 +198,13 @@ function goMarket() {
 }
 
 function retryTask() {
-  const rawTaskId = route.query.taskId;
-  if (typeof rawTaskId === "string" && /^\d+$/.test(rawTaskId)) {
+  const taskId = getRouteTaskId();
+  if (taskId !== null) {
     result.value = null;
     errorMessage.value = "";
-    void startTaskProgress(Number(rawTaskId));
+    trackedTaskId = taskId;
+    void loadWork();
+    void startTaskProgress(taskId);
     return;
   }
   void initialize();

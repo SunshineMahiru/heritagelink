@@ -52,6 +52,20 @@ class RequestTimeoutError extends Error {
   }
 }
 
+const WS_TICKET_TIMEOUT_MS = 5000;
+
+function createTicketWithTimeout<T>(requestPromise: Promise<T>, timeoutMs: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const timeoutPromise = new Promise<T>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("获取实时连接票据超时")), timeoutMs);
+  });
+  return Promise.race([requestPromise, timeoutPromise]).finally(() => {
+    if (timer !== null) {
+      clearTimeout(timer);
+    }
+  });
+}
+
 function sortMessages(list: AgentMessage[]): AgentMessage[] {
   const byId = new Map<number, AgentMessage>();
   for (const item of list) {
@@ -114,6 +128,17 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
     return length > 0 && length <= 4000;
   });
   const inputPlaceholder = computed(() => getChatInputPlaceholder(currentSession.value, awaitingReply.value));
+  const retryPendingPreview = computed(() => {
+    const message = retryableRequest.value?.message;
+    if (!message) {
+      return null;
+    }
+    const trimmed = message.trim();
+    if (!trimmed) {
+      return null;
+    }
+    return trimmed.length > 30 ? `${trimmed.slice(0, 30)}…` : trimmed;
+  });
 
   let actionSeq = 0;
   let sessionsRequestSeq = 0;
@@ -658,7 +683,10 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
       return;
     }
     try {
-      const ticket = await wsApi.createTicket({ channel_type: "agent_session", resource_id: sessionId });
+      const ticket = await createTicketWithTimeout(
+        wsApi.createTicket({ channel_type: "agent_session", resource_id: sessionId }),
+        WS_TICKET_TIMEOUT_MS,
+      );
       if (isDisposed || generation !== watchGeneration || watchFinished) {
         return;
       }
@@ -1150,6 +1178,9 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
             return;
           }
           await acceptSentMessage(pending.sessionId, response.session, pending.message, myActionId);
+          if (!isStale() && draft.value.trim().length > 0 && draft.value.trim() !== pending.message.trim()) {
+            setInfo("上次提问已重新发送，您的新草稿已为您保留");
+          }
         } catch (error) {
           if (isStale()) {
             return;
@@ -1179,6 +1210,9 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
             return;
           }
           await acceptCreatedSession(created, pending.message, myActionId);
+          if (!isStale() && draft.value.trim().length > 0 && draft.value.trim() !== pending.message.trim()) {
+            setInfo("上次提问已重新发送，您的新草稿已为您保留");
+          }
         } catch (error) {
           if (isStale()) {
             return;
@@ -1200,6 +1234,15 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
         sending.value = false;
       }
     }
+  }
+
+  async function sendEditedDraftInsteadOfRetry(): Promise<void> {
+    if (isDisposed || inputLocked.value || !canSubmit.value) {
+      return;
+    }
+    retryableRequest.value = null;
+    replyTimedOut.value = false;
+    await submitDraft();
   }
 
   async function startNewSessionWithDraft(messageText?: string): Promise<void> {
@@ -1277,6 +1320,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
     }
     const sessionId = target.session_id;
     actionSeq += 1;
+    const seq = actionSeq;
     clearWatchResources();
     clearReplyTimeout();
     const generation = ++watchGeneration;
@@ -1321,10 +1365,12 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
         }
       }
     } catch {
-      if (isDisposed || generation !== watchGeneration) {
+      if (isDisposed || generation !== watchGeneration || seq !== actionSeq) {
         return;
       }
-      setError({ kind: "network", message: "重新获取对话状态失败，请稍后重试" });
+      awaitingReply.value = false;
+      sending.value = false;
+      setError({ kind: "network", message: "未能获取最新进度，您可以重新获取状态或继续输入提问" });
     }
   }
 
@@ -1445,6 +1491,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
     infoNotice,
     errorNotice,
     retryableRequest,
+    retryPendingPreview,
     inputLocked,
     isSelectedRunning,
     canSubmit,
@@ -1454,6 +1501,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
     startNewDraftSession,
     submitDraft,
     retryLastRequest,
+    sendEditedDraftInsteadOfRetry,
     startNewSessionWithDraft,
     renameSessionTitle,
     refreshCurrent,

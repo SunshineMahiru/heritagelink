@@ -1303,4 +1303,283 @@ describe("ai-assistant-view", () => {
     await flushPromises();
     expect(agentApi.sendMessage).not.toHaveBeenCalled();
   });
+
+  it("unlocks the composer after refreshCurrent fails and keeps both recovery actions", async () => {
+    const active = makeSession({ session_id: 10, status: "active", phase: "generating", progress: 0.4 });
+    const userMessage = makeMessage({ message_id: 1, sequence: 1, sender: "user", content: "等待回复" });
+    const agentMessage = makeMessage({
+      message_id: 2,
+      sequence: 2,
+      sender: "agent",
+      content: "最终回答",
+      created_at: "2026-12-27T10:00:05Z",
+    });
+    vi.mocked(agentApi.listSessions).mockResolvedValue(makePage([active], 20));
+    vi.mocked(agentApi.getSession).mockResolvedValue(active);
+    vi.mocked(agentApi.listMessages).mockResolvedValue(makePage([userMessage], 200));
+
+    const { wrapper } = await mountPage();
+    await wrapper.find("button.session-item").trigger("click");
+    await flushPromises();
+    expect((wrapper.find(".bottom-composer textarea").element as HTMLTextAreaElement).disabled).toBe(true);
+
+    vi.mocked(agentApi.getSession).mockRejectedValueOnce(
+      new ApiError({ status: 500, code: 50000, message: "服务异常" }),
+    );
+    const refreshButton = wrapper
+      .findAll(".reply-status-foot button")
+      .find((button) => button.text().includes("刷新状态"));
+    expect(refreshButton).toBeDefined();
+    await refreshButton?.trigger("click");
+    await flushPromises();
+
+    const textarea = wrapper.find(".bottom-composer textarea").element as HTMLTextAreaElement;
+    expect(textarea.disabled).toBe(false);
+    expect(wrapper.text()).toContain("未能获取最新进度，您可以重新获取状态或继续输入提问");
+    const actionTexts = wrapper.findAll(".chat-banner-actions button").map((button) => button.text());
+    expect(actionTexts.some((text) => text.includes("重新获取状态"))).toBe(true);
+    expect(actionTexts.some((text) => text.includes("开启新对话继续"))).toBe(true);
+
+    vi.mocked(agentApi.getSession).mockResolvedValue(
+      makeSession({ session_id: 10, status: "completed", phase: "completed", progress: 1 }),
+    );
+    vi.mocked(agentApi.listMessages).mockResolvedValue(makePage([userMessage, agentMessage], 200));
+    const recoverButton = wrapper
+      .findAll(".chat-banner-actions button")
+      .find((button) => button.text().includes("重新获取状态"));
+    await recoverButton?.trigger("click");
+    await flushPromises();
+    expect((wrapper.find(".bottom-composer textarea").element as HTMLTextAreaElement).disabled).toBe(false);
+    expect(wrapper.text()).not.toContain("未能获取最新进度");
+  });
+
+  it("explains draft differences beside retry and preserves the edited draft after retrying the old message", async () => {
+    const session = makeSession({ session_id: 10, title: "会话标题", status: "completed" });
+    const oldUser = makeMessage({ message_id: 1, sequence: 1, sender: "user", content: "旧问题" });
+    const oldAgent = makeMessage({
+      message_id: 2,
+      sequence: 2,
+      sender: "agent",
+      content: "旧回答",
+      created_at: "2026-12-27T10:00:05Z",
+    });
+    const newUser = makeMessage({ message_id: 3, sequence: 3, sender: "user", content: "旧问题" });
+    vi.mocked(agentApi.listSessions).mockResolvedValue(makePage([session], 20));
+    vi.mocked(agentApi.getSession).mockResolvedValue(session);
+    vi.mocked(agentApi.listMessages).mockResolvedValue(makePage([oldUser, oldAgent], 200));
+    vi.mocked(agentApi.sendMessage).mockRejectedValueOnce(new Error("网络错误"));
+
+    const { wrapper } = await mountPage();
+    await wrapper.find("button.session-item").trigger("click");
+    await flushPromises();
+    const textareaWrapper = wrapper.find(".bottom-composer textarea");
+    await textareaWrapper.setValue("旧问题");
+    await nextTick();
+    await wrapper.find(".bottom-composer .send-btn").trigger("click");
+    await flushPromises();
+
+    await textareaWrapper.setValue("新草稿");
+    await nextTick();
+    const hint = wrapper.find(".retry-draft-hint");
+    expect(hint.exists()).toBe(true);
+    expect(hint.text()).toContain("输入框已有新草稿：重发上次提问成功后仍会为您保留当前草稿，也可改发当前输入。");
+    expect(hint.text()).toContain("旧问题");
+    expect(wrapper.find("button.send-current-draft-btn").text()).toBe("发送当前输入的新草稿");
+
+    vi.mocked(agentApi.sendMessage).mockResolvedValueOnce({
+      message: newUser,
+      session: makeSession({ session_id: 10, status: "active", phase: "generating", progress: 0.1 }),
+    });
+    vi.mocked(agentApi.listMessages).mockResolvedValue(makePage([oldUser, oldAgent, newUser], 200));
+    const retryButton = wrapper.findAll("button").find((button) => button.text().includes("重试上次提问"));
+    expect(retryButton).toBeDefined();
+    await retryButton?.trigger("click");
+    await flushPromises();
+    await flushPromises();
+
+    expect(agentApi.sendMessage).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(agentApi.sendMessage).mock.calls[1][1]).toEqual({ message: "旧问题" });
+    expect((wrapper.find(".bottom-composer textarea").element as HTMLTextAreaElement).value).toBe("新草稿");
+    expect(wrapper.find(".chat-info-banner").text()).toContain("上次提问已重新发送，您的新草稿已为您保留");
+  });
+
+  it("sends the edited draft from the retry banner with a new idempotency key", async () => {
+    const session = makeSession({ session_id: 10, title: "会话标题", status: "completed" });
+    const oldUser = makeMessage({ message_id: 1, sequence: 1, sender: "user", content: "旧问题" });
+    const oldAgent = makeMessage({
+      message_id: 2,
+      sequence: 2,
+      sender: "agent",
+      content: "旧回答",
+      created_at: "2026-12-27T10:00:05Z",
+    });
+    const newUser = makeMessage({ message_id: 3, sequence: 3, sender: "user", content: "新草稿" });
+    vi.mocked(agentApi.listSessions).mockResolvedValue(makePage([session], 20));
+    vi.mocked(agentApi.getSession).mockResolvedValue(session);
+    vi.mocked(agentApi.listMessages).mockResolvedValue(makePage([oldUser, oldAgent], 200));
+    vi.mocked(agentApi.sendMessage).mockRejectedValueOnce(new Error("网络错误"));
+
+    const { wrapper } = await mountPage();
+    await wrapper.find("button.session-item").trigger("click");
+    await flushPromises();
+    const textareaWrapper = wrapper.find(".bottom-composer textarea");
+    await textareaWrapper.setValue("旧问题");
+    await nextTick();
+    await wrapper.find(".bottom-composer .send-btn").trigger("click");
+    await flushPromises();
+    await textareaWrapper.setValue("新草稿");
+    await nextTick();
+
+    vi.mocked(agentApi.sendMessage).mockResolvedValueOnce({
+      message: newUser,
+      session: makeSession({ session_id: 10, status: "active", phase: "generating", progress: 0.1 }),
+    });
+    vi.mocked(agentApi.listMessages).mockResolvedValue(makePage([oldUser, oldAgent, newUser], 200));
+    await wrapper.find("button.send-current-draft-btn").trigger("click");
+    await flushPromises();
+    await flushPromises();
+
+    expect(agentApi.sendMessage).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(agentApi.sendMessage).mock.calls[1][1]).toEqual({ message: "新草稿" });
+    const firstKey = vi.mocked(agentApi.sendMessage).mock.calls[0][2]?.idempotencyKey;
+    const secondKey = vi.mocked(agentApi.sendMessage).mock.calls[1][2]?.idempotencyKey;
+    expect(secondKey).toBeTruthy();
+    expect(secondKey).not.toBe(firstKey);
+    expect((wrapper.find(".bottom-composer textarea").element as HTMLTextAreaElement).value).toBe("");
+  });
+
+  it("moves focus into the rename modal, traps Tab, closes on Escape and restores focus", async () => {
+    const s1 = makeSession({ session_id: 10, title: "旧会话标题", status: "completed" });
+    vi.mocked(agentApi.listSessions).mockResolvedValue(makePage([s1], 20));
+    vi.mocked(agentApi.getSession).mockResolvedValue(s1);
+
+    const { wrapper } = await mountPage();
+    await wrapper.find("button.session-item").trigger("click");
+    await flushPromises();
+    await wrapper.find("button.rename-session-top-btn").trigger("click");
+    await nextTick();
+    await flushPromises();
+    await nextTick();
+
+    const inputEl = wrapper.find(".session-rename-input input").element as HTMLInputElement;
+    expect(document.activeElement).toBe(inputEl);
+
+    const confirmEl = wrapper.find("button.rename-confirm-btn").element as HTMLButtonElement;
+    confirmEl.focus();
+    const tabEvent = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    window.dispatchEvent(tabEvent);
+    await nextTick();
+    expect(tabEvent.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(inputEl);
+
+    const shiftTabEvent = new KeyboardEvent("keydown", {
+      key: "Tab",
+      shiftKey: true,
+      bubbles: true,
+      cancelable: true,
+    });
+    window.dispatchEvent(shiftTabEvent);
+    await nextTick();
+    expect(shiftTabEvent.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(confirmEl);
+
+    const escapeEvent = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    window.dispatchEvent(escapeEvent);
+    await nextTick();
+    await flushPromises();
+    await nextTick();
+    expect(wrapper.find(".rename-modal-backdrop").exists()).toBe(false);
+    expect(document.activeElement).toBe(wrapper.find("button.rename-session-top-btn").element);
+  });
+
+  it("blocks Escape while rename is saving and removes the modal listener on unmount", async () => {
+    const s1 = makeSession({ session_id: 10, title: "旧会话标题", status: "completed" });
+    vi.mocked(agentApi.listSessions).mockResolvedValue(makePage([s1], 20));
+    vi.mocked(agentApi.getSession).mockResolvedValue(s1);
+    let resolveRename: ((session: AgentSession) => void) | null = null;
+    vi.mocked(agentApi.updateSessionTitle).mockImplementation(
+      () =>
+        new Promise<AgentSession>((resolve) => {
+          resolveRename = resolve;
+        }),
+    );
+
+    const { wrapper } = await mountPage();
+    await wrapper.find("button.session-item").trigger("click");
+    await flushPromises();
+    await wrapper.find("button.rename-session-top-btn").trigger("click");
+    await nextTick();
+    await flushPromises();
+    await nextTick();
+    await wrapper.find(".session-rename-input input").setValue("保存中标题");
+    await nextTick();
+    await wrapper.find("button.rename-confirm-btn").trigger("click");
+    await nextTick();
+
+    window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }));
+    await nextTick();
+    expect(wrapper.find(".rename-modal-backdrop").exists()).toBe(true);
+    expect(wrapper.find("button.rename-confirm-btn").text()).toContain("保存中…");
+
+    if (resolveRename) {
+      (resolveRename as (session: AgentSession) => void)(makeSession({ session_id: 10, title: "保存中标题" }));
+    }
+    await flushPromises();
+    await nextTick();
+    expect(wrapper.find(".rename-modal-backdrop").exists()).toBe(false);
+
+    await wrapper.find("button.rename-session-top-btn").trigger("click");
+    await nextTick();
+    await flushPromises();
+    const index = wrappers.indexOf(wrapper);
+    if (index >= 0) {
+      wrappers.splice(index, 1);
+    }
+    wrapper.unmount();
+    expect(() =>
+      window.dispatchEvent(new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true })),
+    ).not.toThrow();
+  });
+
+  it("focuses export cancel, traps Tab, closes on Escape and restores export button focus", async () => {
+    const session = makeSession({ session_id: 10, title: "导出会话", status: "completed" });
+    const m1 = makeMessage({ message_id: 1, sequence: 1, sender: "user", content: "问题" });
+    const m2 = makeMessage({
+      message_id: 2,
+      sequence: 2,
+      sender: "agent",
+      content: "回答",
+      created_at: "2026-12-27T10:00:05Z",
+    });
+    vi.mocked(agentApi.listSessions).mockResolvedValue(makePage([session], 20));
+    vi.mocked(agentApi.getSession).mockResolvedValue(session);
+    vi.mocked(agentApi.listMessages).mockResolvedValue(makePage([m1, m2], 200));
+
+    const { wrapper } = await mountPage();
+    await wrapper.find("button.session-item").trigger("click");
+    await flushPromises();
+    await wrapper.find("button.export-chat-btn").trigger("click");
+    await nextTick();
+    await flushPromises();
+    await nextTick();
+
+    const cancelEl = wrapper.find("button.export-cancel-btn").element as HTMLButtonElement;
+    const confirmEl = wrapper.find("button.export-confirm-btn").element as HTMLButtonElement;
+    expect(document.activeElement).toBe(cancelEl);
+
+    confirmEl.focus();
+    const tabEvent = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    window.dispatchEvent(tabEvent);
+    await nextTick();
+    expect(tabEvent.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(cancelEl);
+
+    const escapeEvent = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    window.dispatchEvent(escapeEvent);
+    await nextTick();
+    await flushPromises();
+    await nextTick();
+    expect(wrapper.find(".export-modal").exists()).toBe(false);
+    expect(document.activeElement).toBe(wrapper.find("button.export-chat-btn").element);
+  });
 });

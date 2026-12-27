@@ -1,7 +1,7 @@
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { ElAlert, ElButton, ElOption, ElSelect, ElTag } from "element-plus";
 import { h } from "vue";
-import { createMemoryHistory, createRouter, type RouteRecordRaw } from "vue-router";
+import { createMemoryHistory, createRouter, type RouteRecordRaw, type Router } from "vue-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AnalysisResult, AnalysisTask, AgentSession, WorkDetail } from "../api/types";
@@ -21,11 +21,19 @@ vi.mock("../api/agent", () => ({
   },
 }));
 
+const taskProgressHarness = vi.hoisted(() => ({
+  stopCalls: 0,
+  onCompleted: null as (() => void) | null,
+  onFailed: null as ((message: string) => void) | null,
+}));
+
 vi.mock("../composables/useTaskProgress", async () => {
   const { reactive } = await import("vue");
   const { worksApi } = await import("../api/works");
   return {
     useTaskProgress: (options: { onCompleted?: () => void; onFailed?: (message: string) => void } = {}) => {
+      taskProgressHarness.onCompleted = options.onCompleted ?? null;
+      taskProgressHarness.onFailed = options.onFailed ?? null;
       const state = reactive({
         status: "",
         phase: "",
@@ -80,7 +88,11 @@ vi.mock("../composables/useTaskProgress", async () => {
           await start(activeTaskId);
         }
       });
-      return { state, start, retry, pollOnce: retry };
+      const stop = vi.fn(() => {
+        taskProgressHarness.stopCalls += 1;
+        activeTaskId = null;
+      });
+      return { state, start, retry, stop, pollOnce: retry };
     },
   };
 });
@@ -156,7 +168,7 @@ function makeResult(overrides: Partial<AnalysisResult> = {}): AnalysisResult {
   };
 }
 
-function makeTask(): AnalysisTask {
+function makeTask(overrides: Partial<AnalysisTask> = {}): AnalysisTask {
   return {
     task_id: 42,
     work_id: 1,
@@ -170,6 +182,7 @@ function makeTask(): AnalysisTask {
     created_at: "2026-12-27T09:59:00Z",
     started_at: "2026-12-27T09:59:05Z",
     finished_at: "2026-12-27T10:00:00Z",
+    ...overrides,
   };
 }
 
@@ -193,10 +206,11 @@ function makeAgentSession(): AgentSession {
 
 const wrappers: VueWrapper[] = [];
 
-async function mountReport(path = "/works/1/report") {
+async function mountReport(path = "/works/1/report", options: { onRouter?: (router: Router) => void } = {}) {
   const router = createRouter({ history: createMemoryHistory(), routes });
   await router.push(path);
   await router.isReady();
+  options.onRouter?.(router);
   const wrapper = mount(AnalysisReportView, {
     global: {
       plugins: [router],
@@ -211,6 +225,9 @@ async function mountReport(path = "/works/1/report") {
 
 describe("analysis-report-view", () => {
   beforeEach(() => {
+    taskProgressHarness.stopCalls = 0;
+    taskProgressHarness.onCompleted = null;
+    taskProgressHarness.onFailed = null;
     vi.mocked(worksApi.getWork).mockResolvedValue(makeWork());
     vi.mocked(worksApi.getAnalysisResult).mockResolvedValue(makeResult());
   });
@@ -462,5 +479,62 @@ describe("analysis-report-view", () => {
     expect(worksApi.getWork).toHaveBeenCalledTimes(2);
     expect(wrapper.text()).not.toContain("分析任务进行中");
     expect(wrapper.text()).toContain("图像分类模型识别");
+  });
+
+  it("stops old task tracking and ignores stale failures after switching to a report without taskId", async () => {
+    vi.mocked(worksApi.getWork).mockResolvedValue(makeWork());
+    vi.mocked(worksApi.getAnalysisResult).mockResolvedValue(makeResult({ task_id: null }));
+    vi.mocked(worksApi.getAnalysisTask).mockResolvedValue(
+      makeTask({ task_id: 42, status: "running", phase: "analyzing", progress: 0.3 }),
+    );
+    const routerHolder: { current?: Router } = {};
+
+    const wrapper = await mountReport("/works/1/report?taskId=42", {
+      onRouter: (value) => {
+        routerHolder.current = value;
+      },
+    });
+    expect(worksApi.getAnalysisTask).toHaveBeenCalledTimes(1);
+    const stopCallsBeforeLeave = taskProgressHarness.stopCalls;
+
+    await routerHolder.current?.push("/works/1/report");
+    await flushPromises();
+    await flushPromises();
+    await flushPromises();
+
+    expect(taskProgressHarness.stopCalls).toBeGreaterThan(stopCallsBeforeLeave);
+    expect(worksApi.getAnalysisTask).toHaveBeenCalledTimes(1);
+    expect(wrapper.text()).toContain("图像分类模型识别");
+    expect(wrapper.text()).not.toContain("分析任务进度");
+
+    taskProgressHarness.onFailed?.("旧任务 401 失败");
+    await flushPromises();
+    expect(wrapper.text()).not.toContain("旧任务 401 失败");
+  });
+
+  it("reloads work details together with task progress when retrying a task-backed report", async () => {
+    let workShouldFail = true;
+    vi.mocked(worksApi.getWork).mockImplementation(() =>
+      workShouldFail ? Promise.reject(new Error("作品加载失败")) : Promise.resolve(makeWork()),
+    );
+    vi.mocked(worksApi.getAnalysisTask).mockResolvedValue(
+      makeTask({ task_id: 42, status: "running", phase: "analyzing", progress: 0.3 }),
+    );
+
+    const wrapper = await mountReport("/works/1/report?taskId=42");
+    const getWorkCallsBeforeRetry = vi.mocked(worksApi.getWork).mock.calls.length;
+    expect(getWorkCallsBeforeRetry).toBeGreaterThanOrEqual(1);
+    expect(wrapper.text()).not.toContain("青花山水纹梅瓶");
+    const retryButton = wrapper.findAll("button").find((button) => button.text().includes("重试跟踪进度"));
+    expect(retryButton).toBeDefined();
+
+    workShouldFail = false;
+    await retryButton?.trigger("click");
+    await flushPromises();
+    await flushPromises();
+    await flushPromises();
+
+    expect(vi.mocked(worksApi.getWork).mock.calls.length).toBeGreaterThan(getWorkCallsBeforeRetry);
+    expect(wrapper.text()).toContain("青花山水纹梅瓶");
   });
 });
