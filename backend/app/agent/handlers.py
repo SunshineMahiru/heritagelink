@@ -16,6 +16,7 @@ from typing import Any, Protocol
 
 from app.agent.prompt_registry import get_prompt
 from app.agent.tools import ToolContext, ToolError, ToolRegistry
+from app.agent.usage import ToolUsage
 from app.core.errors import ApiError
 from app.llm.budget import BudgetExceededError
 from app.llm.gateway import LLMResult, parse_json_content
@@ -203,6 +204,7 @@ class AgentToolHandlers:
         *,
         session_id: int | None = None,
         user_id: int | None = None,
+        usage: ToolUsage | None = None,
         **kwargs: Any,
     ) -> LLMResult:
         if self._llm is None:
@@ -219,6 +221,8 @@ class AgentToolHandlers:
             else:
                 result = await self._llm.chat_text(messages, **kwargs)
             self._observe_llm_success(result)
+            if usage is not None:
+                usage.record(result, kind="text")
             return result
         except LLMUnavailable:
             raise
@@ -231,7 +235,15 @@ class AgentToolHandlers:
                 raise LLMBudgetExceeded(str(exc)) from exc
             raise LLMUnavailable(self._llm_error_message(exc)) from exc
 
-    async def _chat_vision(self, prompt: str, image_url: str, *, session_id: int | None, user_id: int) -> LLMResult:
+    async def _chat_vision(
+        self,
+        prompt: str,
+        image_url: str,
+        *,
+        session_id: int | None,
+        user_id: int,
+        usage: ToolUsage | None = None,
+    ) -> LLMResult:
         if self._llm is None:
             raise LLMUnavailable("未配置大模型网关")
         try:
@@ -246,6 +258,8 @@ class AgentToolHandlers:
             else:
                 result = await self._llm.chat_vision(prompt, image_url)
             self._observe_llm_success(result)
+            if usage is not None:
+                usage.record(result, kind="vision")
             return result
         except BudgetExceededError as exc:
             self._observe_llm_failure()
@@ -276,6 +290,7 @@ class AgentToolHandlers:
         user_id: int,
         temperature: float = 0.2,
         max_tokens: int = 1200,
+        usage: ToolUsage | None = None,
     ) -> tuple[Any, LLMResult]:
         result = await self._chat_text(
             messages,
@@ -284,6 +299,7 @@ class AgentToolHandlers:
             temperature=temperature,
             max_tokens=max_tokens,
             response_format={"type": "json_object"},
+            usage=usage,
         )
         try:
             parsed = parse_json_content(result.content)
@@ -350,6 +366,7 @@ class AgentToolHandlers:
         visible_details = list(prediction.visible_details)
         quality_score = prediction.quality_score
         vl_review: dict[str, Any] | None = None
+        vl_model: str | None = None
         token_usage = 0
 
         primary = next((item for item in signed_images if item["is_primary"]), signed_images[0])
@@ -358,7 +375,11 @@ class AgentToolHandlers:
         if need_vl and self._llm is not None and primary_url.startswith(("http://", "https://")):
             try:
                 vl_result = await self._chat_vision(
-                    VL_PROMPT, primary_url, session_id=context.session_id, user_id=context.user_id
+                    VL_PROMPT,
+                    primary_url,
+                    session_id=context.session_id,
+                    user_id=context.user_id,
+                    usage=context.usage,
                 )
                 parsed = parse_json_content(vl_result.content)
                 if not isinstance(parsed, dict):
@@ -394,10 +415,12 @@ class AgentToolHandlers:
                 style_description = description.strip()[:1000] if isinstance(description, str) else None
                 visible_details = [item.strip()[:200] for item in details if item.strip()][:10]
                 vl_review = {"dimensions": dimensions, "is_degraded": False}
+                vl_model = str(vl_result.model) if vl_result.model else None
                 token_usage += self._usage_tokens(vl_result)
             except LLMBudgetExceeded as exc:
                 raise ToolError("BUDGET_EXCEEDED", str(exc) or "会话预算已达上限", retryable=False) from exc
-            except (LLMUnavailable, LLMOutputInvalid):
+            except (LLMUnavailable, LLMOutputInvalid, ValueError):
+                # parse_json_content 对非法 JSON 抛 JSONDecodeError（ValueError 子类），统一按 VL 降级处理。
                 degraded = True
                 reasons.append("VL_UNAVAILABLE")
                 vl_review = {"dimensions": {}, "is_degraded": True}
@@ -411,6 +434,12 @@ class AgentToolHandlers:
             uncertain_fields.append("craft_type")
         if prediction.sub_type is None or prediction.sub_confidence is None or prediction.sub_confidence < 0.6:
             uncertain_fields.append("sub_type")
+        model_versions = dict(prediction.model_versions or {})
+        if vl_model:
+            # 记录实际调用的视觉模型名，避免沿用推理服务的旧标签或在响应中写死历史模型名。
+            model_versions["vl"] = vl_model
+        if context.usage is not None:
+            token_usage = context.usage.tokens
 
         return {
             "analysis_id": 0,
@@ -435,7 +464,7 @@ class AgentToolHandlers:
             "uncertain_fields": uncertain_fields,
             "degraded": degraded,
             "degradation_reasons": reasons,
-            "model_versions": prediction.model_versions,
+            "model_versions": model_versions,
             "inference_time": prediction.inference_time,
             "token_usage": token_usage,
         }
@@ -641,6 +670,7 @@ class AgentToolHandlers:
                         user_id=context.user_id,
                         temperature=0.3,
                         max_tokens=1200,
+                        usage=context.usage,
                     )
                     suggestions = self._validate_suggestions(parsed, knowledge)
                     token_usage += self._usage_tokens(result)
@@ -677,7 +707,7 @@ class AgentToolHandlers:
             "prompt_version": prompt.prompt_version,
             "model_version": model_version,
             "degraded": degraded,
-            "token_usage": token_usage,
+            "token_usage": context.usage.tokens if context.usage is not None else token_usage,
         }
 
     # ------------------------------------------------------------------ 工具 4
@@ -993,6 +1023,7 @@ class AgentToolHandlers:
                         user_id=context.user_id,
                         temperature=0.4,
                         max_tokens=1800,
+                        usage=context.usage,
                     )
                     copies = self._validate_copies(parsed, requested)
                     token_usage += self._usage_tokens(result)
@@ -1067,7 +1098,7 @@ class AgentToolHandlers:
             "model_version": model_version,
             "degraded": degraded,
             "limitations": limitations,
-            "token_usage": token_usage,
+            "token_usage": context.usage.tokens if context.usage is not None else token_usage,
         }
 
     # ------------------------------------------------------------------ 工具 8

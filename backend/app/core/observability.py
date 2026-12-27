@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import logging
 import threading
@@ -147,6 +148,54 @@ class PrometheusMiddleware:
 
 def metrics_endpoint(registry: MetricsRegistry) -> PlainTextResponse:
     return PlainTextResponse(registry.render(), media_type="text/plain; version=0.0.4")
+
+
+async def start_metrics_http_server(
+    registry: MetricsRegistry, *, host: str = "0.0.0.0", port: int = 9100
+) -> asyncio.AbstractServer:
+    """启动只暴露 ``/metrics`` 与 ``/health/live`` 的轻量 HTTP 服务（Worker 进程用）。
+
+    Worker 进程不运行 FastAPI；用标准库 asyncio 流实现最小 HTTP/1.1 应答，
+    供同 Docker 网络内的 Prometheus 抓取 Worker 内的 LLM 调用/token/成本指标。
+    """
+
+    async def handle(reader: asyncio.StreamReader, writer: asyncio.StreamWriter) -> None:
+        try:
+            request = await asyncio.wait_for(reader.readuntil(b"\r\n\r\n"), timeout=5.0)
+            request_line = request.split(b"\r\n", 1)[0].decode("latin-1", errors="replace")
+            parts = request_line.split()
+            method = parts[0].upper() if parts else ""
+            target = parts[1].split("?", 1)[0] if len(parts) > 1 else ""
+            if method in {"GET", "HEAD"} and target == "/metrics":
+                status = "200 OK"
+                content_type = "text/plain; version=0.0.4; charset=utf-8"
+                body = registry.render().encode("utf-8")
+            elif method in {"GET", "HEAD"} and target in {"/health/live", "/healthz"}:
+                status = "200 OK"
+                content_type = "application/json"
+                body = b'{"status":"ok"}'
+            else:
+                status = "404 Not Found"
+                content_type = "text/plain; charset=utf-8"
+                body = b"not found\n"
+            headers = (
+                f"HTTP/1.1 {status}\r\n"
+                f"Content-Type: {content_type}\r\n"
+                f"Content-Length: {len(body)}\r\n"
+                "Connection: close\r\n\r\n"
+            ).encode("ascii")
+            writer.write(headers if method == "HEAD" else headers + body)
+            await writer.drain()
+        except Exception:  # noqa: BLE001 - 单个抓取连接异常不终止 Worker 指标服务
+            pass
+        finally:
+            try:
+                writer.close()
+                await writer.wait_closed()
+            except Exception:  # noqa: BLE001
+                pass
+
+    return await asyncio.start_server(handle, host=host, port=port)
 
 
 class JsonFormatter(logging.Formatter):

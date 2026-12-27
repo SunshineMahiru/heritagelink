@@ -18,7 +18,7 @@ from decimal import Decimal
 from types import SimpleNamespace
 from typing import Any
 
-from app.llm.budget import BudgetGuard, ModelPrice
+from app.llm.budget import BudgetGuard, BudgetPort, ModelPrice, RedisBudgetGuard
 from app.llm.gateway import LLMGateway, LLMGatewayError, LLMResult
 
 # 触发切换到下一供应商的可重试/不可用状态；HTTP 400 属于请求本身错误，不切换。
@@ -144,7 +144,7 @@ class MultiProviderGateway:
         self,
         providers: Sequence[ProviderConfig],
         *,
-        budget: BudgetGuard | None = None,
+        budget: BudgetPort | None = None,
         timeout_seconds: float = 30.0,
         max_attempts: int = 3,
         default_max_output_tokens: int = 1024,
@@ -293,6 +293,7 @@ class MultiProviderGateway:
                     output_tokens=int(usage.get("completion_tokens") or max(len(result.content), 1)),
                     cached_input_tokens=int(usage.get("cached_tokens") or 0),
                     image_tokens=0,
+                    cost=estimated_cost,
                 )
             return result
         if request_id is not None:
@@ -301,33 +302,54 @@ class MultiProviderGateway:
         raise last_error
 
 
+def _build_price(primary: ProviderConfig, model: str) -> ModelPrice:
+    return ModelPrice(
+        model=model,
+        input_per_million=primary.input_per_million,
+        cached_input_per_million=primary.cached_input_per_million,
+        output_per_million=primary.output_per_million,
+        version=primary.price_version,
+    )
+
+
+def _build_limits(settings: Any) -> Any:
+    from app.llm.budget import BudgetLimits
+
+    return BudgetLimits(
+        session_token_limit=int(getattr(settings, "llm_session_token_limit", 20000)),
+        session_cost_limit=Decimal(str(getattr(settings, "llm_session_cost_limit", "0.05"))),
+        user_daily_token_limit=int(getattr(settings, "llm_user_daily_token_limit", 100000)),
+        user_daily_cost_limit=Decimal(str(getattr(settings, "llm_user_daily_cost_limit", "1.00"))),
+        global_daily_cost_limit=Decimal(str(getattr(settings, "llm_global_daily_cost_limit", "100.00"))),
+    )
+
+
 def build_gateway_from_settings_v2(settings: Any) -> MultiProviderGateway:
-    """按配置构建支持多供应商与预算熔断的网关。"""
+    """按配置构建支持多供应商与预算熔断的网关。
+
+    生产启用 ``REDIS_URL`` 时使用 ``RedisBudgetGuard`` 在 Worker 与 backend 之间共享三级额度；
+    未配置 Redis（本地开发/单测）时退回进程内 ``BudgetGuard``。
+    """
 
     providers = parse_provider_configs(getattr(settings, "llm_providers_json", None), settings)
-    budget: BudgetGuard | None = None
+    budget: BudgetPort | None = None
     if providers:
         primary = providers[0]
         model = primary.text_models[0] if primary.text_models else "unknown"
         if getattr(settings, "llm_budget_enabled", False):
-            from app.llm.budget import BudgetLimits, ModelPrice
-
-            budget = BudgetGuard(
-                limits=BudgetLimits(
-                    session_token_limit=int(getattr(settings, "llm_session_token_limit", 20000)),
-                    session_cost_limit=Decimal(str(getattr(settings, "llm_session_cost_limit", "0.05"))),
-                    user_daily_token_limit=int(getattr(settings, "llm_user_daily_token_limit", 100000)),
-                    user_daily_cost_limit=Decimal(str(getattr(settings, "llm_user_daily_cost_limit", "1.00"))),
-                    global_daily_cost_limit=Decimal(str(getattr(settings, "llm_global_daily_cost_limit", "100.00"))),
-                ),
-                price=ModelPrice(
-                    model=model,
-                    input_per_million=primary.input_per_million,
-                    cached_input_per_million=primary.cached_input_per_million,
-                    output_per_million=primary.output_per_million,
-                    version=primary.price_version,
-                ),
-            )
+            limits = _build_limits(settings)
+            price = _build_price(primary, model)
+            timezone_name = str(getattr(settings, "app_timezone", "Asia/Shanghai") or "Asia/Shanghai")
+            redis_url = getattr(settings, "redis_url", None)
+            if redis_url:
+                budget = RedisBudgetGuard(
+                    limits=limits,
+                    price=price,
+                    redis_url=str(redis_url),
+                    timezone_name=timezone_name,
+                )
+            else:
+                budget = BudgetGuard(limits=limits, price=price, timezone_name=timezone_name)
         return MultiProviderGateway(
             providers,
             budget=budget,

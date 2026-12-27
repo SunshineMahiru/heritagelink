@@ -58,6 +58,11 @@ class Settings(BaseSettings):
     inference_timeout_seconds: float = 25.0
     inference_api_token: str | None = None
 
+    # Worker 指标暴露（D-1）：独立 Worker 进程不提供业务 HTTP，仅监听 /metrics 供 Prometheus 抓取；
+    # 设为 0 可关闭（本地临时运行或端口冲突时使用）。
+    worker_metrics_host: str = "0.0.0.0"
+    worker_metrics_port: int = 9100
+
     # 知识库 Embedding 服务（P2-11）：POST /embed，未配置时知识检索降级关键词模式。
     embedding_base_url: str | None = None
     embedding_timeout_seconds: float = 10.0
@@ -177,6 +182,13 @@ class Settings(BaseSettings):
     def validate_positive_ttl(cls, value: int) -> int:
         if value <= 0:
             raise ValueError("令牌有效期必须为正整数秒")
+        return value
+
+    @field_validator("worker_metrics_port")
+    @classmethod
+    def validate_worker_metrics_port(cls, value: int) -> int:
+        if not 0 <= value <= 65535:
+            raise ValueError("WORKER_METRICS_PORT 必须在 0~65535 之间（0 表示关闭）")
         return value
 
     @model_validator(mode="after")
