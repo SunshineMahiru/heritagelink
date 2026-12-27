@@ -230,7 +230,8 @@ async function submitWork(startAnalysis: boolean) {
       <div>
         <h1 class="page-title">上传作品</h1>
         <p class="page-desc">
-          上传 1～9 张照片，第 1 张作为主图参与模型分析与 Grad-CAM 生成；单张原始图片 ≤5MB，前端自动压缩至 ≤1MB 后上传。
+          请上传 1～9 张作品照片，首张将作为主图用于工艺分析与热力图生成。单张原图不超过 5MB，上传前会自动压缩至 1MB
+          以内。
         </p>
       </div>
       <el-button @click="router.push({ name: 'works' })">返回作品管理</el-button>
@@ -240,7 +241,7 @@ async function submitWork(startAnalysis: boolean) {
       <div class="flex-between mb-16">
         <div>
           <h2 class="card-title">作品照片</h2>
-          <p class="card-subtitle">支持 jpg / png / webp；使用按钮调整顺序与主图，第 1 张为主图。</p>
+          <p class="card-subtitle">支持 JPG、PNG、WebP 格式；可通过下方按钮调整顺序与主图，首张即为主图。</p>
         </div>
         <span class="muted small">已添加 {{ images.length }} / {{ MAX_IMAGES }} 张</span>
       </div>
@@ -265,7 +266,7 @@ async function submitWork(startAnalysis: boolean) {
           <div class="thumb-meta">
             <span class="thumb-name" :title="item.name">{{ item.name }}</span>
             <span v-if="item.status === 'uploaded'" class="small muted">
-              已压缩 {{ formatFileSize(item.compressedSize) }}（原始 {{ formatFileSize(item.originalSize) }}）
+              已压缩至 {{ formatFileSize(item.compressedSize) }}（原始 {{ formatFileSize(item.originalSize) }}）
             </span>
             <span v-else-if="item.status === 'compressing'" class="small muted">压缩中…</span>
             <span v-else-if="item.status === 'uploading'" class="small muted">上传中…</span>
@@ -287,9 +288,8 @@ async function submitWork(startAnalysis: boolean) {
         </button>
       </div>
       <div class="form-help">
-        上传约束：jpg / png / webp 白名单；单张原始 ≤{{
-          formatFileSize(MAX_ORIGINAL_BYTES)
-        }}，超过将拒绝并提示；前端压缩至 ≤1MB 后上传。
+        图片格式支持 JPG、PNG、WebP；单张原图不超过
+        {{ formatFileSize(MAX_ORIGINAL_BYTES) }}，超出时将无法上传；上传前会自动压缩至 1MB 以内。
       </div>
     </section>
 
@@ -304,7 +304,7 @@ async function submitWork(startAnalysis: boolean) {
                 data-testid="work-title-input"
                 maxlength="200"
                 show-word-limit
-                placeholder="请输入 1～200 字符的作品标题"
+                placeholder="请输入作品标题（1～200 个字符）"
               />
             </el-form-item>
             <el-form-item label="工艺类型" required>
@@ -323,7 +323,9 @@ async function submitWork(startAnalysis: boolean) {
               >
                 <el-option v-for="item in subTypeOptions" :key="item.value" :label="item.label" :value="item.value" />
               </el-select>
-              <div class="form-help">P0 覆盖 4 个子类：青花瓷、粉彩瓷、苏绣、湘绣；低置信度时可在分析报告中确认。</div>
+              <div class="form-help">
+                当前开放青花瓷、粉彩瓷、苏绣、湘绣四类工艺；若识别置信度偏低，可在分析报告中人工确认。
+              </div>
             </el-form-item>
             <el-form-item label="风格标签（选填，最多 5 项）">
               <el-checkbox-group v-model="form.styleTags" :max="5">
@@ -343,13 +345,13 @@ async function submitWork(startAnalysis: boolean) {
                 :rows="10"
                 maxlength="5000"
                 show-word-limit
-                placeholder="介绍作品题材、工艺特点、创作背景等"
+                placeholder="请介绍作品的题材、工艺特点与创作背景等"
               />
             </el-form-item>
             <el-alert
               type="info"
               :closable="false"
-              title="仅主图参与模型分析与 Grad-CAM 生成；保存草稿不会自动启动高成本分析，点击“保存并提交分析”后创建异步任务。"
+              title="仅主图用于工艺识别与热力图分析；保存草稿不会启动分析，点击「保存并提交分析」后才会开始处理。"
             />
           </el-form>
         </div>
@@ -366,7 +368,7 @@ async function submitWork(startAnalysis: boolean) {
         >
           保存并提交分析
         </el-button>
-        <span v-if="uploadingCount > 0" class="small muted">还有 {{ uploadingCount }} 张图片处理中…</span>
+        <span v-if="uploadingCount > 0" class="small muted">仍有 {{ uploadingCount }} 张图片正在处理…</span>
       </div>
     </section>
   </div>

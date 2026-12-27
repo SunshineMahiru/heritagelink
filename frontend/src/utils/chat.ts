@@ -46,7 +46,7 @@ export function getChatInputPlaceholder(session: AgentSession | null, awaitingRe
     return "输入非遗技艺、工艺知识相关问题，Enter 发送（Shift+Enter 换行）";
   }
   if (awaitingReply) {
-    return "AI 正在检索与生成回复，请稍候…";
+    return "正在检索文献并整理答复，请稍候…";
   }
   if (session.status === "active" || session.status === "completed") {
     return "继续追问（Enter 发送，Shift+Enter 换行）";
@@ -277,4 +277,146 @@ export function groupChatTurns(messages: AgentMessage[], toolCalls: AgentToolCal
     pendingToolCalls,
     orphanToolCalls,
   };
+}
+
+export type ChatRichSegment = { type: "text" | "strong" | "em" | "code"; text: string };
+export type ChatRichBlock = { type: "paragraph" | "ul" | "ol"; items: ChatRichSegment[][]; start?: number };
+
+function appendTextSegment(segments: ChatRichSegment[], text: string): void {
+  if (!text) {
+    return;
+  }
+  const last = segments[segments.length - 1];
+  if (last && last.type === "text") {
+    last.text += text;
+  } else {
+    segments.push({ type: "text", text });
+  }
+}
+
+function parseChatInlineSegments(text: string): ChatRichSegment[] {
+  const segments: ChatRichSegment[] = [];
+  let index = 0;
+  while (index < text.length) {
+    if (text.startsWith("**", index)) {
+      const close = text.indexOf("**", index + 2);
+      if (close > index + 2) {
+        segments.push({ type: "strong", text: text.slice(index + 2, close) });
+        index = close + 2;
+        continue;
+      }
+      appendTextSegment(segments, "**");
+      index += 2;
+      continue;
+    }
+    if (text[index] === "`") {
+      const close = text.indexOf("`", index + 1);
+      if (close > index + 1) {
+        segments.push({ type: "code", text: text.slice(index + 1, close) });
+        index = close + 1;
+        continue;
+      }
+      appendTextSegment(segments, "`");
+      index += 1;
+      continue;
+    }
+    if (text[index] === "*") {
+      let close = -1;
+      for (let j = index + 1; j < text.length; j += 1) {
+        if (text[j] !== "*") {
+          continue;
+        }
+        if (text[j + 1] === "*") {
+          j += 1;
+          continue;
+        }
+        close = j;
+        break;
+      }
+      if (close > index + 1) {
+        segments.push({ type: "em", text: text.slice(index + 1, close) });
+        index = close + 1;
+        continue;
+      }
+      appendTextSegment(segments, "*");
+      index += 1;
+      continue;
+    }
+    let next = index + 1;
+    while (next < text.length && text[next] !== "*" && text[next] !== "`") {
+      next += 1;
+    }
+    appendTextSegment(segments, text.slice(index, next));
+    index = next;
+  }
+  return segments;
+}
+
+const UNORDERED_LIST_LINE = /^\s*[-*•]\s+(.+)$/;
+const ORDERED_LIST_LINE = /^\s*(\d+)(?:\.(?!\d)|、)\s*(.+)$/;
+
+export function parseChatRichBlocks(text: string): ChatRichBlock[] {
+  if (!text) {
+    return [];
+  }
+  const lines = text.replace(/\r\n?/g, "\n").split("\n");
+  const blocks: ChatRichBlock[] = [];
+  let paragraphLines: string[] = [];
+  let currentList: ChatRichBlock | null = null;
+  let currentListType: "ul" | "ol" | null = null;
+
+  const flushParagraph = (): void => {
+    if (paragraphLines.length === 0) {
+      return;
+    }
+    const segments = parseChatInlineSegments(paragraphLines.join("\n"));
+    if (segments.length > 0) {
+      blocks.push({ type: "paragraph", items: [segments] });
+    }
+    paragraphLines = [];
+  };
+
+  const flushList = (): void => {
+    if (currentList) {
+      blocks.push(currentList);
+      currentList = null;
+      currentListType = null;
+    }
+  };
+
+  for (const line of lines) {
+    if (line.trim() === "") {
+      flushParagraph();
+      flushList();
+      continue;
+    }
+    const unordered = UNORDERED_LIST_LINE.exec(line);
+    if (unordered) {
+      flushParagraph();
+      if (currentListType !== "ul") {
+        flushList();
+        currentList = { type: "ul", items: [] };
+        currentListType = "ul";
+      }
+      currentList?.items.push(parseChatInlineSegments(unordered[1]));
+      continue;
+    }
+    const ordered = ORDERED_LIST_LINE.exec(line);
+    if (ordered) {
+      flushParagraph();
+      const start = Number(ordered[1]);
+      if (currentListType !== "ol") {
+        flushList();
+        currentList = { type: "ol", items: [], start: Number.isFinite(start) ? start : 1 };
+        currentListType = "ol";
+      }
+      currentList?.items.push(parseChatInlineSegments(ordered[2]));
+      continue;
+    }
+    flushList();
+    paragraphLines.push(line);
+  }
+  flushParagraph();
+  flushList();
+  return blocks;
 }

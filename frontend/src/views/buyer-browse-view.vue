@@ -109,7 +109,7 @@ onMounted(() => {
     <div class="page-header page-head">
       <div>
         <h1 class="page-title">作品浏览与搜索</h1>
-        <p class="page-desc">发现已发布的非遗工艺作品，支持工艺、风格、价格区间筛选与排序</p>
+        <p class="page-desc">浏览平台已发布的非遗工艺作品，可按工艺、风格与价格区间筛选排序</p>
       </div>
     </div>
 
@@ -118,7 +118,7 @@ onMounted(() => {
         <el-input
           v-model="filters.keyword"
           data-testid="buyer-keyword-input"
-          placeholder="搜索作品标题、描述或传承人"
+          placeholder="搜索作品名称、描述或传承人"
           clearable
           style="width: 260px"
           @keyup.enter="handleSearch"
@@ -148,7 +148,7 @@ onMounted(() => {
       </div>
 
       <div v-if="filters.craftType" class="style-row mt-12">
-        <span class="small muted">风格标签（最多 5 项，任一匹配）：</span>
+        <span class="small muted">风格标签（最多选择 5 项，符合任一项即可）</span>
         <el-checkbox-group v-model="filters.styleTags" :max="5" @change="handleSearch">
           <el-checkbox v-for="item in styleOptions" :key="item.value" :value="item.value">
             {{ item.label }}
@@ -167,8 +167,8 @@ onMounted(() => {
       <div v-if="!loading && !errorMessage && works.length === 0" class="card">
         <div class="placeholder-box">
           <div>
-            <strong>暂无已发布作品</strong>
-            <p class="small">调整筛选条件，或等待传承人完成定价与发布后查看。</p>
+            <strong>暂无可浏览的作品</strong>
+            <p class="small">可尝试调整筛选条件，或待传承人完成定价与发布后再来查看。</p>
           </div>
         </div>
       </div>
@@ -199,7 +199,7 @@ onMounted(() => {
                     <circle cx="8.5" cy="8.5" r="1.5" />
                     <path d="m21 15-5-5L5 21" />
                   </svg>
-                  <span>暂无图片</span>
+                  <span>暂未上传作品图片</span>
                 </div>
               </template>
             </el-image>
@@ -218,7 +218,7 @@ onMounted(() => {
                 <circle cx="8.5" cy="8.5" r="1.5" />
                 <path d="m21 15-5-5L5 21" />
               </svg>
-              <span>暂无图片</span>
+              <span>暂未上传作品图片</span>
             </div>
           </div>
           <div class="work-body">

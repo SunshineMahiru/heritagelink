@@ -12,6 +12,7 @@ import {
   getChatToolLabel,
   groupChatTurns,
   isSearchDegraded,
+  parseChatRichBlocks,
   parseSearchKnowledgeOutput,
 } from "./chat";
 
@@ -166,7 +167,7 @@ describe("chat pure functions", () => {
     expect(getChatSendStrategy(completed)).toBe("send");
     expect(getChatInputPlaceholder(active, false)).toBe("继续追问（Enter 发送，Shift+Enter 换行）");
     expect(getChatInputPlaceholder(completed, false)).toBe("继续追问（Enter 发送，Shift+Enter 换行）");
-    expect(getChatInputPlaceholder(completed, true)).toBe("AI 正在检索与生成回复，请稍候…");
+    expect(getChatInputPlaceholder(completed, true)).toBe("正在检索文献并整理答复，请稍候…");
 
     for (const status of ["failed", "paused", "interrupted"]) {
       const session = makeSession({ status });
@@ -276,5 +277,54 @@ describe("chat pure functions", () => {
       priceMax: 1680,
     });
     expect(extractWorkDetail({ title: "无 id" })).toBeNull();
+  });
+
+  it("parses safe rich chat blocks without generating HTML strings", () => {
+    const blocks = parseChatRichBlocks(
+      "**加粗词** 与 `命令` 及 *斜体* 和 **残片\n- 条目一\n- 条目二\n1. 第一\n2. 第二\n\n<script>alert(1)</script><b>粗</b>",
+    );
+
+    expect(blocks.map((block) => block.type)).toEqual(["paragraph", "ul", "ol", "paragraph"]);
+    const firstParagraph = blocks[0].items.flat();
+    expect(firstParagraph).toContainEqual({ type: "strong", text: "加粗词" });
+    expect(firstParagraph).toContainEqual({ type: "code", text: "命令" });
+    expect(firstParagraph).toContainEqual({ type: "em", text: "斜体" });
+    expect(firstParagraph.map((segment) => segment.text).join("")).toContain("**残片");
+    expect(firstParagraph.find((segment) => segment.type === "strong")?.text).not.toContain("**");
+
+    expect(blocks[1].items.map((segments) => segments.map((segment) => segment.text).join(""))).toEqual([
+      "条目一",
+      "条目二",
+    ]);
+    expect(blocks[2].start).toBe(1);
+    expect(blocks[2].items.map((segments) => segments.map((segment) => segment.text).join(""))).toEqual([
+      "第一",
+      "第二",
+    ]);
+
+    const injectionParagraph = blocks[3].items.flat();
+    expect(injectionParagraph.every((segment) => segment.type === "text")).toBe(true);
+    expect(injectionParagraph.map((segment) => segment.text).join("")).toBe("<script>alert(1)</script><b>粗</b>");
+  });
+
+  it("supports ordered list markers without spaces and leaves unclosed markers literal", () => {
+    const ordered = parseChatRichBlocks("3.第三\n4、第四");
+    expect(ordered).toHaveLength(1);
+    expect(ordered[0].type).toBe("ol");
+    expect(ordered[0].start).toBe(3);
+    expect(ordered[0].items.map((segments) => segments.map((segment) => segment.text).join(""))).toEqual([
+      "第三",
+      "第四",
+    ]);
+
+    const literal = parseChatRichBlocks("未闭合 *斜体 与 `代码");
+    expect(literal).toHaveLength(1);
+    expect(literal[0].items.flat().every((segment) => segment.type === "text")).toBe(true);
+    expect(
+      literal[0].items
+        .flat()
+        .map((segment) => segment.text)
+        .join(""),
+    ).toBe("未闭合 *斜体 与 `代码");
   });
 });

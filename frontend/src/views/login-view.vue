@@ -291,7 +291,7 @@ async function handleRegister() {
         <div class="hero-kicker">INTANGIBLE CULTURAL HERITAGE</div>
         <h1 class="hero-poem">器以载道<br />技有所承</h1>
         <p class="hero-desc">
-          为非遗技艺建立可信的数字档案，用人工智能梳理工艺脉络、匹配市场价值，让每一门手艺被看见、被理解、被传承。
+          为非遗技艺建立可信的数字档案，以人工智能梳理工艺脉络、连接市场需求，让每一门手艺被看见、被理解、被传承。
         </p>
         <ul class="hero-points">
           <li class="hp">
@@ -308,7 +308,7 @@ async function handleRegister() {
                 <path d="M22 3h-6a4 4 0 0 0-4 4v14a3 3 0 0 1 3-3h7z" />
               </svg>
             </span>
-            <span>工艺知识库检索 · 回答附原文出处</span>
+            <span>工艺知识检索 · 答复附原文出处</span>
           </li>
           <li class="hp">
             <span class="hp-ic" aria-hidden="true">
@@ -327,7 +327,7 @@ async function handleRegister() {
                 <path d="m22 12.65-9.17 4.16a2 2 0 0 1-1.66 0L2 12.65" />
               </svg>
             </span>
-            <span>作品图像与工艺特征智能分析</span>
+            <span>作品图像与工艺特征的智能分析</span>
           </li>
           <li class="hp">
             <span class="hp-ic" aria-hidden="true">
@@ -343,7 +343,7 @@ async function handleRegister() {
                 <path d="M14 11a5 5 0 0 0-7.54-.54l-3 3a5 5 0 0 0 7.07 7.07l1.71-1.71" />
               </svg>
             </span>
-            <span>传承人与收藏者精准对接</span>
+            <span>促成传承人与收藏者的精准对接</span>
           </li>
         </ul>
       </div>
@@ -381,12 +381,12 @@ async function handleRegister() {
     <section class="auth-panel">
       <div class="auth-card" data-testid="auth-card">
         <div class="login-eyebrow">{{ mode === "login" ? "欢迎回来" : "加入遗脉" }}</div>
-        <h1 class="login-heading">{{ mode === "login" ? "登录你的传承档案" : "创建你的传承档案" }}</h1>
+        <h1 class="login-heading">{{ mode === "login" ? "登录遗脉工作台" : "创建遗脉账号" }}</h1>
         <p class="login-sub">
           {{
             mode === "login"
-              ? "进入遗脉工作台，管理工艺作品与智能分析任务"
-              : "注册传承人或买家账号，开始使用非遗工艺数字化平台"
+              ? "进入遗脉工作台，管理工艺作品与智能分析任务。"
+              : "注册传承人或买家账号，记录与传扬非遗工艺之美。"
           }}
         </p>
 
@@ -445,7 +445,7 @@ async function handleRegister() {
                 </svg>
               </template>
             </el-input>
-            <div class="form-help">登录失败将统一提示，不暴露账号是否存在</div>
+            <div class="form-help">登录失败时将统一提示，保障账号信息安全。</div>
           </el-form-item>
           <el-button
             type="primary"
@@ -472,7 +472,7 @@ async function handleRegister() {
               />
               <path d="m9 12 2 2 4-4" />
             </svg>
-            <span>平台采用加密令牌认证。登录后按账号角色进入传承人端或买家端。</span>
+            <span>平台采用加密认证方式。登录后将按账号角色进入相应工作台。</span>
           </div>
         </el-form>
 
@@ -488,7 +488,7 @@ async function handleRegister() {
             <el-input v-model="registerForm.username" placeholder="3～50 位字母、数字或下划线" maxlength="50" />
           </el-form-item>
 
-          <el-form-item v-if="registerForm.role === 'buyer'" label="注册方式（买家二选一）" required>
+          <el-form-item v-if="registerForm.role === 'buyer'" label="注册方式（手机号或邮箱）" required>
             <el-radio-group v-model="registerForm.contactMethod">
               <el-radio-button value="phone">手机号</el-radio-button>
               <el-radio-button value="email">邮箱</el-radio-button>
@@ -496,21 +496,25 @@ async function handleRegister() {
           </el-form-item>
 
           <el-form-item v-if="sendCodeTarget.type === 'phone'" label="手机号" required>
-            <el-input v-model="registerForm.phone" placeholder="请输入大陆手机号" maxlength="11" />
-            <div v-if="registerForm.role === 'inheritor'" class="form-help">传承人必须使用手机号注册</div>
+            <el-input v-model="registerForm.phone" placeholder="请输入中国大陆手机号" maxlength="11" />
+            <div v-if="registerForm.role === 'inheritor'" class="form-help">传承人账号须使用手机号注册。</div>
           </el-form-item>
           <el-form-item v-else label="邮箱" required>
-            <el-input v-model="registerForm.email" placeholder="最长 100 字符（买家可使用邮箱注册）" maxlength="100" />
+            <el-input
+              v-model="registerForm.email"
+              placeholder="不超过 100 个字符（买家可使用邮箱注册）"
+              maxlength="100"
+            />
           </el-form-item>
 
           <el-form-item label="验证码" required>
             <div class="code-row">
               <el-input v-model="registerForm.code" placeholder="6 位数字验证码（5 分钟内有效）" maxlength="6" />
               <el-button :loading="sendingCode" :disabled="codeCountdown > 0" @click="handleSendCode">
-                {{ codeCountdown > 0 ? `${codeCountdown}s 后可重发` : "发送验证码" }}
+                {{ codeCountdown > 0 ? `${codeCountdown} 秒后可重发` : "发送验证码" }}
               </el-button>
             </div>
-            <div class="form-help">验证码 60 秒后可重发，5 分钟内有效</div>
+            <div class="form-help">验证码 60 秒后可重新发送，5 分钟内有效。</div>
           </el-form-item>
 
           <el-form-item label="登录密码" required>
@@ -524,7 +528,11 @@ async function handleRegister() {
 
           <template v-if="registerForm.role === 'inheritor'">
             <el-form-item label="真实姓名" required>
-              <el-input v-model="registerForm.realName" placeholder="1～50 字符，用于展示与认证" maxlength="50" />
+              <el-input
+                v-model="registerForm.realName"
+                placeholder="1～50 个字符，用于公开展示与身份认证"
+                maxlength="50"
+              />
             </el-form-item>
             <el-form-item label="擅长工艺（选择 1～2 项）" required>
               <el-checkbox-group v-model="registerForm.craftTypes">
@@ -533,24 +541,24 @@ async function handleRegister() {
                 </el-checkbox>
               </el-checkbox-group>
             </el-form-item>
-            <el-form-item label="子类（须属于已选工艺类型）" required>
+            <el-form-item label="子类（须与所选工艺类型相符）" required>
               <el-checkbox-group v-model="registerForm.subTypes">
                 <el-checkbox v-for="item in availableSubTypes" :key="item.value" :value="item.value">
                   {{ item.label }}
                 </el-checkbox>
               </el-checkbox-group>
-              <div class="form-help">当前支持青花瓷、粉彩瓷、苏绣、湘绣四大工艺</div>
+              <div class="form-help">当前支持青花瓷、粉彩瓷、苏绣、湘绣四类工艺。</div>
             </el-form-item>
             <el-form-item label="所在地区" required>
               <el-input v-model="registerForm.region" placeholder="如：江西省景德镇市" maxlength="100" />
             </el-form-item>
             <el-form-item label="工作室名称（选填）">
-              <el-input v-model="registerForm.studioName" placeholder="1～100 字符" maxlength="100" />
+              <el-input v-model="registerForm.studioName" placeholder="1～100 个字符" maxlength="100" />
             </el-form-item>
             <el-alert
               type="info"
               :closable="false"
-              title="传承人资料填写完整即认证通过，注册成功直接登录；认证材料提交与管理员审核将在后续阶段提供。"
+              title="传承人资料填写完整即完成认证并直接登录；认证材料提交与管理员审核将在后续版本开放。"
             />
           </template>
 
@@ -572,25 +580,25 @@ async function handleRegister() {
               </el-checkbox-group>
             </el-form-item>
             <el-form-item label="公司 / 机构名称（选填）">
-              <el-input v-model="registerForm.companyName" placeholder="1～100 字符" maxlength="100" />
+              <el-input v-model="registerForm.companyName" placeholder="1～100 个字符" maxlength="100" />
             </el-form-item>
             <el-form-item label="预算区间（选填，仅展示偏好）">
-              <el-input v-model="registerForm.budgetRange" placeholder="1～50 字符" maxlength="50" />
+              <el-input v-model="registerForm.budgetRange" placeholder="1～50 个字符" maxlength="50" />
             </el-form-item>
             <el-form-item label="简介（选填）">
               <el-input
                 v-model="registerForm.buyerBio"
                 type="textarea"
                 :rows="2"
-                placeholder="1～1000 字符"
+                placeholder="1～1000 个字符"
                 maxlength="1000"
               />
             </el-form-item>
-            <el-alert type="info" :closable="false" title="买家账号不涉及传承人认证状态，注册成功直接登录。" />
+            <el-alert type="info" :closable="false" title="买家账号无需传承人认证，注册成功后将直接登录。" />
           </template>
 
           <el-button type="primary" size="large" class="full-width mt-16" :loading="submitting" @click="handleRegister">
-            注册并进入
+            注册并进入工作台
           </el-button>
         </el-form>
       </div>

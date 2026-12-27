@@ -118,7 +118,7 @@ function formatWorkPriceRange(min: number | null, max: number | null): string {
       </div>
       <div class="tool-call-meta">
         <span v-if="searchSummary && isSuccess && !searchDegraded" class="tool-call-count">
-          命中 {{ searchSummary.total }} 条知识片段
+          共检索到 {{ searchSummary.total }} 条知识片段
         </span>
         <span class="tool-call-latency">
           耗时 <span class="tabular-nums">{{ latency.toFixed(2) }} s</span>
@@ -128,14 +128,14 @@ function formatWorkPriceRange(min: number | null, max: number | null): string {
 
     <template v-if="!isSuccess">
       <p class="tool-call-error">
-        <span class="tool-call-error-label">{{ toolCall.status === "timeout" ? "调用超时" : "调用失败" }}</span>
-        <span>{{ toolCall.error_message || "工具执行未成功，未返回可用结果。" }}</span>
+        <span class="tool-call-error-label">{{ toolCall.status === "timeout" ? "执行超时" : "执行未完成" }}</span>
+        <span>{{ toolCall.error_message || "本次操作未能完成，暂未获取到可用结果。" }}</span>
       </p>
     </template>
 
     <template v-else-if="toolCall.tool_name === 'search_knowledge'">
       <p v-if="searchSummary && searchDegraded" class="tool-call-degraded-note">
-        当前检索已降级为关键词检索，召回结果可能不完整。
+        本次检索以关键词匹配方式完成，结果完整度可能有限。
       </p>
       <template v-if="searchSummary && searchSummary.items.length > 0">
         <div class="citation-grid">
@@ -146,7 +146,7 @@ function formatWorkPriceRange(min: number | null, max: number | null): string {
           >
             <div class="ref-top">
               <span class="ref-no tabular-nums">{{ index + 1 }}</span>
-              <strong class="ref-title">{{ item.title || "未命名知识条目" }}</strong>
+              <strong class="ref-title">{{ item.title || "未命名知识片段" }}</strong>
             </div>
             <p class="ref-source">{{ item.source }}</p>
             <blockquote class="ref-snippet">{{ item.snippet }}</blockquote>
@@ -155,12 +155,12 @@ function formatWorkPriceRange(min: number | null, max: number | null): string {
                 {{ citationScoreLabel(item.searchMode) }}
                 <strong class="tabular-nums">{{ item.similarity.toFixed(4) }}</strong>
               </span>
-              <span class="ref-score-note">相似度/匹配分非回答准确率</span>
+              <span class="ref-score-note">相似度分值仅反映文本相关程度，不作为回答准确性的保证</span>
             </div>
             <div class="ref-foot">
               <div class="ref-ids">
-                <span v-if="item.docId !== null" class="mono-id">原文档 ID：{{ item.docId }}</span>
-                <span v-if="item.chunkId !== null" class="mono-id">分块 ID：{{ item.chunkId }}</span>
+                <span v-if="item.docId !== null" class="mono-id">原文档编号：{{ item.docId }}</span>
+                <span v-if="item.chunkId !== null" class="mono-id">分块编号：{{ item.chunkId }}</span>
               </div>
               <ElButton
                 v-if="item.chunkId !== null && Number.isInteger(item.chunkId) && item.chunkId > 0"
@@ -176,7 +176,7 @@ function formatWorkPriceRange(min: number | null, max: number | null): string {
           </section>
         </div>
       </template>
-      <p v-else class="tool-call-empty">本次知识检索未命中相关条目（total = 0）</p>
+      <p v-else class="tool-call-empty">本次知识检索未命中相关条目，暂无可引用的原文出处。</p>
     </template>
 
     <template v-else-if="toolCall.tool_name === 'list_inheritor_works'">
@@ -203,7 +203,7 @@ function formatWorkPriceRange(min: number | null, max: number | null): string {
         </article>
       </div>
       <p v-else class="tool-call-empty">
-        未查询到作品记录{{ workListTotal > 0 ? `（total = ${workListTotal}）` : "（total = 0）" }}
+        暂未查询到相关作品记录{{ workListTotal > 0 ? `（共 ${workListTotal} 条）` : "" }}。
       </p>
     </template>
 
@@ -233,10 +233,10 @@ function formatWorkPriceRange(min: number | null, max: number | null): string {
           <AppIcon name="arrow-right" :size="12" />
         </router-link>
       </div>
-      <p v-else class="tool-call-empty">未获取到作品详情</p>
+      <p v-else class="tool-call-empty">暂未获取到作品详情。</p>
     </template>
 
-    <p v-else class="tool-call-empty">工具执行已完成，未展示额外输出。</p>
+    <p v-else class="tool-call-empty">本次调用已完成，暂无可供展示的内容。</p>
   </article>
 </template>
 
