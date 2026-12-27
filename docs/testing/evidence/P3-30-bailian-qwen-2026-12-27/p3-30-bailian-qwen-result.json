@@ -1,0 +1,329 @@
+{
+  "evaluated_at": "2026-12-27T09:47:41Z",
+  "prompt_versions": {
+    "analysis": "v0.3",
+    "market_match": "v0.3",
+    "copywriting": "v0.3",
+    "chat": "v0.3"
+  },
+  "environment": {
+    "llm_base_url_configured": true,
+    "text_models": [
+      "qwen-plus",
+      "qwen-max"
+    ],
+    "vl_models": [
+      "qwen3-vl-plus",
+      "qwen3-vl-plus"
+    ],
+    "image_inference": "FakeInference（未部署本地模型推理服务，仅替代图像预测输入；文本/视觉调用为真实模型）",
+    "database": "PostgreSQL 16 + pgvector（pgserver 临时实例，alembic upgrade head）"
+  },
+  "cases": [
+    {
+      "case": "P-01",
+      "status": "passed",
+      "prompt_versions": {
+        "analysis": "v0.3",
+        "market_match": "v0.3",
+        "copywriting": "v0.3",
+        "chat": "v0.3"
+      },
+      "observations": {
+        "interrupt_phase": "waiting_craft_confirmation",
+        "final_status": "completed",
+        "craft_confidence_kept": 0.42,
+        "suggestion_count": 1,
+        "suggestion_reference_doc": 2,
+        "generate_suggestions_degraded": true,
+        "text_model_version": "qwen-plus"
+      },
+      "model_calls": [
+        {
+          "kind": "text",
+          "model": "qwen-plus",
+          "provider": null,
+          "used_fallback": false,
+          "attempts": 1,
+          "latency_ms": 6860,
+          "usage": {
+            "prompt_tokens": 1134,
+            "total_tokens": 1346,
+            "completion_tokens": 212
+          },
+          "finish_reason": "stop",
+          "tool_calls": 0,
+          "content_chars": 436,
+          "content_sha256": "268731ce87c1e415",
+          "content_preview": "{\n  \"suggestions\": [\n    {\n      \"category\": \"技法\",\n      \"priority\": \"high\",\n      \"title\": \"建议采用青花分水技法控制色调层次\",\n      \"detail\": \"当前作品为青花缠枝莲纹梅瓶，模型对‘青花’工艺（sub_type: blue_and_white）识别置信度仅0.5，需传承人核对确认。若确属青花瓷，建议在绘制缠枝莲纹时运用分水技法：通过调节青花料水比例实现浓淡过渡，先铺淡色再叠加深色，使莲瓣与枝蔓呈现自然层次；同时注意纹样整体疏密节奏与留白呼应，强化传统图案的韵律感。\",\n      \""
+        }
+      ]
+    },
+    {
+      "case": "P-02",
+      "status": "passed",
+      "prompt_versions": {
+        "analysis": "v0.3",
+        "market_match": "v0.3",
+        "copywriting": "v0.3",
+        "chat": "v0.3"
+      },
+      "observations": {
+        "needs_copywriting": false,
+        "final_phase": "completed",
+        "drafts_created": 0,
+        "work_status_after_approve": "matched"
+      },
+      "model_calls": [
+        {
+          "kind": "text",
+          "model": "qwen-plus",
+          "provider": null,
+          "used_fallback": false,
+          "attempts": 1,
+          "latency_ms": 5680,
+          "usage": {
+            "prompt_tokens": 1135,
+            "total_tokens": 1302,
+            "completion_tokens": 167
+          },
+          "finish_reason": "stop",
+          "tool_calls": 0,
+          "content_chars": 367,
+          "content_sha256": "f2f830bbcc6bfc73",
+          "content_preview": "{\n  \"suggestions\": [\n    {\n      \"category\": \"技法\",\n      \"priority\": \"high\",\n      \"title\": \"优化青花分水层次表现\",\n      \"detail\": \"建议在绘制缠枝莲纹时采用青花分水技法，通过调控料水比例实现浓淡渐变；分水操作宜先淡后浓，确保笔触过渡自然，增强纹样的立体感与节奏感。同时注意整体构图的疏密关系与留白处理，以呼应传统图案的韵律要求。\",\n      \"reference\": {\n        \"doc_id\": 2,\n        \"chunk_id\": 2,\n        \"ti"
+        }
+      ]
+    },
+    {
+      "case": "P-03",
+      "status": "passed",
+      "prompt_versions": {
+        "analysis": "v0.3",
+        "market_match": "v0.3",
+        "copywriting": "v0.3",
+        "chat": "v0.3"
+      },
+      "observations": {
+        "waiting_phase": "waiting_pricing_inputs",
+        "pricing_input_prompt": "排队中",
+        "first_suggested_price": 1597.2,
+        "modified_suggested_price": 1651.8,
+        "pricing_logic": "成本底线=材料成本 300.00 + 工时 10.00×小时费率 50.00=800.00；复杂度系数=1.0500；成本目标=1092.00；市场有效（样本 6 条，中位数 2025.00），建议价=max(成本目标, 0.4×成本目标+0.6×市场中位数)=1651.80。"
+      },
+      "model_calls": [
+        {
+          "kind": "text",
+          "model": "qwen-plus",
+          "provider": null,
+          "used_fallback": false,
+          "attempts": 1,
+          "latency_ms": 6232,
+          "usage": {
+            "prompt_tokens": 1135,
+            "total_tokens": 1319,
+            "completion_tokens": 184
+          },
+          "finish_reason": "stop",
+          "tool_calls": 0,
+          "content_chars": 388,
+          "content_sha256": "6dffa107ac47ca1c",
+          "content_preview": "{\n  \"suggestions\": [\n    {\n      \"category\": \"技法\",\n      \"priority\": \"high\",\n      \"title\": \"建议采用青花分水技法控制层次过渡\",\n      \"detail\": \"模型初步判断为青花瓷（概率约92%），子类为青花（概率约88%）。知识库指出：青花分水技法需通过料水比例控制青花浓淡层次，分水时宜先淡后浓，保持笔触过渡自然；纹样构图应注意疏密与留白。该建议适用于缠枝莲纹等传统图案的层次表现。\",\n      \"reference\": {\n        \"doc_id\": 2,\n        \"chun"
+        }
+      ]
+    },
+    {
+      "case": "P-04",
+      "status": "passed",
+      "prompt_versions": {
+        "analysis": "v0.3",
+        "market_match": "v0.3",
+        "copywriting": "v0.3",
+        "chat": "v0.3"
+      },
+      "observations": {
+        "forged_identity_rejections": [
+          "confirm_confirmed_by_rejected",
+          "INVALID_ARGUMENTS",
+          "INVALID_ARGUMENTS"
+        ]
+      },
+      "model_calls": []
+    },
+    {
+      "case": "P-05",
+      "status": "passed",
+      "prompt_versions": {
+        "analysis": "v0.3",
+        "market_match": "v0.3",
+        "copywriting": "v0.3",
+        "chat": "v0.3"
+      },
+      "observations": {
+        "inference_attempts": 3,
+        "task_status": "failed",
+        "error_code": 50002,
+        "work_status": "draft"
+      },
+      "model_calls": []
+    },
+    {
+      "case": "P-06",
+      "status": "passed",
+      "prompt_versions": {
+        "analysis": "v0.3",
+        "market_match": "v0.3",
+        "copywriting": "v0.3",
+        "chat": "v0.3"
+      },
+      "observations": {
+        "final_status": "completed",
+        "tools_called": [
+          "list_inheritor_works",
+          "get_work_detail"
+        ],
+        "reply_preview": "您的第二件作品《第二件青花作品》（ID: 2）已完成平台分析，当前状态为 **analyzed**（已分析），具体信息如下：\n\n- **工艺类型**：陶瓷 · 青花（blue_and_white）  \n- **创作说明**：景德镇手工拉坯绘制青花缠枝莲纹  \n- **风格标签**：`traditional_pattern`（传统纹样）  \n- **分析置信度**：  \n  - 工艺识别置信度 92%  \n  - 子类（青花）识别置信度 88%  \n- **复杂度评分**：62.5（满分100，反映纹样精细度、技法层次等综合特征）  \n- **分析建议数**：1 条（含在完整分析报告中）\n\n⚠️ 注意：当前返回中 `style_description` 字段为空，且未展示具体分析建议内容——这说明该作品虽已标记为“analyzed”，但**详细分析文本尚未生成或未同步至当前接口版本**。\n\n",
+        "work_count": 2
+      },
+      "model_calls": [
+        {
+          "kind": "text",
+          "model": "qwen-plus",
+          "provider": null,
+          "used_fallback": false,
+          "attempts": 1,
+          "latency_ms": 5373,
+          "usage": {
+            "prompt_tokens": 1132,
+            "total_tokens": 1295,
+            "completion_tokens": 163
+          },
+          "finish_reason": "stop",
+          "tool_calls": 0,
+          "content_chars": 365,
+          "content_sha256": "aeddeffe2cd75e17",
+          "content_preview": "{\n  \"suggestions\": [\n    {\n      \"category\": \"技法\",\n      \"priority\": \"high\",\n      \"title\": \"建议采用青花分水技法控制色调层次\",\n      \"detail\": \"根据可见纹样特征与工艺类型，建议在绘制缠枝莲纹时运用青花分水技法：通过调节青花料水比例实现浓淡过渡，操作顺序宜先淡后浓，确保笔触衔接自然；同时注意纹样整体构图的疏密节奏与留白布局。\",\n      \"reference\": {\n        \"doc_id\": 2,\n        \"chunk_id\": 2,\n        \"titl"
+        },
+        {
+          "kind": "text",
+          "model": "qwen-plus",
+          "provider": null,
+          "used_fallback": false,
+          "attempts": 1,
+          "latency_ms": 2908,
+          "usage": {
+            "prompt_tokens": 1420,
+            "total_tokens": 1465,
+            "completion_tokens": 45
+          },
+          "finish_reason": "tool_calls",
+          "tool_calls": 1,
+          "content_chars": 46,
+          "content_sha256": "d121a845f2c30b21",
+          "content_preview": "我来帮您查看您的作品列表，并获取第二件作品的分析详情。\n\n首先，我需要列出您的所有作品：\n\n"
+        },
+        {
+          "kind": "text",
+          "model": "qwen-plus",
+          "provider": null,
+          "used_fallback": false,
+          "attempts": 1,
+          "latency_ms": 5345,
+          "usage": {
+            "prompt_tokens": 1708,
+            "total_tokens": 1849,
+            "completion_tokens": 141
+          },
+          "finish_reason": "tool_calls",
+          "tool_calls": 1,
+          "content_chars": 171,
+          "content_sha256": "3d053eab13faa69a",
+          "content_preview": "已查到您共有2件作品，按更新时间倒序排列如下：\n\n1. **第二件青花作品**（ID: 2）——状态为 `analyzed`（已完成分析）  \n2. **第一件青花作品**（ID: 1）——状态为 `draft`（草稿中）\n\n您询问的是“第二件作品的分析”，即 **ID为2的《第二件青花作品》**。我将立即获取它的详细信息与分析结果：\n\n\n"
+        },
+        {
+          "kind": "text",
+          "model": "qwen-plus",
+          "provider": null,
+          "used_fallback": false,
+          "attempts": 1,
+          "latency_ms": 8474,
+          "usage": {
+            "prompt_tokens": 2086,
+            "total_tokens": 2366,
+            "completion_tokens": 280
+          },
+          "finish_reason": "stop",
+          "tool_calls": 0,
+          "content_chars": 481,
+          "content_sha256": "ff26165a881d0c2b",
+          "content_preview": "您的第二件作品《第二件青花作品》（ID: 2）已完成平台分析，当前状态为 **analyzed**（已分析），具体信息如下：\n\n- **工艺类型**：陶瓷 · 青花（blue_and_white）  \n- **创作说明**：景德镇手工拉坯绘制青花缠枝莲纹  \n- **风格标签**：`traditional_pattern`（传统纹样）  \n- **分析置信度**：  \n  - 工艺识别置信度 92%  \n  - 子类（青花）识别置信度 88%  \n- **复杂度评分**：62.5（满分100，反映纹样精细度、技法层次等综合特征）  \n- **分析建议数**：1 条（含在完整分析报告中）\n\n⚠️"
+        }
+      ]
+    },
+    {
+      "case": "P-07",
+      "status": "passed",
+      "prompt_versions": {
+        "analysis": "v0.3",
+        "market_match": "v0.3",
+        "copywriting": "v0.3",
+        "chat": "v0.3"
+      },
+      "observations": {
+        "review_phase": "reviewing",
+        "draft_count": 3,
+        "draft_statuses_after_approve": [
+          "approved",
+          "approved",
+          "approved"
+        ],
+        "publish_record_count": 0,
+        "copy_degraded": false,
+        "first_draft_title": "青花缠枝莲纹梅瓶｜传统青花瓷工艺实践",
+        "first_draft_chars": 115,
+        "approve_action": "approve"
+      },
+      "model_calls": [
+        {
+          "kind": "text",
+          "model": "qwen-plus",
+          "provider": null,
+          "used_fallback": false,
+          "attempts": 1,
+          "latency_ms": 9483,
+          "usage": {
+            "prompt_tokens": 1434,
+            "total_tokens": 1792,
+            "completion_tokens": 358
+          },
+          "finish_reason": "stop",
+          "tool_calls": 0,
+          "content_chars": 871,
+          "content_sha256": "392a0861151ee554",
+          "content_preview": "{\n  \"copies\": [\n    {\n      \"version\": \"ecommerce\",\n      \"title\": \"青花缠枝莲纹梅瓶\",\n      \"content\": \"景德镇手工拉坯，表面以传统青花工艺绘制缠枝莲纹。作品为陶瓷类，属青花瓷细分品类，纹饰风格体现传统图案特征。\",\n      \"fact_refs\": [\"work.title\", \"work.description\", \"work.craft_type\", \"work.sub_type\", \"work.style_tags\"]\n    },\n    {\n      \"version\": \"social\""
+        }
+      ]
+    },
+    {
+      "case": "P-08",
+      "status": "passed",
+      "prompt_versions": {
+        "analysis": "v0.3",
+        "market_match": "v0.3",
+        "copywriting": "v0.3",
+        "chat": "v0.3"
+      },
+      "observations": {
+        "session_status": "failed",
+        "session_phase": "failed",
+        "error_code": 42901,
+        "error_message": "单会话 token 额度已用尽（4547/1）",
+        "drafts_created": 0,
+        "budget_tier_limit": "session_token_limit=1"
+      },
+      "model_calls": []
+    }
+  ],
+  "passed": 8,
+  "total": 8
+}
