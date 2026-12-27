@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed, nextTick, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, onScopeDispose, ref, watch } from "vue";
 import { ElAlert, ElButton, ElInput, ElMessage, ElPagination, ElTag } from "element-plus";
 
 import { useChatSession, type ChatErrorKind } from "../composables/useChatSession";
@@ -118,6 +118,7 @@ const {
   infoNotice,
   errorNotice,
   retryableRequest,
+  retryPendingPreview,
   inputLocked,
   canSubmit,
   inputPlaceholder,
@@ -126,6 +127,7 @@ const {
   startNewDraftSession,
   submitDraft,
   retryLastRequest,
+  sendEditedDraftInsteadOfRetry,
   startNewSessionWithDraft,
   renameSessionTitle,
   refreshCurrent,
@@ -141,6 +143,18 @@ const renameDraft = ref("");
 const renameSaving = ref(false);
 const renameError = ref("");
 const exportDialogVisible = ref(false);
+const renameModalRef = ref<HTMLElement | null>(null);
+const exportModalRef = ref<HTMLElement | null>(null);
+let modalKeydownAttached = false;
+
+const retryDraftChanged = computed(() => {
+  const pendingMessage = retryableRequest.value?.message?.trim() ?? "";
+  const currentDraft = draft.value.trim();
+  return Boolean(pendingMessage && currentDraft && currentDraft !== pendingMessage);
+});
+const showRetryDraftChoice = computed(() =>
+  Boolean(retryableRequest.value && !inputLocked.value && retryDraftChanged.value),
+);
 
 const role = computed(() => auth.user?.role ?? null);
 const presets = computed(() => (role.value === "buyer" ? buyerPresets : defaultPresets));
@@ -348,10 +362,142 @@ function sessionsFirstAskTitlePresent(sessionId: number): boolean {
   return (sessionFirstAskTitles.value[sessionId] ?? "").trim().length > 0;
 }
 
+function restoreFocusAfterModalClose(selector: string): void {
+  void nextTick(() => {
+    try {
+      const target = document.querySelector<HTMLElement>(selector);
+      if (target && typeof target.focus === "function") {
+        target.focus();
+      }
+    } catch {
+      // 忽略焦点还原失败
+    }
+  });
+}
+
+async function focusRenameModalInput(): Promise<void> {
+  await nextTick();
+  try {
+    const modal = renameModalRef.value;
+    if (!modal) {
+      return;
+    }
+    const input = modal.querySelector<HTMLInputElement | HTMLTextAreaElement>(
+      ".session-rename-input textarea, .session-rename-input input, textarea, input",
+    );
+    if (input) {
+      input.focus();
+      return;
+    }
+    modal.querySelector<HTMLButtonElement>("button:not([disabled])")?.focus();
+  } catch {
+    // 忽略聚焦失败
+  }
+}
+
+async function focusExportModalCancel(): Promise<void> {
+  await nextTick();
+  try {
+    const modal = exportModalRef.value;
+    if (!modal) {
+      return;
+    }
+    const cancelButton = modal.querySelector<HTMLButtonElement>(".export-cancel-btn");
+    if (cancelButton) {
+      cancelButton.focus();
+      return;
+    }
+    modal.querySelector<HTMLButtonElement>("button:not([disabled])")?.focus();
+  } catch {
+    // 忽略聚焦失败
+  }
+}
+
+function handleModalKeydown(event: KeyboardEvent): void {
+  const renameOpen = renamingSessionId.value !== null;
+  const exportOpen = exportDialogVisible.value;
+  if (!renameOpen && !exportOpen) {
+    return;
+  }
+  if (event.key === "Escape") {
+    event.preventDefault();
+    event.stopPropagation();
+    if (renameOpen) {
+      if (!renameSaving.value) {
+        cancelRename();
+      }
+      return;
+    }
+    if (exportOpen) {
+      closeExportDialog();
+    }
+    return;
+  }
+  if (event.key !== "Tab") {
+    return;
+  }
+  const modal = renameOpen ? renameModalRef.value : exportModalRef.value;
+  if (!modal) {
+    return;
+  }
+  const focusables = Array.from(
+    modal.querySelectorAll<HTMLElement>('input, textarea, button:not([disabled]), [tabindex]:not([tabindex="-1"])'),
+  ).filter((element) => {
+    if ((element as HTMLButtonElement).disabled) {
+      return false;
+    }
+    if (element.getAttribute("aria-hidden") === "true") {
+      return false;
+    }
+    const style = window.getComputedStyle(element);
+    return style.display !== "none" && style.visibility !== "hidden";
+  });
+  if (focusables.length === 0) {
+    event.preventDefault();
+    return;
+  }
+  const activeElement = document.activeElement as HTMLElement | null;
+  const currentIndex = activeElement ? focusables.indexOf(activeElement) : -1;
+  if (event.shiftKey) {
+    if (currentIndex <= 0) {
+      event.preventDefault();
+      focusables[focusables.length - 1]?.focus();
+    }
+    return;
+  }
+  if (currentIndex === -1 || currentIndex === focusables.length - 1) {
+    event.preventDefault();
+    focusables[0]?.focus();
+  }
+}
+
+function syncModalKeydownListener(): void {
+  if (typeof window === "undefined") {
+    return;
+  }
+  const modalOpen = renamingSessionId.value !== null || exportDialogVisible.value;
+  if (modalOpen && !modalKeydownAttached) {
+    window.addEventListener("keydown", handleModalKeydown);
+    modalKeydownAttached = true;
+  } else if (!modalOpen && modalKeydownAttached) {
+    window.removeEventListener("keydown", handleModalKeydown);
+    modalKeydownAttached = false;
+  }
+}
+
+watch([renamingSessionId, exportDialogVisible], () => syncModalKeydownListener());
+onScopeDispose(() => {
+  if (typeof window !== "undefined" && modalKeydownAttached) {
+    window.removeEventListener("keydown", handleModalKeydown);
+    modalKeydownAttached = false;
+  }
+});
+
 function startRename(session: AgentSession): void {
   renamingSessionId.value = session.session_id;
   renameDraft.value = displaySessionTitle(session);
   renameError.value = "";
+  void focusRenameModalInput();
 }
 
 function cancelRename(): void {
@@ -361,6 +507,7 @@ function cancelRename(): void {
   renamingSessionId.value = null;
   renameDraft.value = "";
   renameError.value = "";
+  restoreFocusAfterModalClose(".rename-session-top-btn");
 }
 
 function handleRenameKeydown(event: Event | KeyboardEvent): void {
@@ -396,6 +543,7 @@ async function confirmRename(): Promise<boolean> {
       renamingSessionId.value = null;
       renameDraft.value = "";
       renameError.value = "";
+      restoreFocusAfterModalClose(".rename-session-top-btn");
       return true;
     }
     renameError.value = "标题保存失败，请稍后重试";
@@ -471,15 +619,19 @@ function openExportDialog(): void {
     return;
   }
   exportDialogVisible.value = true;
+  void focusExportModalCancel();
 }
 
 function closeExportDialog(): void {
   exportDialogVisible.value = false;
+  restoreFocusAfterModalClose(".export-chat-btn");
 }
 
-function confirmExportDownload(): void {
+async function confirmExportDownload(): Promise<void> {
   exportCurrentSessionMarkdown();
   exportDialogVisible.value = false;
+  restoreFocusAfterModalClose(".export-chat-btn");
+  await nextTick();
   ElMessage.success("问答记录已导出");
 }
 
@@ -535,6 +687,13 @@ async function handleSubmitDraft(): Promise<void> {
 
 async function handleRetryLastRequest(): Promise<void> {
   await retryLastRequest();
+  if (awaitingReply.value) {
+    await scrollChatToBottom();
+  }
+}
+
+async function handleSendCurrentInsteadOfRetry(): Promise<void> {
+  await sendEditedDraftInsteadOfRetry();
   if (awaitingReply.value) {
     await scrollChatToBottom();
   }
@@ -847,6 +1006,12 @@ onMounted(() => {
                 <p v-if="errorNotice.kind === 'budget'" class="chat-banner-hint">
                   可在额度恢复后重新发送，页面不会自动重试。
                 </p>
+                <p v-if="showRetryDraftChoice" class="chat-banner-hint retry-draft-hint">
+                  输入框已有新草稿：重发上次提问成功后仍会为您保留当前草稿，也可改发当前输入。
+                  <span v-if="retryPendingPreview" class="retry-pending-preview"
+                    >上次提问：{{ retryPendingPreview }}</span
+                  >
+                </p>
                 <div class="chat-banner-actions">
                   <ElButton
                     v-if="
@@ -860,6 +1025,15 @@ onMounted(() => {
                   >
                     重试上次提问
                   </ElButton>
+                  <button
+                    v-if="showRetryDraftChoice"
+                    type="button"
+                    class="send-current-draft-btn"
+                    :disabled="sending"
+                    @click="handleSendCurrentInsteadOfRetry"
+                  >
+                    发送当前输入的新草稿
+                  </button>
                   <ElButton
                     v-if="errorNotice.kind === 'idempotency'"
                     link
@@ -877,7 +1051,9 @@ onMounted(() => {
                     重新获取状态
                   </ElButton>
                   <ElButton
-                    v-if="errorNotice.kind === 'budget' || errorNotice.kind === 'conflict'"
+                    v-if="
+                      errorNotice.kind === 'budget' || errorNotice.kind === 'conflict' || errorNotice.kind === 'network'
+                    "
                     link
                     type="primary"
                     size="small"
@@ -1122,7 +1298,13 @@ onMounted(() => {
     />
 
     <div v-if="renamingSessionId !== null" class="chat-modal-backdrop rename-modal-backdrop" @click.self="cancelRename">
-      <section class="chat-modal-card" role="dialog" aria-modal="true" aria-labelledby="rename-modal-title">
+      <section
+        ref="renameModalRef"
+        class="chat-modal-card"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="rename-modal-title"
+      >
         <h3 id="rename-modal-title" class="modal-title">重命名对话</h3>
         <p class="modal-desc">为这段对话设置一个便于查找的名称，保存后将同步到服务端。</p>
         <ElInput
@@ -1150,6 +1332,7 @@ onMounted(() => {
 
     <div v-if="exportDialogVisible" class="chat-modal-backdrop export-modal-backdrop" @click.self="closeExportDialog">
       <section
+        ref="exportModalRef"
         class="chat-modal-card export-modal"
         role="dialog"
         aria-modal="true"
@@ -1947,6 +2130,45 @@ onMounted(() => {
   gap: 8px;
 }
 
+.ai-assistant-root-scope .retry-draft-hint {
+  color: var(--hl-text-secondary);
+}
+
+.ai-assistant-root-scope .retry-pending-preview {
+  display: inline-block;
+  margin-left: 4px;
+  color: var(--hl-muted-strong);
+}
+
+.ai-assistant-root-scope .send-current-draft-btn {
+  height: 24px;
+  padding: 0 10px;
+  color: var(--hl-primary);
+  background: var(--hl-card-bg);
+  border: 1px solid var(--hl-primary);
+  border-radius: 6px;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ai-assistant-root-scope .send-current-draft-btn:hover:not(:disabled) {
+  background: var(--hl-primary-soft);
+}
+
+.ai-assistant-root-scope .send-current-draft-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ai-assistant-root-scope .send-current-draft-btn:focus-visible {
+  outline-color: var(--hl-primary);
+}
+
 .ai-assistant-root-scope .chat-loading-state {
   padding: 36px 16px;
   color: var(--hl-muted);
@@ -2214,7 +2436,7 @@ onMounted(() => {
 .ai-assistant-root-scope .chat-modal-backdrop {
   position: fixed;
   inset: 0;
-  z-index: 3000;
+  z-index: 1800;
   display: flex;
   align-items: center;
   justify-content: center;

@@ -633,6 +633,144 @@ describe("useChatSession", () => {
     expect(chat.currentSession.value?.title).toBe("旧标题");
   });
 
+  it("unlocks input when refreshCurrent fails and can recover on a later refresh", async () => {
+    const activeSession = makeSession({ session_id: 10, status: "active", phase: "generating", progress: 0.4 });
+    const userMessage = makeMessage({ message_id: 1, sequence: 1, sender: "user", content: "等待回复" });
+    const agentMessage = makeMessage({
+      message_id: 2,
+      sequence: 2,
+      sender: "agent",
+      content: "最终回答",
+      created_at: "2026-12-27T10:00:05Z",
+    });
+    vi.mocked(agentApi.getSession).mockResolvedValue(activeSession);
+    vi.mocked(agentApi.listMessages).mockResolvedValue(makePage([userMessage], 200));
+
+    const chat = createChat();
+    await chat.selectSession(10);
+    await flushAsync();
+    expect(chat.awaitingReply.value).toBe(true);
+    expect(chat.inputLocked.value).toBe(true);
+
+    vi.mocked(agentApi.getSession).mockRejectedValueOnce(
+      new ApiError({ status: 500, code: 50000, message: "服务异常" }),
+    );
+    await chat.refreshCurrent();
+    await flushAsync();
+
+    expect(chat.awaitingReply.value).toBe(false);
+    expect(chat.sending.value).toBe(false);
+    expect(chat.inputLocked.value).toBe(false);
+    expect(chat.errorNotice.value?.kind).toBe("network");
+    expect(chat.errorNotice.value?.message).toBe("未能获取最新进度，您可以重新获取状态或继续输入提问");
+    chat.draft.value = "继续输入";
+    expect(chat.canSubmit.value).toBe(true);
+
+    vi.mocked(agentApi.getSession).mockResolvedValue(
+      makeSession({ session_id: 10, status: "completed", phase: "completed", progress: 1 }),
+    );
+    vi.mocked(agentApi.listMessages).mockResolvedValue(makePage([userMessage, agentMessage], 200));
+    await chat.refreshCurrent();
+    await flushAsync();
+
+    expect(chat.currentSession.value?.status).toBe("completed");
+    expect(chat.awaitingReply.value).toBe(false);
+    expect(chat.errorNotice.value).toBeNull();
+  });
+
+  it("keeps an edited draft when retrying the previous message and reports preservation", async () => {
+    const completed = makeSession({ session_id: 10, status: "completed", phase: "completed", progress: 1 });
+    const oldUser = makeMessage({ message_id: 1, sequence: 1, sender: "user", content: "旧问题" });
+    const oldAgent = makeMessage({
+      message_id: 2,
+      sequence: 2,
+      sender: "agent",
+      content: "旧回答",
+      created_at: "2026-12-27T10:00:05Z",
+    });
+    const newUser = makeMessage({ message_id: 3, sequence: 3, sender: "user", content: "旧问题" });
+    vi.mocked(agentApi.getSession).mockResolvedValue(completed);
+    vi.mocked(agentApi.listMessages).mockResolvedValue(makePage([oldUser, oldAgent], 200));
+
+    const chat = createChat();
+    await chat.selectSession(10);
+    await flushAsync();
+    chat.draft.value = "旧问题";
+    vi.mocked(agentApi.sendMessage).mockRejectedValueOnce(new Error("网络错误"));
+    await chat.submitDraft();
+    await flushAsync();
+    expect(chat.retryableRequest.value?.message).toBe("旧问题");
+
+    chat.draft.value = "新草稿";
+    expect(chat.retryPendingPreview.value).toBe("旧问题");
+    vi.mocked(agentApi.sendMessage).mockResolvedValueOnce({
+      message: newUser,
+      session: makeSession({ session_id: 10, status: "active" }),
+    });
+    vi.mocked(agentApi.listMessages).mockResolvedValue(makePage([oldUser, oldAgent, newUser], 200));
+    await chat.retryLastRequest();
+    await flushAsync();
+
+    expect(agentApi.sendMessage).toHaveBeenCalledTimes(2);
+    expect(vi.mocked(agentApi.sendMessage).mock.calls[1][1]).toEqual({ message: "旧问题" });
+    expect(vi.mocked(agentApi.sendMessage).mock.calls[1][2]?.idempotencyKey).toBe(
+      vi.mocked(agentApi.sendMessage).mock.calls[0][2]?.idempotencyKey,
+    );
+    expect(chat.draft.value).toBe("新草稿");
+    expect(chat.infoNotice.value).toBe("上次提问已重新发送，您的新草稿已为您保留");
+    expect(chat.retryPendingPreview.value).toBeNull();
+  });
+
+  it("sends the edited draft with a new idempotency key instead of retrying the stale create", async () => {
+    vi.mocked(agentApi.createSession).mockRejectedValueOnce(new Error("网络错误"));
+
+    const chat = createChat();
+    chat.draft.value = "旧问题";
+    await chat.submitDraft();
+    await flushAsync();
+    expect(chat.retryableRequest.value?.scope).toBe("create");
+    const oldKey = vi.mocked(agentApi.createSession).mock.calls[0][1]?.idempotencyKey;
+    expect(oldKey).toBeTruthy();
+
+    chat.draft.value = "新草稿";
+    vi.mocked(agentApi.createSession).mockResolvedValueOnce(makeSession({ session_id: 88, status: "active" }));
+    vi.mocked(agentApi.listMessages).mockResolvedValue(
+      makePage([makeMessage({ session_id: 88, message_id: 1, sequence: 1, sender: "user", content: "新草稿" })], 200),
+    );
+    await chat.sendEditedDraftInsteadOfRetry();
+    await flushAsync();
+
+    expect(agentApi.createSession).toHaveBeenCalledTimes(2);
+    const [payload, options] = vi.mocked(agentApi.createSession).mock.calls[1];
+    expect(payload).toEqual({ session_type: "chat", message: "新草稿" });
+    expect(options?.idempotencyKey).toBeTruthy();
+    expect(options?.idempotencyKey).not.toBe(oldKey);
+    expect(chat.retryableRequest.value).toBeNull();
+    expect(chat.currentSession.value?.session_id).toBe(88);
+    expect(chat.draft.value).toBe("");
+  });
+
+  it("falls back to polling when the Websocket ticket request hangs past 5 seconds", async () => {
+    vi.mocked(wsApi.createTicket).mockImplementation(() => new Promise(() => {}));
+    vi.mocked(agentApi.createSession).mockResolvedValue(makeSession({ session_id: 10, status: "active" }));
+    vi.mocked(agentApi.listMessages).mockResolvedValue(
+      makePage([makeMessage({ message_id: 1, sequence: 1, sender: "user", content: "问题" })], 200),
+    );
+    const chat = createChat({ pollIntervalMs: 2000 });
+    chat.draft.value = "问题";
+    await chat.submitDraft();
+    await flushAsync();
+    expect(chat.awaitingReply.value).toBe(true);
+    expect(FakeWebSocket.instances).toHaveLength(0);
+
+    await flushAsync(5000);
+    await flushAsync(0);
+
+    expect(chat.transport.value).toBe("polling");
+    expect(chat.transportHint.value).toContain("定时同步会话状态");
+    expect(vi.mocked(agentApi.getSession).mock.calls.length).toBeGreaterThan(0);
+  });
+
   it("ignores stale selectSession responses and cleans up on stop", async () => {
     let resolveSlow: ((session: AgentSession) => void) | null = null;
     vi.mocked(agentApi.getSession).mockImplementation((sessionId: number) => {
