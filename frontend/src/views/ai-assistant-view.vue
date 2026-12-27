@@ -1,15 +1,14 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, ref, watch } from "vue";
-import { ElAlert, ElButton, ElInput, ElPagination, ElTag } from "element-plus";
+import { ElAlert, ElButton, ElInput, ElMessage, ElPagination, ElTag } from "element-plus";
 
 import { useChatSession, type ChatErrorKind } from "../composables/useChatSession";
 import { useAuthStore } from "../stores/auth";
-import type { AgentSession, AgentToolCall } from "../api/types";
+import type { AgentMessage, AgentSession, AgentToolCall } from "../api/types";
 import {
   buildSessionMarkdownExport,
   cleanSessionCustomTitle,
   deriveSessionSummaryTitle,
-  displaySessionTitle,
   getChatSessionStatusMeta,
   groupChatTurns,
   isSearchDegraded,
@@ -64,6 +63,38 @@ const promptPlaybooks: PromptPlaybookTemplate[] = [
   },
 ];
 
+const MEANINGLESS_SESSION_PREVIEWS = new Set([
+  "已完成",
+  "进行中",
+  "已失败",
+  "失败",
+  "排队中",
+  "处理中",
+  "成功",
+  "完成",
+  "等待中",
+]);
+
+const sessionFirstAskTitles = ref<Record<number, string>>({});
+
+function displaySessionTitle(session: AgentSession): string {
+  if (typeof session.title === "string" && session.title.trim().length > 0) {
+    return session.title;
+  }
+  const cachedFirstAskTitle = sessionFirstAskTitles.value[session.session_id];
+  if (typeof cachedFirstAskTitle === "string" && cachedFirstAskTitle.trim().length > 0) {
+    return cachedFirstAskTitle;
+  }
+  const preview = (session.last_message_preview ?? "").trim();
+  if (preview && !MEANINGLESS_SESSION_PREVIEWS.has(preview)) {
+    const derived = deriveSessionSummaryTitle(preview);
+    if (derived) {
+      return derived;
+    }
+  }
+  return `历史对话 · 编号 ${session.session_id}`;
+}
+
 const auth = useAuthStore();
 const {
   sessions,
@@ -109,6 +140,7 @@ const renamingSessionId = ref<number | null>(null);
 const renameDraft = ref("");
 const renameSaving = ref(false);
 const renameError = ref("");
+const exportDialogVisible = ref(false);
 
 const role = computed(() => auth.user?.role ?? null);
 const presets = computed(() => (role.value === "buyer" ? buyerPresets : defaultPresets));
@@ -173,10 +205,10 @@ const pendingTools = computed<AgentToolCall[]>(() => [
   ...grouped.value.orphanToolCalls,
 ]);
 
-const citationTitlesForExport = computed<string[]>(() => {
+function collectCitationTitles(calls: AgentToolCall[]): string[] {
   const seen = new Set<string>();
   const titles: string[] = [];
-  for (const call of toolCalls.value) {
+  for (const call of calls) {
     if (call.tool_name !== "search_knowledge" || call.status !== "success") {
       continue;
     }
@@ -193,7 +225,28 @@ const citationTitlesForExport = computed<string[]>(() => {
     }
   }
   return titles;
+}
+
+const citationTitlesForExport = computed<string[]>(() => collectCitationTitles(toolCalls.value));
+const uniqueCitationTitleCount = computed(() => citationTitlesForExport.value.length);
+
+function buildExportFilename(sessionTitle: string): string {
+  const safeFilename = sessionTitle.replace(/[\\/:*?"<>|]/g, "-").trim() || "chat-session";
+  return `${safeFilename}-对话记录.md`;
+}
+
+const exportSessionTitle = computed(() => {
+  if (currentSession.value) {
+    return displaySessionTitle(currentSession.value);
+  }
+  return (
+    deriveSessionSummaryTitle(
+      messages.value.find((message) => message.sender === "user")?.content ?? messages.value[0]?.content ?? "",
+    ) || "新对话"
+  );
 });
+const previewExportFilename = computed(() => buildExportFilename(exportSessionTitle.value));
+const sessionPageCount = computed(() => Math.max(1, Math.ceil(sessionsTotal.value / Math.max(1, sessionsPageSize))));
 
 const richBlocksByMessageId = computed(() => {
   const blocksByMessageId = new Map<number, ReturnType<typeof parseChatRichBlocks>>();
@@ -269,6 +322,30 @@ async function focusChatInput(): Promise<void> {
 function applyPlaybook(prompt: string): void {
   draft.value = prompt;
   void focusChatInput();
+}
+
+function cacheFirstAskTitle(sessionId: number, list: AgentMessage[]): void {
+  const listSession = sessions.value.find((item) => item.session_id === sessionId);
+  const activeSession = currentSession.value?.session_id === sessionId ? currentSession.value : null;
+  const hasServerTitle = [listSession, activeSession].some(
+    (item) => item !== null && item !== undefined && typeof item.title === "string" && item.title.trim().length > 0,
+  );
+  if (hasServerTitle || sessionsFirstAskTitlePresent(sessionId)) {
+    return;
+  }
+  const firstUserMessage = list.find((message) => message.sender === "user" && message.content.trim().length > 0);
+  if (!firstUserMessage) {
+    return;
+  }
+  const derived = deriveSessionSummaryTitle(firstUserMessage.content);
+  if (!derived) {
+    return;
+  }
+  sessionFirstAskTitles.value = { ...sessionFirstAskTitles.value, [sessionId]: derived };
+}
+
+function sessionsFirstAskTitlePresent(sessionId: number): boolean {
+  return (sessionFirstAskTitles.value[sessionId] ?? "").trim().length > 0;
 }
 
 function startRename(session: AgentSession): void {
@@ -349,11 +426,7 @@ function exportCurrentSessionMarkdown(): void {
   if (messages.value.length === 0) {
     return;
   }
-  const sessionTitle = currentSession.value
-    ? displaySessionTitle(currentSession.value)
-    : deriveSessionSummaryTitle(
-        messages.value.find((message) => message.sender === "user")?.content ?? messages.value[0]?.content ?? "",
-      ) || "新对话";
+  const sessionTitle = exportSessionTitle.value;
   const markdown = buildSessionMarkdownExport({
     sessionTitle,
     messages: messages.value.map((message) => ({
@@ -363,7 +436,7 @@ function exportCurrentSessionMarkdown(): void {
     })),
     citationTitles: citationTitlesForExport.value,
   });
-  const safeFilename = sessionTitle.replace(/[\\/:*?"<>|]/g, "-").trim() || "chat-session";
+  const filename = previewExportFilename.value;
   let objectUrl: string | null = null;
   let anchor: HTMLAnchorElement | null = null;
   try {
@@ -371,7 +444,7 @@ function exportCurrentSessionMarkdown(): void {
     objectUrl = URL.createObjectURL(blob);
     anchor = document.createElement("a");
     anchor.href = objectUrl;
-    anchor.download = `${safeFilename}.md`;
+    anchor.download = filename;
     anchor.style.display = "none";
     document.body.appendChild(anchor);
     anchor.click();
@@ -391,6 +464,23 @@ function exportCurrentSessionMarkdown(): void {
       }
     }
   }
+}
+
+function openExportDialog(): void {
+  if (messages.value.length === 0) {
+    return;
+  }
+  exportDialogVisible.value = true;
+}
+
+function closeExportDialog(): void {
+  exportDialogVisible.value = false;
+}
+
+function confirmExportDownload(): void {
+  exportCurrentSessionMarkdown();
+  exportDialogVisible.value = false;
+  ElMessage.success("问答记录已导出");
 }
 
 function openDoc(chunkId: number): void {
@@ -428,6 +518,7 @@ async function handleSelectSession(sessionId: number): Promise<void> {
     return;
   }
   if (currentSession.value?.session_id === sessionId) {
+    cacheFirstAskTitle(sessionId, messages.value);
     await scrollChatToBottom();
   }
 }
@@ -475,6 +566,13 @@ watch(
   },
 );
 
+watch(messages, (list) => {
+  const session = currentSession.value;
+  if (session) {
+    cacheFirstAskTitle(session.session_id, list);
+  }
+});
+
 watch(infoNotice, (value) => {
   if (value === "已为您另启新对话继续追问，原对话记录已保留" && !docDrawerVisible.value) {
     politeAnnouncement.value = "已另启新对话，可继续追问。";
@@ -515,7 +613,6 @@ onMounted(() => {
             <AppIcon name="plus" :size="15" />
             <span>新建对话</span>
           </span>
-          <span class="kbd" aria-hidden="true">+</span>
         </button>
 
         <div class="sidebar-toolbar">
@@ -554,37 +651,26 @@ onMounted(() => {
             </button>
             <button
               type="button"
-              class="session-rename-btn"
+              class="session-rename-icon-btn"
               aria-label="重命名会话"
-              title="重命名会话"
+              title="重命名对话"
               @click.stop="startRename(item)"
             >
-              重命名
+              <svg
+                viewBox="0 0 16 16"
+                width="12"
+                height="12"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M11 2.5l2.5 2.5L6 12.5H3.5V10z" />
+                <path d="M9.5 4l2.5 2.5" />
+              </svg>
             </button>
-            <div v-if="renamingSessionId === item.session_id" class="session-rename-editor" @click.stop>
-              <ElInput
-                v-model="renameDraft"
-                size="small"
-                maxlength="60"
-                class="session-rename-input"
-                aria-label="会话标题"
-                @keydown="handleRenameKeydown"
-              />
-              <div class="session-rename-actions">
-                <button
-                  type="button"
-                  class="rename-confirm-btn"
-                  :disabled="renameSaving || !renameDraft.trim()"
-                  @click="confirmRename"
-                >
-                  保存
-                </button>
-                <button type="button" class="rename-cancel-btn" :disabled="renameSaving" @click="cancelRename">
-                  取消
-                </button>
-              </div>
-              <p v-if="renameError" class="rename-error-text" role="alert">{{ renameError }}</p>
-            </div>
           </div>
         </div>
 
@@ -593,8 +679,11 @@ onMounted(() => {
           <p class="session-empty-hint">发送第一个问题后，对话记录会保存在这里。</p>
         </div>
 
-        <div v-if="sessionsTotal > 0" class="session-pagination">
-          <span class="session-page-indicator tabular-nums">第 {{ sessionsPage }} 页</span>
+        <p v-if="sessionsTotal > 0 && sessionsTotal <= sessionsPageSize" class="session-total-note">
+          共 {{ sessionsTotal }} 条会话，已显示全部
+        </p>
+        <div v-else-if="sessionsTotal > sessionsPageSize" class="session-pagination">
+          <span class="session-page-indicator tabular-nums">第 {{ sessionsPage }} / {{ sessionPageCount }} 页</span>
           <ElPagination
             size="small"
             layout="prev, next"
@@ -723,11 +812,19 @@ onMounted(() => {
                 <span class="tabular-nums">{{ sessionStatsText }}</span>
               </div>
               <button
+                v-if="currentSession"
+                type="button"
+                class="rename-session-top-btn"
+                @click="startRename(currentSession)"
+              >
+                重命名
+              </button>
+              <button
                 v-if="currentSession || messages.length > 0"
                 type="button"
                 class="export-chat-btn"
                 :disabled="messages.length === 0"
-                @click="exportCurrentSessionMarkdown"
+                @click="openExportDialog"
               >
                 导出问答
               </button>
@@ -1023,6 +1120,57 @@ onMounted(() => {
       :chunk-id="drawerChunkId"
       @update:model-value="docDrawerVisible = $event"
     />
+
+    <div v-if="renamingSessionId !== null" class="chat-modal-backdrop rename-modal-backdrop" @click.self="cancelRename">
+      <section class="chat-modal-card" role="dialog" aria-modal="true" aria-labelledby="rename-modal-title">
+        <h3 id="rename-modal-title" class="modal-title">重命名对话</h3>
+        <p class="modal-desc">为这段对话设置一个便于查找的名称，保存后将同步到服务端。</p>
+        <ElInput
+          v-model="renameDraft"
+          size="default"
+          maxlength="60"
+          class="session-rename-input"
+          aria-label="会话标题"
+          @keydown="handleRenameKeydown"
+        />
+        <p v-if="renameError" class="rename-error-text" role="alert">{{ renameError }}</p>
+        <div class="modal-actions">
+          <button type="button" class="rename-cancel-btn" :disabled="renameSaving" @click="cancelRename">取消</button>
+          <button
+            type="button"
+            class="rename-confirm-btn"
+            :disabled="renameSaving || !renameDraft.trim()"
+            @click="confirmRename"
+          >
+            {{ renameSaving ? "保存中…" : "保存" }}
+          </button>
+        </div>
+      </section>
+    </div>
+
+    <div v-if="exportDialogVisible" class="chat-modal-backdrop export-modal-backdrop" @click.self="closeExportDialog">
+      <section
+        class="chat-modal-card export-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="export-modal-title"
+      >
+        <h3 id="export-modal-title" class="modal-title">导出问答记录</h3>
+        <p class="modal-desc">
+          将把当前对话的提问、回答与引用来源汇总整理为 Markdown 文档，仅下载保存到您的本机设备，不会修改对话内容。
+        </p>
+        <ul class="export-summary-list">
+          <li>导出格式：Markdown（.md）</li>
+          <li>消息条数：{{ messages.length }} 条</li>
+          <li>引用来源：{{ uniqueCitationTitleCount }} 条</li>
+        </ul>
+        <p class="export-filename-preview">预计文件名：{{ previewExportFilename }}</p>
+        <div class="modal-actions">
+          <button type="button" class="export-cancel-btn" @click="closeExportDialog">取消</button>
+          <button type="button" class="export-confirm-btn" @click="confirmExportDownload">确认导出</button>
+        </div>
+      </section>
+    </div>
   </div>
 </template>
 
@@ -1041,7 +1189,7 @@ onMounted(() => {
   display: grid;
   grid-template-columns: 272px minmax(0, 1fr);
   gap: 22px;
-  align-items: start;
+  align-items: stretch;
 }
 
 .ai-assistant-root-scope .side-panel {
@@ -1060,7 +1208,7 @@ onMounted(() => {
   width: 100%;
   height: 40px;
   align-items: center;
-  justify-content: space-between;
+  justify-content: center;
   padding: 0 14px;
   color: #fff;
   background: var(--hl-primary);
@@ -1082,13 +1230,6 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-}
-
-.ai-assistant-root-scope .btn-new .kbd {
-  font-family: Consolas, "JetBrains Mono", monospace;
-  font-size: 11px;
-  font-weight: 400;
-  opacity: 0.65;
 }
 
 .ai-assistant-root-scope .sidebar-toolbar {
@@ -1123,113 +1264,57 @@ onMounted(() => {
 
 .ai-assistant-root-scope .session-list {
   display: flex;
-  min-height: 160px;
-  max-height: calc(100vh - 340px);
-  flex: 1;
+  min-height: 0;
+  max-height: none;
+  flex: 1 1 0;
   flex-direction: column;
   gap: 8px;
   overflow-y: auto;
+  padding-right: 3px;
 }
 
 .ai-assistant-root-scope .session-item-row {
-  display: grid;
-  grid-template-columns: minmax(0, 1fr) auto;
-  gap: 6px;
-  align-items: start;
+  position: relative;
+  display: block;
 }
 
 .ai-assistant-root-scope .session-item-row .session-item {
+  width: 100%;
   min-width: 0;
 }
 
-.ai-assistant-root-scope .session-rename-btn {
-  height: 28px;
-  padding: 0 8px;
-  color: var(--hl-text-secondary);
-  background: var(--hl-card-bg);
-  border: 1px solid var(--hl-border);
+.ai-assistant-root-scope .session-rename-icon-btn {
+  position: absolute;
+  top: 7px;
+  right: 7px;
+  display: inline-flex;
+  width: 24px;
+  height: 24px;
+  align-items: center;
+  justify-content: center;
+  padding: 0;
+  color: var(--hl-muted-strong);
+  background: transparent;
+  border: 0;
   border-radius: 6px;
-  outline: 2px solid transparent;
-  outline-offset: 2px;
-  font-family: inherit;
-  font-size: 11.5px;
-  line-height: 1;
-  white-space: nowrap;
+  opacity: 0;
   cursor: pointer;
   transition:
+    opacity 160ms ease,
     background-color 160ms ease,
-    border-color 160ms ease,
     color 160ms ease;
 }
 
-.ai-assistant-root-scope .session-rename-btn:hover {
+.ai-assistant-root-scope .session-item-row:hover .session-rename-icon-btn,
+.ai-assistant-root-scope .session-rename-icon-btn:focus-visible {
+  opacity: 1;
   color: var(--hl-primary);
   background: var(--hl-primary-soft);
-  border-color: var(--hl-primary);
 }
 
-.ai-assistant-root-scope .session-rename-btn:focus-visible {
-  outline-color: var(--hl-primary);
-}
-
-.ai-assistant-root-scope .session-rename-editor {
-  display: flex;
-  grid-column: 1 / -1;
-  flex-direction: column;
-  gap: 6px;
-  padding: 8px;
-  background: var(--hl-paper-soft);
-  border: 1px solid var(--hl-primary);
-  border-radius: 8px;
-}
-
-.ai-assistant-root-scope .session-rename-actions {
-  display: flex;
-  justify-content: flex-end;
-  gap: 6px;
-}
-
-.ai-assistant-root-scope .rename-confirm-btn,
-.ai-assistant-root-scope .rename-cancel-btn {
-  height: 24px;
-  padding: 0 10px;
-  border-radius: 6px;
-  outline: 2px solid transparent;
+.ai-assistant-root-scope .session-rename-icon-btn:focus-visible {
+  outline: 2px solid var(--hl-primary);
   outline-offset: 2px;
-  font-family: inherit;
-  font-size: 11.5px;
-  font-weight: 600;
-  line-height: 1;
-  cursor: pointer;
-}
-
-.ai-assistant-root-scope .rename-confirm-btn {
-  color: #fff;
-  background: var(--hl-primary);
-  border: 1px solid var(--hl-primary);
-}
-
-.ai-assistant-root-scope .rename-confirm-btn:disabled {
-  opacity: 0.55;
-  cursor: not-allowed;
-}
-
-.ai-assistant-root-scope .rename-cancel-btn {
-  color: var(--hl-text-secondary);
-  background: var(--hl-card-bg);
-  border: 1px solid var(--hl-border);
-}
-
-.ai-assistant-root-scope .rename-confirm-btn:focus-visible,
-.ai-assistant-root-scope .rename-cancel-btn:focus-visible {
-  outline-color: var(--hl-primary);
-}
-
-.ai-assistant-root-scope .rename-error-text {
-  margin: 0;
-  color: var(--hl-danger);
-  font-size: 12px;
-  line-height: 1.5;
 }
 
 .ai-assistant-root-scope .session-item {
@@ -1241,8 +1326,7 @@ onMounted(() => {
   color: var(--hl-text);
   background: var(--hl-card-bg);
   border: 1px solid var(--hl-border);
-  border-left: 2px solid transparent;
-  border-radius: 4px 8px 8px 4px;
+  border-radius: 8px;
   outline: 2px solid transparent;
   outline-offset: 2px;
   font-family: inherit;
@@ -1263,8 +1347,8 @@ onMounted(() => {
 
 .ai-assistant-root-scope .session-item.active {
   background-color: var(--hl-primary-soft);
-  border-color: var(--hl-primary);
-  border-left-color: var(--hl-vermilion);
+  border-color: var(--hl-border);
+  box-shadow: inset 2px 0 0 var(--hl-vermilion);
   color: var(--hl-text);
 }
 
@@ -1276,6 +1360,7 @@ onMounted(() => {
 .ai-assistant-root-scope .session-item .session-title-text {
   display: block;
   overflow: hidden;
+  padding-right: 22px;
   color: var(--hl-text);
   font-weight: 500;
   line-height: 1.45;
@@ -1289,11 +1374,13 @@ onMounted(() => {
 
 .ai-assistant-root-scope .s-meta {
   display: flex;
+  width: 100%;
   align-items: center;
   justify-content: space-between;
   gap: 8px;
   color: var(--hl-muted-strong);
   font-size: 11px;
+  white-space: nowrap;
 }
 
 .ai-assistant-root-scope .s-time {
@@ -1327,6 +1414,14 @@ onMounted(() => {
   line-height: 1.6;
 }
 
+.ai-assistant-root-scope .session-total-note {
+  margin: 10px 0 0;
+  color: var(--hl-muted-strong);
+  font-size: 12px;
+  line-height: 1.5;
+  text-align: left;
+}
+
 .ai-assistant-root-scope .session-pagination {
   display: flex;
   align-items: center;
@@ -1357,7 +1452,7 @@ onMounted(() => {
   display: flex;
   align-items: center;
   gap: 8px;
-  margin-top: 16px;
+  margin-top: auto;
   padding-top: 12px;
   padding-left: 4px;
   color: var(--hl-text-secondary);
@@ -1762,13 +1857,12 @@ onMounted(() => {
   font-size: 12px;
 }
 
+.ai-assistant-root-scope .rename-session-top-btn,
 .ai-assistant-root-scope .export-chat-btn {
   display: inline-flex;
   height: 28px;
   align-items: center;
   padding: 0 10px;
-  color: var(--hl-primary);
-  background: var(--hl-paper-soft);
   border: 1px solid var(--hl-border);
   border-radius: 7px;
   outline: 2px solid transparent;
@@ -1784,13 +1878,30 @@ onMounted(() => {
     color 160ms ease;
 }
 
-.ai-assistant-root-scope .export-chat-btn:hover:not(:disabled) {
+.ai-assistant-root-scope .rename-session-top-btn {
+  color: var(--hl-text-secondary);
+  background: var(--hl-card-bg);
+}
+
+.ai-assistant-root-scope .rename-session-top-btn:hover {
+  color: var(--hl-primary);
   background: var(--hl-primary-soft);
   border-color: var(--hl-primary);
 }
 
+.ai-assistant-root-scope .rename-session-top-btn:focus-visible,
 .ai-assistant-root-scope .export-chat-btn:focus-visible {
   outline-color: var(--hl-primary);
+}
+
+.ai-assistant-root-scope .export-chat-btn {
+  color: var(--hl-primary);
+  background: var(--hl-paper-soft);
+}
+
+.ai-assistant-root-scope .export-chat-btn:hover:not(:disabled) {
+  background: var(--hl-primary-soft);
+  border-color: var(--hl-primary);
 }
 
 .ai-assistant-root-scope .export-chat-btn:disabled {
@@ -1845,9 +1956,9 @@ onMounted(() => {
 
 .ai-assistant-root-scope .chat-scroll {
   display: flex;
-  min-height: 280px;
-  max-height: 54vh;
-  flex: 1;
+  min-height: 240px;
+  max-height: none;
+  flex: 1 1 0;
   flex-direction: column;
   gap: 18px;
   overflow-y: auto;
@@ -2098,5 +2209,157 @@ onMounted(() => {
   clip-path: inset(50%);
   white-space: nowrap;
   border: 0;
+}
+
+.ai-assistant-root-scope .chat-modal-backdrop {
+  position: fixed;
+  inset: 0;
+  z-index: 3000;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  box-sizing: border-box;
+  padding: 20px;
+  background: rgba(22, 34, 48, 0.34);
+}
+
+.ai-assistant-root-scope .chat-modal-card {
+  box-sizing: border-box;
+  width: 420px;
+  max-width: 100%;
+  padding: 24px;
+  background: var(--hl-card-bg);
+  border: 1px solid var(--hl-border);
+  border-radius: 14px;
+  box-shadow: 0 20px 48px rgba(22, 34, 48, 0.16);
+}
+
+.ai-assistant-root-scope .modal-title {
+  margin: 0 0 8px;
+  color: var(--hl-text);
+  font-family: var(--font-serif);
+  font-size: 18px;
+  font-weight: 700;
+  line-height: 1.4;
+}
+
+.ai-assistant-root-scope .modal-desc {
+  margin: 0 0 16px;
+  color: var(--hl-text-secondary);
+  font-size: 13px;
+  line-height: 1.65;
+}
+
+.ai-assistant-root-scope .chat-modal-card .session-rename-input {
+  width: 100%;
+}
+
+.ai-assistant-root-scope .chat-modal-card .session-rename-input :deep(.el-input__wrapper) {
+  min-height: 40px;
+  padding: 4px 12px;
+  border-radius: 8px;
+  font-size: 14px;
+}
+
+.ai-assistant-root-scope .chat-modal-card .session-rename-input :deep(.el-input__inner) {
+  font-size: 14px;
+  line-height: 1.5;
+}
+
+.ai-assistant-root-scope .rename-error-text {
+  margin: 8px 0 0;
+  color: var(--hl-danger);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.ai-assistant-root-scope .modal-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.ai-assistant-root-scope .rename-confirm-btn,
+.ai-assistant-root-scope .rename-cancel-btn,
+.ai-assistant-root-scope .export-confirm-btn,
+.ai-assistant-root-scope .export-cancel-btn {
+  height: 32px;
+  padding: 0 14px;
+  border-radius: 8px;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  font-family: inherit;
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
+}
+
+.ai-assistant-root-scope .rename-confirm-btn,
+.ai-assistant-root-scope .export-confirm-btn {
+  color: #fff;
+  background: var(--hl-primary);
+  border: 1px solid var(--hl-primary);
+}
+
+.ai-assistant-root-scope .rename-confirm-btn:disabled,
+.ai-assistant-root-scope .export-confirm-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ai-assistant-root-scope .rename-cancel-btn,
+.ai-assistant-root-scope .export-cancel-btn {
+  color: var(--hl-text-secondary);
+  background: var(--hl-card-bg);
+  border: 1px solid var(--hl-border);
+}
+
+.ai-assistant-root-scope .rename-confirm-btn:hover:not(:disabled),
+.ai-assistant-root-scope .export-confirm-btn:hover:not(:disabled) {
+  background: var(--hl-primary-hover);
+  border-color: var(--hl-primary-hover);
+}
+
+.ai-assistant-root-scope .rename-cancel-btn:hover:not(:disabled),
+.ai-assistant-root-scope .export-cancel-btn:hover {
+  color: var(--hl-text);
+  background: var(--hl-bg);
+  border-color: var(--hl-line-strong);
+}
+
+.ai-assistant-root-scope .rename-confirm-btn:focus-visible,
+.ai-assistant-root-scope .rename-cancel-btn:focus-visible,
+.ai-assistant-root-scope .export-confirm-btn:focus-visible,
+.ai-assistant-root-scope .export-cancel-btn:focus-visible {
+  outline-color: var(--hl-primary);
+}
+
+.ai-assistant-root-scope .export-summary-list {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+  margin: 0;
+  padding: 12px 14px;
+  color: var(--hl-text-secondary);
+  background: var(--hl-paper-soft);
+  border: 1px solid var(--hl-border);
+  border-radius: 10px;
+  font-size: 12.5px;
+  line-height: 1.5;
+  list-style: none;
+}
+
+.ai-assistant-root-scope .export-filename-preview {
+  margin: 10px 2px 0;
+  color: var(--hl-muted-strong);
+  font-size: 11.5px;
+  line-height: 1.5;
+  overflow-wrap: anywhere;
 }
 </style>
