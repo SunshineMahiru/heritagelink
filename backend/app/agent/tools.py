@@ -10,7 +10,10 @@ from __future__ import annotations
 import asyncio
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass
-from typing import Any
+from typing import TYPE_CHECKING, Any
+
+if TYPE_CHECKING:
+    from app.agent.usage import ToolUsage
 
 MAX_RETRIES_PER_NODE = 2
 
@@ -33,6 +36,8 @@ class ToolContext:
     role: str
     is_certified: bool = True
     session_id: int | None = None
+    # 本次工具调用内的模型用量台账：由运行时注入，处理器在每次模型返回后记账。
+    usage: ToolUsage | None = None
 
 
 @dataclass(frozen=True)
