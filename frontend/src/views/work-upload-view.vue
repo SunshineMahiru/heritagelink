@@ -229,10 +229,7 @@ async function submitWork(startAnalysis: boolean) {
     <div class="page-header">
       <div>
         <h1 class="page-title">上传作品</h1>
-        <p class="page-desc">
-          请上传 1～9 张作品照片，首张将作为主图用于工艺分析与热力图生成。单张原图不超过 5MB，上传前会自动压缩至 1MB
-          以内。
-        </p>
+        <p class="page-desc">请上传 1～9 张作品照片并补充基础信息；首张将作为主图用于工艺分析与热力图生成。</p>
       </div>
       <el-button @click="router.push({ name: 'works' })">返回作品管理</el-button>
     </div>
@@ -241,7 +238,7 @@ async function submitWork(startAnalysis: boolean) {
       <div class="flex-between mb-16">
         <div>
           <h2 class="card-title">作品照片</h2>
-          <p class="card-subtitle">支持 JPG、PNG、WebP 格式；可通过下方按钮调整顺序与主图，首张即为主图。</p>
+          <p class="card-subtitle">可通过下方按钮调整顺序与主图，首张即为主图。</p>
         </div>
         <span class="muted small">已添加 {{ images.length }} / {{ MAX_IMAGES }} 张</span>
       </div>
@@ -349,9 +346,10 @@ async function submitWork(startAnalysis: boolean) {
               />
             </el-form-item>
             <el-alert
+              class="upload-tip"
               type="info"
               :closable="false"
-              title="仅主图用于工艺识别与热力图分析；保存草稿不会启动分析，点击「保存并提交分析」后才会开始处理。"
+              title="仅主图用于工艺识别与热力图；保存草稿不启动分析，「保存并提交分析」后开始处理。"
             />
           </el-form>
         </div>
@@ -485,5 +483,14 @@ async function submitWork(startAnalysis: boolean) {
 
 .action-row {
   justify-content: flex-end;
+}
+
+.form-help {
+  max-width: 84ch;
+}
+
+.upload-tip :deep(.el-alert__title) {
+  line-height: 1.6;
+  text-wrap: pretty;
 }
 </style>

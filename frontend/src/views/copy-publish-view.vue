@@ -10,7 +10,7 @@ import type { CopyDraft, PublishRecord, WorkDetail } from "../api/types";
 import { useAgentSessionProgress } from "../composables/useAgentSessionProgress";
 import { formatDateTime } from "../utils/format";
 import { copyTextToClipboard, getContentTypeLabel, getDraftStatusLabel, PLATFORM_OPTIONS } from "../utils/publish";
-import { getTaskPhaseLabel } from "../utils/status";
+import { getTaskPhaseLabel, getWorkStatusMeta, PUBLISH_STATUS_META } from "../utils/status";
 
 const route = useRoute();
 const router = useRouter();
@@ -77,6 +77,13 @@ const canUsePublishing = computed(() => {
   }
   return ["matched", "published"].includes(work.value.status);
 });
+
+function publishRecordStatusLabel(record: PublishRecord): string {
+  if (record.platform === "external_manual" && record.status === "approved") {
+    return "已记录，待外部平台发布";
+  }
+  return PUBLISH_STATUS_META[record.status]?.label ?? "—";
+}
 const isDirty = computed(() => {
   if (!selectedDraft.value) {
     return false;
@@ -274,7 +281,9 @@ function stopGeneration() {
       <div>
         <h1 class="page-title">文案确认与发布</h1>
         <p v-if="work" class="page-desc">
-          {{ work.title }} · 状态：<el-tag size="small">{{ work.status }}</el-tag>
+          {{ work.title }} · 状态：<el-tag :type="getWorkStatusMeta(work.status).tagType" size="small">{{
+            getWorkStatusMeta(work.status).label
+          }}</el-tag>
         </p>
       </div>
       <div class="flex-row">
@@ -381,7 +390,7 @@ function stopGeneration() {
                 <strong>{{ getContentTypeLabel(draft.content_type) }}</strong>
                 <el-tag size="small" type="info">v{{ draft.version }}</el-tag>
               </div>
-              <div class="draft-title">{{ draft.title }}</div>
+              <div class="draft-title" :title="draft.title">{{ draft.title }}</div>
               <div class="small muted mt-8">
                 {{ getDraftStatusLabel(draft.status) }} · 来源
                 {{ draft.source === "agent" ? "智能生成" : "手动创建" }} · {{ draft.word_count }} 字
@@ -475,7 +484,7 @@ function stopGeneration() {
           <el-alert
             :type="publishResult.platform === 'heritage_link' ? 'success' : 'info'"
             :closable="false"
-            :title="`发布记录 #${publishResult.publish_record_id} · ${publishResult.platform === 'heritage_link' ? '遗脉平台' : '外部手工'} · 状态 ${publishResult.status}`"
+            :title="`发布记录 #${publishResult.publish_record_id} · ${publishResult.platform === 'heritage_link' ? '遗脉平台' : '外部手工'} · 状态 ${publishRecordStatusLabel(publishResult)}`"
           />
           <template v-if="publishResult.platform === 'external_manual'">
             <p class="small muted mt-8">以下为可直接复制的最终文案（不会自动发布至外部平台）：</p>
@@ -509,7 +518,7 @@ function stopGeneration() {
 
 .draft-cards {
   display: grid;
-  grid-template-columns: repeat(auto-fill, minmax(220px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
   gap: 12px;
 }
 
@@ -529,11 +538,16 @@ function stopGeneration() {
 }
 
 .draft-title {
+  display: -webkit-box;
+  min-height: calc(1.5em * 2);
   margin-top: 8px;
   overflow: hidden;
   font-size: 13px;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  line-height: 1.5;
+  text-overflow: clip;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .edit-panel {

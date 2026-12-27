@@ -14,6 +14,7 @@ import {
   isSearchDegraded,
   parseSearchKnowledgeOutput,
 } from "../utils/chat";
+import { formatDuration } from "../utils/format";
 import { getWorkStatusMeta } from "../utils/status";
 import { getCraftLabel, getSubTypeLabel } from "../utils/taxonomy";
 import AppIcon, { type AppIconName } from "./app-icon.vue";
@@ -121,7 +122,7 @@ function formatWorkPriceRange(min: number | null, max: number | null): string {
           共检索到 {{ searchSummary.total }} 条知识片段
         </span>
         <span class="tool-call-latency">
-          耗时 <span class="tabular-nums">{{ latency.toFixed(2) }} s</span>
+          耗时 <span class="tabular-nums">{{ formatDuration(latency) }}</span>
         </span>
       </div>
     </header>
@@ -155,7 +156,6 @@ function formatWorkPriceRange(min: number | null, max: number | null): string {
                 {{ citationScoreLabel(item.searchMode) }}
                 <strong class="tabular-nums">{{ item.similarity.toFixed(4) }}</strong>
               </span>
-              <span class="ref-score-note">相似度分值仅反映文本相关程度，不作为回答准确性的保证</span>
             </div>
             <div class="ref-foot">
               <div class="ref-ids">
@@ -175,6 +175,12 @@ function formatWorkPriceRange(min: number | null, max: number | null): string {
             </div>
           </section>
         </div>
+        <p
+          v-if="searchSummary.items.some((item) => item.similarity !== null)"
+          class="ref-score-note ref-score-note--global"
+        >
+          相似度分值仅反映文本相关程度，不代表回答准确性的保证。
+        </p>
       </template>
       <p v-else class="tool-call-empty">本次知识检索未命中相关条目，暂无可引用的原文出处。</p>
     </template>
@@ -242,16 +248,16 @@ function formatWorkPriceRange(min: number | null, max: number | null): string {
 
 <style scoped>
 .chat-tool-call-item {
-  margin-top: 8px;
-  padding: 12px 14px;
-  background: var(--hl-paper-soft);
-  border: 1px solid var(--hl-border);
-  border-radius: 8px;
+  margin-top: 14px;
+  padding: 14px 0 0;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--hl-border);
+  border-radius: 0;
 }
 
 .chat-tool-call-item.is-error {
-  background: var(--hl-vermilion-soft);
-  border-color: #e6c8c2;
+  border-top-color: #e6c8c2;
 }
 
 .tool-call-head {
@@ -338,7 +344,7 @@ function formatWorkPriceRange(min: number | null, max: number | null): string {
 
 .citation-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(230px, 1fr));
+  grid-template-columns: repeat(auto-fill, minmax(280px, 1fr));
   gap: 10px;
   margin-top: 10px;
 }
@@ -347,10 +353,10 @@ function formatWorkPriceRange(min: number | null, max: number | null): string {
   display: flex;
   flex-direction: column;
   gap: 6px;
-  padding: 11px 12px;
+  padding: 14px;
   background: var(--hl-card-bg);
   border: 1px solid var(--hl-border);
-  border-radius: 9px;
+  border-radius: 10px;
 }
 
 .ref-top {
@@ -415,8 +421,14 @@ function formatWorkPriceRange(min: number | null, max: number | null): string {
 }
 
 .ref-score-note {
+  margin: 8px 0 0;
   color: var(--hl-muted-strong);
-  font-size: 11px;
+  font-size: 11.5px;
+  line-height: 1.5;
+}
+
+.ref-score-note--global {
+  display: block;
 }
 
 .ref-foot {
@@ -446,15 +458,21 @@ function formatWorkPriceRange(min: number | null, max: number | null): string {
 .work-result-list {
   display: flex;
   flex-direction: column;
-  gap: 8px;
+  gap: 0;
   margin-top: 10px;
 }
 
 .work-result-item {
-  padding: 10px 12px;
-  background: var(--hl-card-bg);
-  border: 1px solid var(--hl-border);
-  border-radius: 8px;
+  padding: 10px 0;
+  background: transparent;
+  border: 0;
+  border-bottom: 1px solid var(--hl-border);
+  border-radius: 0;
+}
+
+.work-result-item:last-child {
+  padding-bottom: 0;
+  border-bottom: 0;
 }
 
 .work-result-head {
