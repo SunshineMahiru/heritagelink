@@ -10,9 +10,11 @@
 
 from __future__ import annotations
 
+import asyncio
 import json
 import uuid
 from collections.abc import Mapping, Sequence
+from contextlib import suppress
 from dataclasses import dataclass, replace
 from decimal import Decimal
 from types import SimpleNamespace
@@ -260,46 +262,54 @@ class MultiProviderGateway:
                 image_count=image_count,
                 price=price,
             )
-        last_error: LLMGatewayError | None = None
-        for provider, gateway in self._entries:
-            try:
-                result = await call(gateway)
-            except LLMGatewayError as exc:
-                last_error = exc
-                status = exc.last_status
-                if status is not None and status not in _PROVIDER_SWITCH_STATUS:
-                    if request_id is not None:
-                        await self._budget.release(request_id)  # type: ignore[union-attr]
-                    raise
-                continue
-            usage = result.usage or {}
-            price = self._price_for(provider, result.model)
-            estimated_cost = price.cost(
-                input_tokens=int(usage.get("prompt_tokens") or input_tokens),
-                output_tokens=int(usage.get("completion_tokens") or max(len(result.content), 1)),
-                cached_input_tokens=int(usage.get("cached_tokens") or 0),
-                image_tokens=0,
-            )
-            result = replace(
-                result,
-                provider=provider.name,
-                estimated_cost=float(estimated_cost),
-                price_version=price.version,
-            )
-            if request_id is not None and self._budget is not None:
-                await self._budget.settle(
-                    request_id,
+        try:
+            last_error: LLMGatewayError | None = None
+            for provider, gateway in self._entries:
+                try:
+                    result = await call(gateway)
+                except LLMGatewayError as exc:
+                    last_error = exc
+                    status = exc.last_status
+                    if status is not None and status not in _PROVIDER_SWITCH_STATUS:
+                        if request_id is not None:
+                            await self._budget.release(request_id)  # type: ignore[union-attr]
+                        raise
+                    continue
+                usage = result.usage or {}
+                price = self._price_for(provider, result.model)
+                estimated_cost = price.cost(
                     input_tokens=int(usage.get("prompt_tokens") or input_tokens),
                     output_tokens=int(usage.get("completion_tokens") or max(len(result.content), 1)),
                     cached_input_tokens=int(usage.get("cached_tokens") or 0),
                     image_tokens=0,
-                    cost=estimated_cost,
                 )
-            return result
-        if request_id is not None:
-            await self._budget.release(request_id)  # type: ignore[union-attr]
-        assert last_error is not None
-        raise last_error
+                result = replace(
+                    result,
+                    provider=provider.name,
+                    estimated_cost=float(estimated_cost),
+                    price_version=price.version,
+                )
+                if request_id is not None and self._budget is not None:
+                    await self._budget.settle(
+                        request_id,
+                        input_tokens=int(usage.get("prompt_tokens") or input_tokens),
+                        output_tokens=int(usage.get("completion_tokens") or max(len(result.content), 1)),
+                        cached_input_tokens=int(usage.get("cached_tokens") or 0),
+                        image_tokens=0,
+                        cost=estimated_cost,
+                    )
+                return result
+            if request_id is not None:
+                await self._budget.release(request_id)  # type: ignore[union-attr]
+            assert last_error is not None
+            raise last_error
+        except BaseException:
+            # 外层工具超时（asyncio.wait_for）会取消 LLM 协程并抛出 CancelledError（BaseException）；
+            # release 在内存与 Redis 实现中均幂等，shield 防止清理过程被再次取消，且不得掩盖原始异常。
+            if request_id is not None and self._budget is not None:
+                with suppress(Exception):
+                    await asyncio.shield(self._budget.release(request_id))
+            raise
 
 
 def _build_price(primary: ProviderConfig, model: str) -> ModelPrice:
