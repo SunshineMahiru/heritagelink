@@ -21,25 +21,69 @@ vi.mock("../api/agent", () => ({
   },
 }));
 
-vi.mock("../composables/useTaskProgress", () => ({
-  useTaskProgress: () => ({
-    state: {
-      status: "",
-      phase: "",
-      progress: 0,
-      currentStep: "",
-      streamText: "",
-      lastSequence: 0,
-      lastEventId: "",
-      transport: "idle",
-      connected: false,
-      degradedReason: "",
-      errorMessage: "",
+vi.mock("../composables/useTaskProgress", async () => {
+  const { reactive } = await import("vue");
+  const { worksApi } = await import("../api/works");
+  return {
+    useTaskProgress: (options: { onCompleted?: () => void; onFailed?: (message: string) => void } = {}) => {
+      const state = reactive({
+        status: "",
+        phase: "",
+        progress: 0,
+        currentStep: "",
+        streamText: "",
+        lastSequence: 0,
+        lastEventId: "",
+        transport: "idle",
+        connected: false,
+        degradedReason: "",
+        errorMessage: "",
+      });
+      let activeTaskId: number | null = null;
+      const start = vi.fn(async (taskId: number) => {
+        activeTaskId = taskId;
+        Object.assign(state, {
+          status: "",
+          phase: "",
+          progress: 0,
+          currentStep: "",
+          streamText: "",
+          errorMessage: "",
+        });
+        try {
+          const snapshot = await worksApi.getAnalysisTask(taskId);
+          Object.assign(state, {
+            status: snapshot.status,
+            phase: snapshot.phase,
+            progress: typeof snapshot.progress === "number" ? snapshot.progress : 0,
+            currentStep: snapshot.current_step ?? "",
+            errorMessage: snapshot.status === "failed" ? (snapshot.error?.message ?? "分析任务失败，请稍后重试。") : "",
+          });
+          if (snapshot.status === "succeeded") {
+            state.status = "completed";
+            state.phase = "completed";
+            state.progress = 1;
+            state.currentStep = "分析完成";
+            options.onCompleted?.();
+          } else if (snapshot.status === "failed") {
+            options.onFailed?.(state.errorMessage);
+          }
+        } catch (error) {
+          state.status = "failed";
+          state.phase = "failed";
+          state.errorMessage = error instanceof Error ? error.message : "分析任务失败，请稍后重试。";
+          options.onFailed?.(state.errorMessage);
+        }
+      });
+      const retry = vi.fn(async () => {
+        if (activeTaskId !== null) {
+          await start(activeTaskId);
+        }
+      });
+      return { state, start, retry, pollOnce: retry };
     },
-    start: vi.fn(),
-    pollOnce: vi.fn(),
-  }),
-}));
+  };
+});
 
 import { agentApi } from "../api/agent";
 import { worksApi } from "../api/works";
@@ -149,9 +193,9 @@ function makeAgentSession(): AgentSession {
 
 const wrappers: VueWrapper[] = [];
 
-async function mountReport() {
+async function mountReport(path = "/works/1/report") {
   const router = createRouter({ history: createMemoryHistory(), routes });
-  await router.push("/works/1/report");
+  await router.push(path);
   await router.isReady();
   const wrapper = mount(AnalysisReportView, {
     global: {
@@ -285,10 +329,10 @@ describe("analysis-report-view", () => {
         vl_review: {
           is_degraded: false,
           dimensions: {
-            craft_completeness: { score: 4, reason: reasons[0] },
-            pattern_standard: { score: 4, reason: reasons[1] },
-            color_harmony: { score: 5, reason: reasons[2] },
-            form_composition: { score: 4, reason: reasons[3] },
+            craftsmanship: { score: 4, reason: reasons[0] },
+            design: { score: 4, reason: reasons[1] },
+            material: { score: 5, reason: reasons[2] },
+            technique: { score: 4, reason: reasons[3] },
             innovation: { score: 3, reason: reasons[4] },
           },
         },
@@ -300,11 +344,13 @@ describe("analysis-report-view", () => {
     for (const reason of reasons) {
       expect(text).toContain(reason);
     }
-    for (const label of ["工艺完成度", "纹样/针法规范性", "配色", "器型/构图", "创新性"]) {
+    for (const label of ["工艺水准", "设计表现", "材质呈现", "技法运用", "创新表现"]) {
       expect(text).toContain(label);
     }
     expect(wrapper.find('[data-testid="vl-dimension-details"]').exists()).toBe(true);
     expect(wrapper.findAll(".vl-detail-item")).toHaveLength(5);
+    expect(text).not.toContain("VL 评价已降级");
+    expect(text).toContain("VL 评价正常");
     expect(text).toContain("来源：视觉分类模型预测结果");
     expect(text).toContain("来源：风格分类模型概率输出（仅列模型识别显著风格）");
     expect(text).toContain("来源：视觉分类模型的复杂度预测输出");
@@ -338,5 +384,83 @@ describe("analysis-report-view", () => {
     expect(text.toLowerCase()).not.toContain("unknown");
     expect(text).toContain("extra_encoder");
     expect(text).toContain("v2");
+  });
+
+  it("renders em dash safely when sub type prediction and confidence are null", async () => {
+    vi.mocked(worksApi.getAnalysisTask).mockResolvedValue(makeTask());
+    vi.mocked(agentApi.getSession).mockResolvedValue(makeAgentSession());
+    vi.mocked(worksApi.getAnalysisResult).mockResolvedValue(makeResult({ sub_type_pred: null, sub_confidence: null }));
+
+    const wrapper = await mountReport();
+    const text = wrapper.text();
+
+    expect(text).toContain("图像分类模型识别");
+    expect(text).toContain("子类");
+    expect(text).toContain("—");
+    expect(text).toContain("置信度 —");
+  });
+
+  it("retries task progress after failure instead of no-op polling", async () => {
+    vi.mocked(worksApi.getWork).mockResolvedValue(makeWork());
+    vi.mocked(worksApi.getAnalysisResult).mockResolvedValue(makeResult({ task_id: null }));
+    vi.mocked(worksApi.getAnalysisTask).mockRejectedValueOnce(new Error("网络异常")).mockResolvedValueOnce(makeTask());
+
+    const wrapper = await mountReport("/works/1/report?taskId=42");
+    expect(worksApi.getAnalysisTask).toHaveBeenCalledTimes(1);
+    expect(wrapper.text()).toContain("网络异常");
+    const retryButton = wrapper.findAll("button").find((button) => button.text().includes("重试跟踪进度"));
+    expect(retryButton).toBeDefined();
+
+    await retryButton?.trigger("click");
+    await flushPromises();
+    await flushPromises();
+    await flushPromises();
+
+    expect(worksApi.getAnalysisTask).toHaveBeenCalledTimes(2);
+    expect(wrapper.text()).not.toContain("网络异常");
+    expect(worksApi.getAnalysisResult).toHaveBeenCalledTimes(1);
+    expect(wrapper.text()).toContain("图像分类模型识别");
+  });
+
+  it("offers a reload action when report loading fails without a task id", async () => {
+    vi.mocked(worksApi.getAnalysisResult)
+      .mockRejectedValueOnce(new Error("报告服务暂不可用"))
+      .mockResolvedValueOnce(makeResult({ task_id: null }));
+
+    const wrapper = await mountReport();
+    expect(wrapper.text()).toContain("报告服务暂不可用");
+    const reloadButton = wrapper.findAll("button").find((button) => button.text().includes("重新加载报告"));
+    expect(reloadButton).toBeDefined();
+
+    await reloadButton?.trigger("click");
+    await flushPromises();
+    await flushPromises();
+    await flushPromises();
+
+    expect(worksApi.getAnalysisResult).toHaveBeenCalledTimes(2);
+    expect(wrapper.text()).not.toContain("报告服务暂不可用");
+    expect(wrapper.text()).toContain("图像分类模型识别");
+  });
+
+  it("shows a refresh action for an analyzing work without a task id", async () => {
+    vi.mocked(worksApi.getWork).mockResolvedValueOnce({ ...makeWork(), status: "analyzing" });
+    vi.mocked(worksApi.getAnalysisResult).mockResolvedValue(makeResult({ task_id: null }));
+
+    const wrapper = await mountReport();
+    expect(wrapper.text()).toContain("分析任务进行中");
+    expect(wrapper.text()).toContain("刷新状态");
+    expect(wrapper.text()).toContain("返回作品管理");
+    const refreshButton = wrapper.findAll("button").find((button) => button.text().includes("刷新状态"));
+    expect(refreshButton).toBeDefined();
+
+    vi.mocked(worksApi.getWork).mockResolvedValue(makeWork());
+    await refreshButton?.trigger("click");
+    await flushPromises();
+    await flushPromises();
+    await flushPromises();
+
+    expect(worksApi.getWork).toHaveBeenCalledTimes(2);
+    expect(wrapper.text()).not.toContain("分析任务进行中");
+    expect(wrapper.text()).toContain("图像分类模型识别");
   });
 });

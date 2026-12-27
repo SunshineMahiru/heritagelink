@@ -113,7 +113,8 @@ const tabs: { value: GradCamMode; label: string }[] = [
 
 .gradcam-stage {
   display: flex;
-  min-height: 240px;
+  height: 340px;
+  min-height: 340px;
   align-items: center;
   justify-content: center;
   overflow: hidden;
@@ -123,14 +124,17 @@ const tabs: { value: GradCamMode; label: string }[] = [
 
 .overlay-wrapper {
   position: relative;
-  display: inline-flex;
+  display: flex;
   max-width: 100%;
+  max-height: 100%;
+  align-items: center;
+  justify-content: center;
 }
 
 .stage-image {
   display: block;
   max-width: 100%;
-  max-height: 360px;
+  max-height: 340px;
   object-fit: contain;
 }
 
@@ -148,16 +152,25 @@ const tabs: { value: GradCamMode; label: string }[] = [
   display: grid;
   grid-template-columns: repeat(2, minmax(0, 1fr));
   gap: 12px;
+  height: 340px;
 }
 
 .compare-panel {
   display: flex;
+  height: 100%;
+  min-height: 0;
   flex-direction: column;
   align-items: center;
+  justify-content: center;
   gap: 6px;
   padding: 8px;
+  overflow: hidden;
   background: #1f2937;
   border-radius: 8px;
+}
+
+.compare-panel .stage-image {
+  max-height: calc(100% - 28px);
 }
 
 .compare-caption {

@@ -187,7 +187,16 @@ export function useTaskProgress(options: UseTaskProgressOptions = {}) {
     finished = false;
     reconnectAttempt = 0;
     pollFailures = 0;
+    const initialPoll = pollOnce();
     await connectWebSocket(taskId);
+    await initialPoll;
+  }
+
+  async function retry(): Promise<void> {
+    if (currentTaskId === null) {
+      return;
+    }
+    await start(currentTaskId);
   }
 
   function stop(): void {
@@ -201,6 +210,7 @@ export function useTaskProgress(options: UseTaskProgressOptions = {}) {
   return {
     state,
     start,
+    retry,
     stop,
     pollOnce,
   };

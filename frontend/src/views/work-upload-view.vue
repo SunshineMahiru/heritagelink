@@ -321,7 +321,7 @@ async function submitWork(startAnalysis: boolean) {
                 <el-option v-for="item in subTypeOptions" :key="item.value" :label="item.label" :value="item.value" />
               </el-select>
               <div class="form-help">
-                当前开放青花瓷、粉彩瓷、苏绣、湘绣四类工艺；若识别置信度偏低，可在分析报告中人工确认。
+                当前开放青花瓷、粉彩瓷、苏绣、湘绣四类工艺；置信度较低时结果仅供参考（人工确认暂未开放）。
               </div>
             </el-form-item>
             <el-form-item label="风格标签（选填，最多 5 项）">

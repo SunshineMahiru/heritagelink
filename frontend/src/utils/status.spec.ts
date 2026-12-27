@@ -22,12 +22,13 @@ describe("status utils", () => {
     expect(getConfidenceMeta(0.9).label).toBe("自动接受");
     expect(getConfidenceMeta(0.7).label).toBe("建议确认");
     expect(getConfidenceMeta(0.5).label).toBe("请确认工艺类型");
+    expect(getConfidenceMeta(0.5).message).toBe("模型置信度偏低，当前识别结果仅供参考。");
   });
 
   it("maps work status and task phase labels", () => {
     expect(getWorkStatusMeta("analyzed")).toEqual({ label: "已分析", tagType: "primary" });
-    expect(getWorkStatusMeta("unknown-status")).toEqual({ label: "unknown-status", tagType: "info" });
+    expect(getWorkStatusMeta("unknown-status")).toEqual({ label: "未知", tagType: "info" });
     expect(getTaskPhaseLabel("searching")).toBe("检索技艺知识库");
-    expect(getTaskPhaseLabel("x")).toBe("x");
+    expect(getTaskPhaseLabel("x")).toBe("处理中");
   });
 });

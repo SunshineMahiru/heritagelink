@@ -13,31 +13,69 @@ export interface VlReviewLike {
 
 const DIMENSION_DEFS: { key: string; label: string; aliases: string[] }[] = [
   {
-    key: "craft_completeness",
-    label: "工艺完成度",
-    aliases: ["craft_completeness", "craftsmanship", "completion", "craft_completion", "工艺完成度"],
+    key: "craftsmanship",
+    label: "工艺水准",
+    aliases: ["craftsmanship", "craft_completeness", "completion", "craft_completion", "工艺完成度", "工艺水准"],
   },
   {
-    key: "pattern_standard",
-    label: "纹样/针法规范性",
-    aliases: ["pattern_standard", "pattern_normative", "pattern_normativity", "pattern", "纹样规范性", "针法规范性"],
+    key: "design",
+    label: "设计表现",
+    aliases: [
+      "design",
+      "pattern_standard",
+      "pattern_normative",
+      "pattern_normativity",
+      "pattern",
+      "纹样规范性",
+      "针法规范性",
+      "纹样/针法规范性",
+      "设计表现",
+    ],
   },
   {
-    key: "color_harmony",
-    label: "配色",
-    aliases: ["color_harmony", "color", "colour", "coloring", "配色"],
+    key: "material",
+    label: "材质呈现",
+    aliases: ["material", "color_harmony", "color", "colour", "coloring", "配色", "材质呈现"],
   },
   {
-    key: "form_composition",
-    label: "器型/构图",
-    aliases: ["form_composition", "composition", "form", "shape_composition", "器型构图", "构图"],
+    key: "technique",
+    label: "技法运用",
+    aliases: [
+      "technique",
+      "form_composition",
+      "composition",
+      "form",
+      "shape_composition",
+      "器型构图",
+      "构图",
+      "器型/构图",
+      "技法运用",
+    ],
   },
   {
     key: "innovation",
-    label: "创新性",
-    aliases: ["innovation", "innovativeness", "creativity", "创新性"],
+    label: "创新表现",
+    aliases: ["innovation", "innovativeness", "creativity", "创新性", "创新表现"],
   },
 ];
+
+const LEGACY_DIMENSION_LABELS: Record<string, string> = {
+  craft_completeness: "工艺完成度",
+  pattern_standard: "纹样/针法规范性",
+  color_harmony: "配色",
+  form_composition: "器型/构图",
+};
+
+function resolveDimensionLabel(
+  def: { key: string; label: string },
+  record: Record<string, unknown>,
+  matchedKey: string,
+): string {
+  if (!(def.key in record) && matchedKey in LEGACY_DIMENSION_LABELS) {
+    return LEGACY_DIMENSION_LABELS[matchedKey];
+  }
+  return def.label;
+}
 
 interface RawDimension {
   score: unknown;
@@ -68,7 +106,11 @@ function collectFromRecord(record: Record<string, unknown>): VlDimension[] {
     for (const alias of def.aliases) {
       const value = record[alias];
       if (isRecord(value)) {
-        const item = normalizeDimension(value as unknown as RawDimension, def.key, def.label);
+        const item = normalizeDimension(
+          value as unknown as RawDimension,
+          def.key,
+          resolveDimensionLabel(def, record, alias),
+        );
         if (item) {
           result.push(item);
         }
@@ -77,7 +119,12 @@ function collectFromRecord(record: Record<string, unknown>): VlDimension[] {
       const numeric = Number(value);
       if (typeof value === "number" || (typeof value === "string" && value.trim() !== "")) {
         if (Number.isFinite(numeric) && numeric >= 1 && numeric <= 5) {
-          result.push({ key: def.key, label: def.label, score: numeric, reason: "" });
+          result.push({
+            key: def.key,
+            label: resolveDimensionLabel(def, record, alias),
+            score: numeric,
+            reason: "",
+          });
           break;
         }
       }
@@ -98,7 +145,11 @@ function collectFromList(list: unknown[]): VlDimension[] {
     if (!def || used.has(def.key)) {
       continue;
     }
-    const item = normalizeDimension(entry as unknown as RawDimension, def.key, def.label);
+    const item = normalizeDimension(
+      entry as unknown as RawDimension,
+      def.key,
+      LEGACY_DIMENSION_LABELS[keyRaw] ?? def.label,
+    );
     if (item) {
       used.add(def.key);
       result.push(item);

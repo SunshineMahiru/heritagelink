@@ -34,12 +34,10 @@ const workLoading = ref(false);
 const resultLoading = ref(false);
 const errorMessage = ref("");
 const confirmedSubType = ref("");
+let initializeSeq = 0;
+let resultRequestSeq = 0;
 
-const {
-  state: taskState,
-  start: startTaskProgress,
-  pollOnce,
-} = useTaskProgress({
+const { state: taskState, start: startTaskProgress } = useTaskProgress({
   onCompleted: () => {
     void loadResult();
     void loadWork();
@@ -112,27 +110,47 @@ async function loadWork() {
 }
 
 async function loadResult() {
-  if (!Number.isFinite(workId.value) || workId.value <= 0) {
+  const requestedWorkId = workId.value;
+  if (!Number.isFinite(requestedWorkId) || requestedWorkId <= 0) {
     return;
   }
+  const seq = ++resultRequestSeq;
   resultLoading.value = true;
   errorMessage.value = "";
   try {
-    result.value = await worksApi.getAnalysisResult(workId.value);
-    if (result.value?.sub_type_pred) {
-      confirmedSubType.value = result.value.sub_type_pred;
+    const loaded = await worksApi.getAnalysisResult(requestedWorkId);
+    if (seq !== resultRequestSeq || requestedWorkId !== workId.value) {
+      return;
     }
+    if (!loaded || loaded.work_id !== requestedWorkId) {
+      result.value = null;
+      return;
+    }
+    result.value = loaded;
+    confirmedSubType.value = loaded.sub_type_pred ?? "";
   } catch (error) {
+    if (seq !== resultRequestSeq || requestedWorkId !== workId.value) {
+      return;
+    }
     result.value = null;
     errorMessage.value = toUserMessage(error);
   } finally {
-    resultLoading.value = false;
+    if (seq === resultRequestSeq) {
+      resultLoading.value = false;
+    }
   }
 }
 
 async function initialize() {
+  const seq = ++initializeSeq;
+  resultRequestSeq += 1;
+  resultLoading.value = false;
   errorMessage.value = "";
+  result.value = null;
   await loadWork();
+  if (seq !== initializeSeq) {
+    return;
+  }
   const rawTaskId = route.query.taskId;
   if (typeof rawTaskId === "string" && /^\d+$/.test(rawTaskId)) {
     await startTaskProgress(Number(rawTaskId));
@@ -161,7 +179,14 @@ function goMarket() {
 }
 
 function retryTask() {
-  void pollOnce();
+  const rawTaskId = route.query.taskId;
+  if (typeof rawTaskId === "string" && /^\d+$/.test(rawTaskId)) {
+    result.value = null;
+    errorMessage.value = "";
+    void startTaskProgress(Number(rawTaskId));
+    return;
+  }
+  void initialize();
 }
 
 interface ModelVersionEntry {
@@ -463,7 +488,7 @@ function openReferenceDoc(reference: AnalysisSuggestion["reference"]): void {
 }
 
 watch(
-  () => route.query.taskId,
+  () => [route.params.workId, route.query.taskId] as const,
   () => {
     if (route.name === "analysis-report") {
       void initialize();
@@ -502,7 +527,9 @@ onMounted(() => {
 
     <el-alert v-if="errorMessage" type="error" :closable="false" class="mb-16" :title="errorMessage">
       <template #default>
-        <el-button v-if="hasTaskQuery" size="small" class="mt-8" @click="retryTask">重新获取任务进度</el-button>
+        <el-button size="small" class="mt-8" @click="retryTask">
+          {{ hasTaskQuery ? "重试跟踪进度" : "重新加载报告" }}
+        </el-button>
       </template>
     </el-alert>
 
@@ -740,8 +767,8 @@ onMounted(() => {
         </div>
       </section>
 
-      <div class="grid-2 mt-16">
-        <section class="card">
+      <div class="grid-2 mt-16 analysis-media-grid">
+        <section class="card media-panel-card">
           <h2 class="card-title">主图与 Grad-CAM</h2>
           <p class="card-subtitle gradcam-source-note">
             来源：分类模型最后一层卷积特征的类激活热力图（Grad-CAM），用于展示模型关注的图像区域
@@ -752,7 +779,7 @@ onMounted(() => {
             :image-alt="work?.title ?? '作品主图'"
           />
         </section>
-        <section class="card">
+        <section class="card media-panel-card">
           <div class="flex-between">
             <div>
               <h2 class="card-title" style="margin: 0">视觉语言模型（VL）五维工艺评审</h2>
@@ -847,10 +874,18 @@ onMounted(() => {
     <section v-else-if="!taskActive && !resultLoading && !errorMessage && work" class="card mt-16">
       <div class="placeholder-box">
         <div>
-          <strong>暂无分析结果</strong>
+          <strong>{{ work.status === "analyzing" ? "分析任务进行中" : "暂无分析结果" }}</strong>
           <p class="small">
-            作品当前状态为“{{ getWorkStatusMeta(work.status).label }}”，完成工艺分析后可在此查看报告。
+            {{
+              work.status === "analyzing"
+                ? "当前作品正在分析中，本页尚未关联具体任务编号；可刷新状态查看是否已完成，或返回作品管理从作品卡片重新发起识别。"
+                : `作品当前状态为“${getWorkStatusMeta(work.status).label}”，完成工艺分析后可在此查看报告。`
+            }}
           </p>
+          <div v-if="work.status === 'analyzing'" class="flex-row empty-state-actions">
+            <el-button size="small" type="primary" @click="retryTask">刷新状态</el-button>
+            <router-link :to="{ name: 'works' }" class="empty-state-link">返回作品管理</router-link>
+          </div>
         </div>
       </div>
     </section>
@@ -911,16 +946,33 @@ onMounted(() => {
   margin-top: 4px;
 }
 
+.analysis-media-grid {
+  align-items: stretch;
+}
+
+.analysis-media-grid > .media-panel-card {
+  display: flex;
+  height: 100%;
+  flex-direction: column;
+}
+
+.analysis-media-grid > .media-panel-card + .media-panel-card {
+  margin-top: 0 !important;
+}
+
 .vl-review-layout {
   display: grid;
+  flex: 1;
   grid-template-columns: minmax(210px, 250px) minmax(0, 1fr);
-  align-items: start;
+  align-items: center;
   gap: 18px;
+  min-height: 0;
   margin-top: 12px;
 }
 
 .vl-review-layout.is-degraded {
   grid-template-columns: 1fr;
+  align-items: start;
 }
 
 .vl-radar-wrap {
@@ -932,7 +984,11 @@ onMounted(() => {
 }
 
 .vl-dimension-detail {
+  display: flex;
   min-width: 0;
+  min-height: 0;
+  flex-direction: column;
+  justify-content: center;
 }
 
 .vl-detail-title {
@@ -940,8 +996,10 @@ onMounted(() => {
 }
 
 .vl-detail-list {
+  max-height: 320px;
   margin: 0;
-  padding: 0;
+  padding: 0 4px 0 0;
+  overflow-y: auto;
   list-style: none;
 }
 
@@ -988,6 +1046,17 @@ onMounted(() => {
 
 .suggestion-source-note {
   margin: -4px 0 12px;
+}
+
+.empty-state-actions {
+  justify-content: center;
+  margin-top: 12px;
+}
+
+.empty-state-link {
+  color: var(--hl-primary);
+  font-size: 12.5px;
+  font-weight: 600;
 }
 
 .suggestion-list {

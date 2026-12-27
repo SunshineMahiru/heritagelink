@@ -19,6 +19,7 @@ const loading = ref(false);
 const errorMessage = ref("");
 const total = ref(0);
 const startingAnalysisId = ref<number | null>(null);
+const startAnalysisError = ref("");
 
 const filters = reactive({
   keyword: "",
@@ -46,6 +47,7 @@ async function loadWorks() {
   }
   loading.value = true;
   errorMessage.value = "";
+  startAnalysisError.value = "";
   try {
     const result = await worksApi.listMyWorks({
       keyword: filters.keyword.trim() || undefined,
@@ -99,6 +101,7 @@ async function handleStartWorkAnalysis(row: WorkListItem): Promise<void> {
     return;
   }
   startingAnalysisId.value = row.id;
+  startAnalysisError.value = "";
   try {
     const task = await worksApi.createAnalysisTask(row.id, row.status === "analyzed" ? "analyzed" : "draft");
     ElMessage.success(
@@ -106,7 +109,9 @@ async function handleStartWorkAnalysis(row: WorkListItem): Promise<void> {
     );
     await router.push({ name: "analysis-report", params: { workId: row.id }, query: { taskId: task.task_id } });
   } catch (error) {
-    ElMessage.error(toUserMessage(error));
+    const message = toUserMessage(error);
+    startAnalysisError.value = message;
+    ElMessage.error(message);
   } finally {
     startingAnalysisId.value = null;
   }
@@ -124,7 +129,7 @@ function rowActionLabel(status: string): string {
 
 onMounted(() => {
   if (isBuyer.value) {
-    ElMessage.info("当前为买家账号，买家端页面将在后续任务中开放");
+    ElMessage.info("当前为买家账号，可前往「作品浏览」选购已发布作品");
     return;
   }
   void loadWorks();
@@ -183,8 +188,12 @@ onMounted(() => {
       v-if="isBuyer"
       type="info"
       :closable="false"
-      title="买家端作品浏览与对接意向页面尚未开放，请使用传承人账号体验作品管理与分析流程。"
-    />
+      title="买家端已开放作品浏览与对接意向，可前往「作品浏览」选购已发布作品。"
+    >
+      <template #default>
+        <router-link :to="{ name: 'buyer-browse' }" class="buyer-guide-link">前往作品浏览</router-link>
+      </template>
+    </el-alert>
 
     <template v-else>
       <section class="card filter-card">
@@ -207,6 +216,18 @@ onMounted(() => {
         </div>
       </section>
 
+      <el-alert
+        v-if="startAnalysisError"
+        type="error"
+        class="start-analysis-alert mt-16"
+        :title="startAnalysisError"
+        show-icon
+        :closable="true"
+        @close="startAnalysisError = ''"
+      >
+        <template #default>识别任务未成功启动，可稍后重试。</template>
+      </el-alert>
+
       <el-alert v-if="errorMessage" type="error" :closable="false" class="mt-16" :title="errorMessage">
         <template #default>
           <el-button size="small" class="mt-8" @click="loadWorks">重试</el-button>
@@ -215,7 +236,7 @@ onMounted(() => {
 
       <div v-loading="loading" class="works-wrap mt-16">
         <div v-if="!loading && works.length" class="works-grid">
-          <article v-for="row in works" :key="row.id" class="work-card">
+          <article v-for="row in works" :key="row.id" class="work-card" @click="goReport(row)">
             <div
               class="work-art"
               :class="row.craft_type === 'embroidery' ? 'work-art--embroidery' : 'work-art--ceramic'"
@@ -298,16 +319,16 @@ onMounted(() => {
                       :loading="startingAnalysisId === row.id"
                       :disabled="startingAnalysisId !== null && startingAnalysisId !== row.id"
                       title="基于已上传作品图运行模型识别与工艺分析（约 15～25 秒）"
-                      @click="handleStartWorkAnalysis(row)"
+                      @click.stop="handleStartWorkAnalysis(row)"
                     >
                       发起工艺识别
                     </el-button>
                   </template>
                   <template v-else>
-                    <el-button link type="primary" @click="goReport(row)">
+                    <el-button link type="primary" @click.stop="goReport(row)">
                       {{ rowActionLabel(row.status) }}
                     </el-button>
-                    <el-button v-if="row.status === 'analyzed'" link type="primary" @click="goMarket(row)">
+                    <el-button v-if="row.status === 'analyzed'" link type="primary" @click.stop="goMarket(row)">
                       市场匹配
                     </el-button>
                     <el-button
@@ -318,7 +339,7 @@ onMounted(() => {
                       class="start-analysis-btn"
                       :loading="startingAnalysisId === row.id"
                       :disabled="startingAnalysisId !== null && startingAnalysisId !== row.id"
-                      @click="handleStartWorkAnalysis(row)"
+                      @click.stop="handleStartWorkAnalysis(row)"
                     >
                       重新识别
                     </el-button>
@@ -326,7 +347,7 @@ onMounted(() => {
                       v-if="row.status === 'matched' || row.status === 'published'"
                       link
                       type="primary"
-                      @click="goPublish(row)"
+                      @click.stop="goPublish(row)"
                     >
                       文案发布
                     </el-button>
@@ -464,7 +485,20 @@ onMounted(() => {
   border: 1px solid var(--hl-border);
   border-radius: 12px;
   box-shadow: 0 2px 8px rgba(32, 38, 34, 0.03);
+  cursor: pointer;
   transition: box-shadow 0.2s ease;
+}
+
+.buyer-guide-link {
+  display: inline-block;
+  margin-top: 8px;
+  color: var(--hl-primary);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.start-analysis-alert :deep(.el-alert__description) {
+  margin-top: 4px;
 }
 
 .work-card:hover {
