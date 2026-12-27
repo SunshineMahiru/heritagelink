@@ -388,6 +388,8 @@ onMounted(() => {
 }
 
 .work-title {
+  display: -webkit-box;
+  min-height: calc(1.4em * 2);
   margin: 0;
   overflow: hidden;
   color: var(--hl-text);
@@ -396,8 +398,10 @@ onMounted(() => {
   font-weight: 700;
   letter-spacing: 0.03em;
   line-height: 1.4;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  text-overflow: clip;
+  white-space: normal;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
 }
 
 .work-meta {

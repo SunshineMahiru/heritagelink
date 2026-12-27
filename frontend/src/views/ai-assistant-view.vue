@@ -12,7 +12,7 @@ import {
   parseChatRichBlocks,
   parseSearchKnowledgeOutput,
 } from "../utils/chat";
-import { formatDateTime } from "../utils/format";
+import { formatDateTime, formatDuration } from "../utils/format";
 import AppIcon from "../components/app-icon.vue";
 import ChatToolCallCard from "../components/chat-tool-call-card.vue";
 import KnowledgeDocDrawer from "../components/knowledge-doc-drawer.vue";
@@ -120,7 +120,7 @@ const sessionStatsText = computed(() => {
   if (!session) {
     return "";
   }
-  return `累计 Tokens：${session.total_tokens} · 累计耗时：${session.total_latency.toFixed(2)}s`;
+  return `累计 Tokens：${session.total_tokens} · 累计耗时：${formatDuration(session.total_latency)}`;
 });
 
 const currentStepLabel = computed(() => {
@@ -312,11 +312,6 @@ onMounted(() => {
           <span class="kbd" aria-hidden="true">+</span>
         </button>
 
-        <div class="side-search" aria-hidden="true">
-          <AppIcon name="search" :size="14" />
-          <span>搜索历史对话</span>
-        </div>
-
         <div class="sidebar-toolbar">
           <ElButton size="small" link :disabled="sessionsLoading" @click="loadSessions(sessionsPage)">
             刷新列表
@@ -360,9 +355,10 @@ onMounted(() => {
         </div>
 
         <div v-if="sessionsTotal > 0" class="session-pagination">
+          <span class="session-page-indicator tabular-nums">第 {{ sessionsPage }} 页</span>
           <ElPagination
             size="small"
-            layout="prev, pager, next"
+            layout="prev, next"
             :page-size="sessionsPageSize"
             :total="sessionsTotal"
             :current-page="sessionsPage"
@@ -828,24 +824,10 @@ onMounted(() => {
   opacity: 0.65;
 }
 
-.ai-assistant-root-scope .side-search {
-  display: flex;
-  height: 34px;
-  align-items: center;
-  gap: 8px;
-  margin-top: 12px;
-  padding: 0 10px;
-  color: var(--hl-muted);
-  background: var(--hl-card-bg);
-  border: 1px solid var(--hl-border);
-  border-radius: 8px;
-  font-size: 12px;
-}
-
 .ai-assistant-root-scope .sidebar-toolbar {
   display: flex;
   justify-content: flex-end;
-  margin-top: 6px;
+  margin-top: 8px;
 }
 
 .ai-assistant-root-scope .session-sidebar-title {
@@ -979,8 +961,28 @@ onMounted(() => {
 
 .ai-assistant-root-scope .session-pagination {
   display: flex;
-  justify-content: center;
+  align-items: center;
+  justify-content: space-between;
+  flex-wrap: nowrap;
+  gap: 8px;
   margin-top: 10px;
+  white-space: nowrap;
+}
+
+.ai-assistant-root-scope .session-page-indicator {
+  display: inline-flex;
+  height: 24px;
+  align-items: center;
+  color: var(--hl-muted-strong);
+  font-size: 11px;
+  white-space: nowrap;
+}
+
+.ai-assistant-root-scope .session-pagination :deep(.el-pagination) {
+  height: 24px;
+  align-items: center;
+  flex-wrap: nowrap;
+  white-space: nowrap;
 }
 
 .ai-assistant-root-scope .side-foot {
@@ -1376,8 +1378,11 @@ onMounted(() => {
 
 .ai-assistant-root-scope .chat-turn-group {
   display: flex;
+  width: 100%;
+  max-width: 768px;
   flex-direction: column;
   gap: 12px;
+  margin-inline: auto;
 }
 
 .ai-assistant-root-scope .chat-message-item {
@@ -1398,7 +1403,8 @@ onMounted(() => {
 }
 
 .ai-assistant-root-scope .chat-bubble--user {
-  max-width: 78%;
+  max-width: 80%;
+  margin-left: auto;
   padding: 10px 16px;
   color: #fff;
   background: var(--hl-primary);
@@ -1414,8 +1420,9 @@ onMounted(() => {
 }
 
 .ai-assistant-root-scope .chat-message-item[data-sender="agent"] .chat-bubble-text {
+  width: 100%;
+  max-inline-size: none;
   text-wrap: pretty;
-  max-inline-size: 60ch;
 }
 
 .ai-assistant-root-scope .chat-md-body {

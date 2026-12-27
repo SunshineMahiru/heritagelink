@@ -10,6 +10,7 @@ import { useAuthStore } from "../stores/auth";
 import { isApiError, toUserMessage } from "../utils/error";
 import { formatPriceRange } from "../utils/format";
 import { buildIntentionPayload, todayDateString } from "../utils/intention";
+import { INTENTION_STATUS_META } from "../utils/status";
 import { getCraftLabel, getStyleLabel, getSubTypeLabel } from "../utils/taxonomy";
 
 const route = useRoute();
@@ -46,6 +47,13 @@ const images = computed(() => {
 });
 const currentImage = computed(() => images.value[activeImageIndex.value] ?? images.value[0] ?? null);
 const today = todayDateString();
+
+function intentionStatusLabel(status: string | null | undefined): string {
+  if (!status) {
+    return "—";
+  }
+  return INTENTION_STATUS_META[status]?.label ?? "—";
+}
 
 const CONTACT_METHOD_OPTIONS = [
   { value: "phone", label: "手机号", placeholder: "请输入大陆手机号" },
@@ -274,16 +282,16 @@ onMounted(() => {
           <el-alert
             type="success"
             :closable="false"
-            :title="`对接意向已提交（意向 #${submitted.intention_id}），当前状态：${submitted.status}，请等待传承人处理。`"
+            :title="`对接意向已提交（意向 #${submitted.intention_id}），当前状态：${intentionStatusLabel(submitted.status)}，请等待传承人处理。`"
           />
           <div class="flex-row small mt-12">
-            <el-tag type="warning">pending 待处理</el-tag>
+            <el-tag type="warning">待处理</el-tag>
             <span>→</span>
-            <el-tag type="success">accepted 已接受</el-tag>
+            <el-tag type="success">已接受</el-tag>
             <span>/</span>
-            <el-tag type="danger">rejected 已拒绝</el-tag>
+            <el-tag type="danger">已拒绝</el-tag>
             <span>→</span>
-            <el-tag type="info">closed 已关闭</el-tag>
+            <el-tag type="info">已关闭</el-tag>
           </div>
           <div class="flex-row mt-12">
             <el-button size="small" @click="submitted = null">继续提交新的意向</el-button>

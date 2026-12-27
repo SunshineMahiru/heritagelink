@@ -9,7 +9,8 @@ import type { MarketMatch, MarketTrend, PricingSuggestion, WorkDetail } from "..
 import { toUserMessage } from "../utils/error";
 import { formatDateTime, formatPercent, formatPrice } from "../utils/format";
 import { isValidDecimalMoney, isValidPriceRange } from "../utils/publish";
-import { getCraftLabel, getStyleLabel, getSubTypeLabel } from "../utils/taxonomy";
+import { getCraftLabel, getBuyerTypeLabel, getStyleLabel, getSubTypeLabel } from "../utils/taxonomy";
+import { getWorkStatusMeta } from "../utils/status";
 
 const route = useRoute();
 const router = useRouter();
@@ -45,7 +46,6 @@ const confirmForm = reactive({
 const dataDeadline = computed(
   () => trend.value?.data_deadline || matches.value[0]?.data_deadline || pricing.value?.data_deadline || "—",
 );
-const disclaimer = computed(() => trend.value?.disclaimer || "基于人工整理样本，非实时行情");
 const canEnter = computed(() => {
   if (!work.value) {
     return false;
@@ -213,7 +213,9 @@ onMounted(() => {
       <div>
         <h1 class="page-title">市场匹配与定价确认</h1>
         <p v-if="work" class="page-desc">
-          {{ work.title }} · 状态：<el-tag size="small">{{ work.status }}</el-tag>
+          {{ work.title }} · 状态：<el-tag :type="getWorkStatusMeta(work.status).tagType" size="small">{{
+            getWorkStatusMeta(work.status).label
+          }}</el-tag>
         </p>
       </div>
       <div class="flex-row">
@@ -228,7 +230,7 @@ onMounted(() => {
       type="warning"
       :closable="false"
       class="mb-16"
-      :title="`数据说明：以下市场结论基于平台已整理样本统计，非实时行情；数据截止时间：${dataDeadline}。${disclaimer}`"
+      :title="`样本统计，非实时行情 · 数据截止 ${dataDeadline} · 仅供定价参考，不构成交易承诺`"
     />
 
     <el-alert v-if="work && !canEnter" type="info" :closable="false" class="mb-16">
@@ -266,13 +268,14 @@ onMounted(() => {
             <div class="inset-box mt-16">
               <div class="small muted">参考定价区间（同子类样本统计）</div>
               <div class="metric-row mt-8">
-                <span class="metric-value">{{ formatPrice(trend.price_range.min) }}</span>
+                <span class="metric-value tabular-nums">{{ formatPrice(trend.price_range.min) }}</span>
                 <span class="muted">–</span>
-                <span class="metric-value">{{ formatPrice(trend.price_range.max) }}</span>
+                <span class="metric-value tabular-nums">{{ formatPrice(trend.price_range.max) }}</span>
               </div>
               <div class="small muted mt-8">
-                中位数 {{ formatPrice(trend.price_range.median) }} · 四分位 {{ formatPrice(trend.price_range.q1) }} –
-                {{ formatPrice(trend.price_range.q3) }}
+                中位数 <span class="tabular-nums">{{ formatPrice(trend.price_range.median) }}</span> · 四分位
+                <span class="tabular-nums">{{ formatPrice(trend.price_range.q1) }}</span> –
+                <span class="tabular-nums">{{ formatPrice(trend.price_range.q3) }}</span>
               </div>
             </div>
 
@@ -344,7 +347,7 @@ onMounted(() => {
                 <el-tag type="primary">匹配度 {{ formatPercent(item.match_score, 0) }}</el-tag>
               </div>
               <p class="small muted mt-8">
-                买家类型：{{ item.buyer.buyer_type }} · 关注工艺：{{
+                买家类型：{{ getBuyerTypeLabel(item.buyer.buyer_type) }} · 关注工艺：{{
                   (item.buyer.interested_crafts ?? []).map(getCraftLabel).join("、") || "—"
                 }}
               </p>
@@ -407,8 +410,8 @@ onMounted(() => {
           <div class="pricing-result mt-16">
             <div class="inset-box">
               <div class="metric-label">建议定价</div>
-              <div class="metric-value">{{ formatPrice(pricing.suggested_price) }}</div>
-              <div class="small muted">
+              <div class="metric-value tabular-nums">{{ formatPrice(pricing.suggested_price) }}</div>
+              <div class="small muted tabular-nums">
                 建议区间 {{ formatPrice(pricing.suggested_min) }} – {{ formatPrice(pricing.suggested_max) }}
               </div>
             </div>
@@ -420,9 +423,9 @@ onMounted(() => {
               </p>
             </div>
           </div>
-          <el-table v-if="pricing.factors?.length" :data="pricing.factors" size="small" class="mt-12">
+          <el-table v-if="pricing.factors?.length" :data="pricing.factors" size="small" class="mt-12 factors-table">
             <el-table-column prop="factor" label="因素" />
-            <el-table-column prop="weight" label="权重" width="120" />
+            <el-table-column prop="weight" label="权重" width="120" align="right" />
             <el-table-column prop="impact" label="影响说明" />
           </el-table>
         </template>
@@ -495,7 +498,21 @@ onMounted(() => {
 .source-list {
   margin: 0;
   padding-left: 18px;
+  word-break: normal;
+}
+
+.source-list a {
+  overflow-wrap: anywhere;
   word-break: break-all;
+}
+
+.source-list .muted {
+  white-space: nowrap;
+  word-break: keep-all;
+}
+
+.factors-table :deep(.el-table__body td) {
+  font-variant-numeric: tabular-nums;
 }
 
 .pricing-result {

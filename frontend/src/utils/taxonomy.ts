@@ -70,6 +70,22 @@ const STYLE_LABELS: Record<string, string> = {
   double_sided: "双面绣",
 };
 
+const BUYER_TYPE_LABELS: Record<string, string> = {
+  brand: "品牌方",
+  platform: "平台 / 渠道",
+  collector: "收藏者",
+  designer: "设计师",
+  other: "其他",
+};
+
+const DOC_TYPE_LABELS: Record<string, string> = {
+  technique: "工艺技法",
+  history: "历史沿革",
+  market: "市场行情",
+  policy: "政策法规",
+  case: "案例资料",
+};
+
 export function getCraftLabel(code: string | null | undefined): string {
   if (!code) {
     return "—";
@@ -89,6 +105,20 @@ export function getStyleLabel(code: string | null | undefined): string {
     return "—";
   }
   return STYLE_LABELS[code] ?? code;
+}
+
+export function getBuyerTypeLabel(code: string | null | undefined): string {
+  if (!code) {
+    return "—";
+  }
+  return BUYER_TYPE_LABELS[code] ?? "其他渠道";
+}
+
+export function getDocTypeLabel(code: string | null | undefined): string {
+  if (!code) {
+    return "—";
+  }
+  return DOC_TYPE_LABELS[code] ?? "其他资料";
 }
 
 export function getSubTypeOptions(craftType: CraftType | "" | null | undefined): OptionItem[] {

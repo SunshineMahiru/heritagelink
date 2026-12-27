@@ -90,8 +90,8 @@ const gridRings = [0.33, 0.66, 1].map((ratio) => ({
           v-for="ring in gridRings"
           :key="ring.ratio"
           :points="ring.points"
+          class="radar-grid"
           fill="none"
-          stroke="#dcdfe6"
           stroke-width="1"
         />
         <line
@@ -101,11 +101,11 @@ const gridRings = [0.33, 0.66, 1].map((ratio) => ({
           :y1="CENTER"
           :x2="axis.x"
           :y2="axis.y"
-          stroke="#dcdfe6"
+          class="radar-grid"
           stroke-width="1"
         />
-        <polygon :points="valuePoints" fill="rgba(64, 158, 255, 0.22)" stroke="#409eff" stroke-width="2" />
-        <circle v-for="axis in axes" :key="`${axis.key}-point`" :cx="axis.x" :cy="axis.y" r="2" fill="#409eff" />
+        <polygon :points="valuePoints" class="radar-value" stroke-width="2" />
+        <circle v-for="axis in axes" :key="`${axis.key}-point`" :cx="axis.x" :cy="axis.y" r="2" class="radar-point" />
         <text
           v-for="axis in axes"
           :key="`${axis.key}-label`"
@@ -114,7 +114,7 @@ const gridRings = [0.33, 0.66, 1].map((ratio) => ({
           text-anchor="middle"
           dominant-baseline="middle"
           font-size="11"
-          fill="#606266"
+          class="radar-label"
         >
           {{ axis.label }}
         </text>
@@ -143,6 +143,23 @@ const gridRings = [0.33, 0.66, 1].map((ratio) => ({
 
 .vl-radar svg {
   max-width: 100%;
+}
+
+.radar-grid {
+  stroke: var(--hl-border);
+}
+
+.radar-value {
+  fill: rgba(31, 61, 92, 0.16);
+  stroke: var(--hl-primary);
+}
+
+.radar-point {
+  fill: var(--hl-primary);
+}
+
+.radar-label {
+  fill: var(--hl-text-secondary);
 }
 
 .dimension-list {

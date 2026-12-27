@@ -225,7 +225,7 @@ onMounted(() => {
         @row-click="selectIntention"
       >
         <el-table-column label="意向 ID" prop="intention_id" width="90" />
-        <el-table-column label="作品" min-width="180">
+        <el-table-column label="作品" min-width="240" show-overflow-tooltip>
           <template #default="{ row }">
             {{ row.work?.title ?? `作品 #${row.work_id ?? "-"}` }}
           </template>
@@ -238,10 +238,11 @@ onMounted(() => {
         <el-table-column label="意向说明" min-width="220" show-overflow-tooltip>
           <template #default="{ row }">{{ row.message }}</template>
         </el-table-column>
-        <el-table-column label="期望" width="160">
+        <el-table-column label="期望" width="190">
           <template #default="{ row }">
-            <div class="small muted">
-              数量：{{ row.quantity ?? "—" }} · 单价：{{ row.intended_price ? formatPrice(row.intended_price) : "—" }}
+            <div class="expect-cell small muted">
+              <div>数量：{{ row.quantity ?? "—" }}</div>
+              <div class="tabular-nums">单价：{{ row.intended_price ? formatPrice(row.intended_price) : "—" }}</div>
             </div>
           </template>
         </el-table-column>
@@ -259,7 +260,7 @@ onMounted(() => {
           </template>
         </el-table-column>
       </el-table>
-      <div class="pagination-row">
+      <div v-if="total > 0" class="pagination-row">
         <el-pagination
           v-model:current-page="page"
           :page-size="pageSize"
@@ -416,6 +417,11 @@ onMounted(() => {
   display: flex;
   justify-content: flex-end;
   margin-top: 16px;
+}
+
+.expect-cell {
+  line-height: 1.5;
+  white-space: nowrap;
 }
 
 .detail-grid {
