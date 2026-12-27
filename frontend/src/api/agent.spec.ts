@@ -101,6 +101,39 @@ describe("agentApi", () => {
     expect(headers["Idempotency-Key"]).toBe("msg-key-2");
   });
 
+  it("renames a session with PATCH { title } and unwraps the updated session", async () => {
+    const updated = {
+      session_id: 12,
+      session_type: "chat",
+      work_id: null,
+      status: "completed",
+      phase: "completed",
+      resumable_phase: null,
+      current_step: "生成回复",
+      progress: 1,
+      last_message_preview: "青花瓷",
+      title: "青花粉彩专题对谈",
+      total_tokens: 10,
+      total_latency: 1.2,
+      created_at: "2026-12-27T10:00:00Z",
+      updated_at: "2026-12-27T10:00:05Z",
+    };
+    const fetchMock = vi.fn().mockResolvedValue(envelopeResponse(updated));
+    vi.stubGlobal("fetch", fetchMock);
+
+    const result = await agentApi.updateSessionTitle(12, "青花粉彩专题对谈");
+
+    expect(result.session_id).toBe(12);
+    expect(result.title).toBe("青花粉彩专题对谈");
+    const { url, init, headers } = parseCall(fetchMock);
+    expect(url).toBe("/api/v1/agent/sessions/12");
+    expect(init.method).toBe("PATCH");
+    const body = JSON.parse(String(init.body)) as Record<string, unknown>;
+    expect(body).toEqual({ title: "青花粉彩专题对谈" });
+    expect(Object.keys(body)).toEqual(["title"]);
+    expect(headers["Idempotency-Key"]).toBeUndefined();
+  });
+
   it("applies default and explicit query parameters for list endpoints", async () => {
     const pageData = { items: [], page: 1, page_size: 20, total: 0, total_pages: 0 };
     const fetchMock = vi.fn().mockImplementation(() => Promise.resolve(envelopeResponse(pageData)));

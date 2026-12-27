@@ -59,6 +59,20 @@ class AgentSessionCreateRequest(BaseModel):
         return self
 
 
+class AgentSessionTitleUpdateRequest(BaseModel):
+    model_config = ConfigDict(extra="forbid")
+
+    title: str = Field(min_length=1, max_length=60)
+
+    @field_validator("title")
+    @classmethod
+    def validate_title(cls, value: str) -> str:
+        cleaned = " ".join(value.split()).strip()
+        if not 1 <= len(cleaned) <= 60:
+            raise ValueError("会话标题长度须为 1~60 字符")
+        return cleaned
+
+
 class AgentMessageCreateRequest(BaseModel):
     model_config = ConfigDict(extra="forbid")
 

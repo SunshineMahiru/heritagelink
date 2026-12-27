@@ -386,6 +386,24 @@ class SqlAlchemyAgentStore:
             await session.commit()
         return _session_from_row(row)
 
+    async def update_session_title(self, session_id: int, title: str, *, now: datetime) -> AgentSessionRecord:
+        query = text(
+            "UPDATE agent_sessions SET context = jsonb_set(COALESCE(context, '{}'::jsonb), "
+            "'{session_title}', to_jsonb(CAST(:title AS text)), TRUE), updated_at = :now "
+            f"WHERE id = :session_id RETURNING {_SESSION_COLUMNS}"
+        )
+        async with self._database.session_factory() as session:
+            row = (
+                (await session.execute(query, {"session_id": session_id, "title": title, "now": now}))
+                .mappings()
+                .one_or_none()
+            )
+            if row is None:
+                await session.rollback()
+                raise ApiError(404, 40401, "会话不存在")
+            await session.commit()
+        return _session_from_row(row)
+
     async def save_checkpoint(self, session_id: int, state: dict[str, Any]) -> None:
         query = text(
             "UPDATE agent_sessions SET context = jsonb_set(COALESCE(context, '{}'::jsonb), '{graph_state}', "

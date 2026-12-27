@@ -1248,6 +1248,25 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
     }
   }
 
+  async function renameSessionTitle(sessionId: number, title: string): Promise<boolean> {
+    if (isDisposed) {
+      return false;
+    }
+    try {
+      const updated = await agentApi.updateSessionTitle(sessionId, title);
+      if (isDisposed) {
+        return false;
+      }
+      sessions.value = sessions.value.map((item) => (item.session_id === sessionId ? updated : item));
+      if (currentSession.value?.session_id === sessionId) {
+        currentSession.value = updated;
+      }
+      return true;
+    } catch {
+      return false;
+    }
+  }
+
   async function refreshCurrent(): Promise<void> {
     if (isDisposed) {
       return;
@@ -1436,6 +1455,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
     submitDraft,
     retryLastRequest,
     startNewSessionWithDraft,
+    renameSessionTitle,
     refreshCurrent,
     stop,
   };

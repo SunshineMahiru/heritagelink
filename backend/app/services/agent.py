@@ -135,9 +135,46 @@ def _format_model_version(value: str) -> dict[str, str]:
     return result
 
 
+def _derive_chat_title(text: str, max_chars: int = 16) -> str:
+    compact = " ".join(str(text or "").split()).strip("，,。．.？?！!、：:;； ")
+    prefixes = (
+        "请问一下",
+        "麻烦帮我",
+        "请帮我介绍",
+        "请帮我",
+        "帮我介绍",
+        "介绍一下",
+        "我想了解一下",
+        "我想了解",
+        "请问",
+        "您好",
+        "你好",
+        "帮我",
+        "请介绍",
+        "给我讲讲",
+        "介绍",
+    )
+    for _ in range(3):
+        stripped_once = False
+        for prefix in prefixes:
+            if compact.startswith(prefix) and len(compact) > len(prefix) + 1:
+                compact = compact[len(prefix) :].lstrip("，,。:： ")
+                stripped_once = True
+                break
+        if not stripped_once:
+            break
+    if not compact:
+        compact = " ".join(str(text or "").split()) or "新对话"
+    if len(compact) <= max_chars:
+        return compact
+    return compact[:max_chars].rstrip("，,。、 ") + "…"
+
+
 def serialize_session(record: AgentSessionRecord) -> dict[str, Any]:
+    raw_title = record.context.get("session_title") if isinstance(record.context, dict) else None
     return {
         "session_id": record.id,
+        "title": raw_title if isinstance(raw_title, str) and raw_title else None,
         "session_type": record.session_type,
         "work_id": record.work_id,
         "status": record.status,
@@ -244,6 +281,8 @@ class AgentStore(Protocol):
     async def update_session(
         self, session_id: int, changes: dict[str, Any], *, now: datetime
     ) -> AgentSessionRecord: ...
+
+    async def update_session_title(self, session_id: int, title: str, *, now: datetime) -> AgentSessionRecord: ...
 
     async def save_checkpoint(self, session_id: int, state: dict[str, Any]) -> None: ...
 
@@ -437,6 +476,15 @@ class AgentService:
     async def get_session(self, principal: Any, session_id: int) -> dict[str, Any]:
         return serialize_session(await self._load_session(principal, session_id))
 
+    async def update_session_title(self, principal: Any, session_id: int, title: str) -> dict[str, Any]:
+        session = await self._load_session(principal, session_id, allow_admin=False)
+        cleaned = " ".join(str(title or "").split()).strip()
+        if not cleaned:
+            raise ApiError(400, 40001, "会话标题不能为空")
+        cleaned = cleaned[:60]
+        updated = await self._store.update_session_title(session.id, cleaned, now=self._clock())
+        return serialize_session(updated)
+
     # ------------------------------------------------------------------ 创建会话
     async def create_session(self, principal: Any, payload: AgentSessionCreateRequest) -> dict[str, Any]:
         now = self._clock()
@@ -469,6 +517,8 @@ class AgentService:
         from app.agent.prompt_registry import get_prompt
 
         prompt_version = get_prompt(session_type).prompt_version
+        if session_type == "chat" and payload.message:
+            context_init["session_title"] = _derive_chat_title(payload.message)
         session = await self._store.create_session(
             user_id=principal.user.id,
             work_id=work.id if work else None,

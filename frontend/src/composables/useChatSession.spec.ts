@@ -9,6 +9,7 @@ vi.mock("../api/agent", () => ({
   agentApi: {
     getSession: vi.fn(),
     createSession: vi.fn(),
+    updateSessionTitle: vi.fn(),
     listSessions: vi.fn(),
     sendMessage: vi.fn(),
     listMessages: vi.fn(),
@@ -571,6 +572,65 @@ describe("useChatSession", () => {
     await flushAsync(5000);
     await flushAsync();
     expect(chat.awaitingReply.value).toBe(false);
+  });
+
+  it("updates the matching session title after a successful server rename and preserves siblings", async () => {
+    const original = makeSession({
+      session_id: 10,
+      status: "completed",
+      phase: "completed",
+      progress: 1,
+      title: "旧标题",
+    });
+    const sibling = makeSession({ session_id: 11, title: null, last_message_preview: "另一条对话" });
+    const updated = makeSession({
+      session_id: 10,
+      status: "completed",
+      phase: "completed",
+      progress: 1,
+      title: "新标题",
+    });
+    vi.mocked(agentApi.updateSessionTitle).mockResolvedValue(updated);
+
+    const chat = createChat();
+    chat.sessions.value = [original, sibling];
+    chat.currentSession.value = original;
+
+    const saved = await chat.renameSessionTitle(10, "新标题");
+
+    expect(saved).toBe(true);
+    expect(agentApi.updateSessionTitle).toHaveBeenCalledTimes(1);
+    expect(agentApi.updateSessionTitle).toHaveBeenCalledWith(10, "新标题");
+    expect(chat.sessions.value.map((item) => item.title)).toEqual(["新标题", null]);
+    expect(chat.sessions.value[1]).toEqual(sibling);
+    expect(chat.currentSession.value?.title).toBe("新标题");
+  });
+
+  it("keeps the old session title when the server rename fails", async () => {
+    const original = makeSession({
+      session_id: 10,
+      status: "completed",
+      phase: "completed",
+      progress: 1,
+      title: "旧标题",
+    });
+    const sibling = makeSession({ session_id: 11, title: "另一条" });
+    vi.mocked(agentApi.updateSessionTitle).mockRejectedValue(
+      new ApiError({ status: 500, code: 50000, message: "保存失败" }),
+    );
+
+    const chat = createChat();
+    chat.sessions.value = [original, sibling];
+    chat.currentSession.value = original;
+
+    const saved = await chat.renameSessionTitle(10, "新标题");
+
+    expect(saved).toBe(false);
+    expect(agentApi.updateSessionTitle).toHaveBeenCalledTimes(1);
+    expect(chat.sessions.value[0]).toEqual(original);
+    expect(chat.sessions.value[0].title).toBe("旧标题");
+    expect(chat.sessions.value[1]).toEqual(sibling);
+    expect(chat.currentSession.value?.title).toBe("旧标题");
   });
 
   it("ignores stale selectSession responses and cleans up on stop", async () => {
