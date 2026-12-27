@@ -306,8 +306,8 @@ describe("ai-assistant-view", () => {
     expect(wrapper.findAll(".knowledge-citation-item")).toHaveLength(1);
     expect(text).toContain("青花瓷传统烧制技艺");
     expect(text).toContain("中国非物质文化遗产网");
-    expect(text).toContain("原文档 ID：2");
-    expect(text).toContain("分块 ID：17");
+    expect(text).toContain("原文档编号：2");
+    expect(text).toContain("分块编号：17");
     expect(text).toContain("关键词匹配分 0.4500");
     expect(text).toContain("检索降级");
     expect(text).not.toContain("999");
@@ -345,7 +345,7 @@ describe("ai-assistant-view", () => {
     await flushPromises();
 
     expect(wrapper.findAll(".knowledge-citation-item")).toHaveLength(0);
-    expect(wrapper.text()).toContain("本次知识检索未命中相关条目（total = 0）");
+    expect(wrapper.text()).toContain("本次知识检索未命中相关条目，暂无可引用的原文出处。");
   });
 
   it("opens the knowledge drawer with chunk_id rather than doc_id and shows content", async () => {
@@ -388,6 +388,8 @@ describe("ai-assistant-view", () => {
     expect(vi.mocked(knowledgeApi.getDoc).mock.calls[0][0]).toBe(17);
     expect(vi.mocked(knowledgeApi.getDoc).mock.calls.some((call) => call[0] === 2)).toBe(false);
     expect(pageText(wrapper)).toContain("这是第17号分块原文");
+    expect(pageText(wrapper)).toContain("按收录原文如实呈现，未作改写");
+    expect(pageText(wrapper)).not.toContain("GET /knowledge");
   });
 
   it("shows drawer error feedback when getDoc returns 404", async () => {
@@ -512,7 +514,7 @@ describe("ai-assistant-view", () => {
     await flushPromises();
     await flushPromises();
 
-    expect(wrapper.text()).toContain("已为你开启新一轮对话继续提问");
+    expect(wrapper.text()).toContain("已为您另启新对话继续追问，原对话记录已保留");
     const infoBanner = wrapper.find(".chat-info-banner");
     expect(infoBanner.exists()).toBe(true);
     expect(infoBanner.classes()).toContain("el-alert--info");
@@ -728,5 +730,83 @@ describe("ai-assistant-view", () => {
     expect(
       wrapper.findAll("button.session-item").filter((b) => b.attributes("aria-current") === undefined),
     ).toHaveLength(1);
+  });
+
+  it("renders agent rich text with escaped HTML and bold/list blocks only", async () => {
+    const session = makeSession({ session_id: 10, status: "completed" });
+    const userMessage = makeMessage({
+      message_id: 1,
+      sequence: 1,
+      sender: "user",
+      content: "请介绍工艺要点",
+      created_at: "2026-12-27T10:00:00Z",
+    });
+    const agentMessage = makeMessage({
+      message_id: 2,
+      sequence: 2,
+      sender: "agent",
+      content: "**加粗重点** 与 <script>alert(1)</script><b>粗</b>\n- 第一项\n- 第二项",
+      created_at: "2026-12-27T10:00:05Z",
+    });
+    vi.mocked(agentApi.listSessions).mockResolvedValue(makePage([session], 20));
+    vi.mocked(agentApi.getSession).mockResolvedValue(session);
+    vi.mocked(agentApi.listMessages).mockResolvedValue(makePage([userMessage, agentMessage], 200));
+
+    const { wrapper } = await mountPage();
+    await wrapper.find("button.session-item").trigger("click");
+    await flushPromises();
+
+    expect(wrapper.findAll(".chat-message-item")).toHaveLength(2);
+    for (const item of wrapper.findAll(".chat-message-item")) {
+      expect(item.findAll(".chat-bubble-text")).toHaveLength(1);
+    }
+    const bubble = wrapper.find('.chat-message-item[data-sender="agent"] .chat-bubble-text');
+    expect(bubble.exists()).toBe(true);
+    expect(bubble.classes()).toContain("chat-md-body");
+    expect(bubble.find("strong").exists()).toBe(true);
+    expect(bubble.find("strong").text()).toContain("加粗重点");
+    expect(bubble.text()).not.toContain("**");
+    expect(bubble.find("script").exists()).toBe(false);
+    expect(bubble.find("b").exists()).toBe(false);
+    expect(bubble.find("img").exists()).toBe(false);
+    expect(bubble.text()).toContain("<script>alert(1)</script><b>粗</b>");
+    expect(bubble.findAll("ul.chat-md-list li").map((item) => item.text())).toEqual(["第一项", "第二项"]);
+  });
+
+  it("scrolls the chat container to the bottom after selecting a session", async () => {
+    const session = makeSession({ session_id: 10, status: "completed" });
+    const messages = [
+      makeMessage({ message_id: 1, sequence: 1, sender: "user", content: "第一问" }),
+      makeMessage({
+        message_id: 2,
+        sequence: 2,
+        sender: "agent",
+        content: "第一答",
+        created_at: "2026-12-27T10:00:05Z",
+      }),
+    ];
+    vi.mocked(agentApi.listSessions).mockResolvedValue(makePage([session], 20));
+    vi.mocked(agentApi.getSession).mockResolvedValue(session);
+    vi.mocked(agentApi.listMessages).mockResolvedValue(makePage(messages, 200));
+
+    const originalDescriptor = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollHeight");
+    Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
+      configurable: true,
+      get: () => 1600,
+    });
+    try {
+      const { wrapper } = await mountPage();
+      await wrapper.find("button.session-item").trigger("click");
+      await flushPromises();
+      await nextTick();
+      const scrollContainer = wrapper.find(".chat-scroll").element as HTMLElement;
+      expect(scrollContainer.scrollTop).toBe(1600);
+    } finally {
+      if (originalDescriptor) {
+        Object.defineProperty(HTMLElement.prototype, "scrollHeight", originalDescriptor);
+      } else {
+        delete (HTMLElement.prototype as unknown as Record<string, unknown>).scrollHeight;
+      }
+    }
   });
 });

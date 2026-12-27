@@ -67,11 +67,11 @@ async function loadDoc(): Promise<void> {
     }
     doc.value = null;
     if (isApiError(err) && err.status === 403) {
-      error.value = "无权查看该知识片段原文，请确认当前账号权限。";
+      error.value = "暂无权限查看该知识片段原文，请确认当前账号权限。";
     } else if (isApiError(err) && err.status === 404) {
-      error.value = "未找到该知识片段，可能已被移除或编号无效。";
+      error.value = "未找到该知识片段，可能已被移除或编号有误。";
     } else {
-      error.value = toUserMessage(err) || "加载知识片段失败，请稍后重试。";
+      error.value = toUserMessage(err) || "未能加载知识片段原文，请稍后重试。";
     }
   } finally {
     if (seq === requestSeq) {
@@ -154,8 +154,8 @@ onBeforeUnmount(() => {
 
       <template v-else-if="doc">
         <header class="doc-head">
-          <div class="doc-kicker">知识库 · 原文分块</div>
-          <h3 class="doc-title">{{ doc.title || "未命名知识条目" }}</h3>
+          <div class="doc-kicker">知识库 · 原文片段</div>
+          <h3 class="doc-title">{{ doc.title || "未命名知识片段" }}</h3>
           <div class="doc-tags">
             <ElTag v-if="doc.craft_type" size="small" type="info">{{ getCraftLabel(doc.craft_type) }}</ElTag>
             <ElTag v-if="doc.sub_type" size="small" type="info">{{ getSubTypeLabel(doc.sub_type) }}</ElTag>
@@ -169,11 +169,11 @@ onBeforeUnmount(() => {
             <dd>{{ doc.source || "—" }}</dd>
           </div>
           <div class="doc-meta-item">
-            <dt>原文档 ID</dt>
+            <dt>原文档编号</dt>
             <dd class="mono-id">{{ doc.parent_doc_id ?? "—" }}</dd>
           </div>
           <div class="doc-meta-item">
-            <dt>分块 ID</dt>
+            <dt>分块编号</dt>
             <dd class="mono-id">{{ doc.doc_id }}</dd>
           </div>
           <div class="doc-meta-item">
@@ -187,16 +187,16 @@ onBeforeUnmount(() => {
         </dl>
 
         <div class="doc-content inset-box">
-          <p class="doc-content-text">{{ doc.content || "（该分块暂无正文内容）" }}</p>
+          <p class="doc-content-text">{{ doc.content || "（该知识片段暂无正文内容）" }}</p>
         </div>
 
         <p class="drawer-footnote">
           <AppIcon name="shield" :size="13" class="drawer-footnote-icon" />
-          <span>内容来自平台知识库单个知识分块（GET /knowledge/docs/{{ doc.doc_id }}），原文照实展示，未做改写。</span>
+          <span>内容来自平台知识库收录的单个知识分块，按收录原文如实呈现，未作改写。</span>
         </p>
       </template>
 
-      <div v-else class="drawer-state">选择一个知识片段后可在此查看原文。</div>
+      <div v-else class="drawer-state">选择任一知识片段，即可在此查看原文。</div>
     </div>
   </ElDrawer>
 </template>

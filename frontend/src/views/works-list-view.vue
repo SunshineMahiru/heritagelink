@@ -114,7 +114,7 @@ onMounted(() => {
     <div class="page-header page-head">
       <div>
         <h1 class="page-title">作品管理</h1>
-        <p class="page-desc">管理你的非遗工艺作品档案，跟踪图像分析、市场匹配与发布进度</p>
+        <p class="page-desc">集中管理非遗工艺作品档案，跟进图像分析、市场匹配与发布进度</p>
       </div>
       <div class="page-head-actions">
         <router-link :to="{ name: 'ai-assistant' }" class="btn-ghost">
@@ -136,7 +136,7 @@ onMounted(() => {
             <path d="M3 5h4" />
             <path d="M17 19h4" />
           </svg>
-          <span>去 AI 助手问工艺</span>
+          <span>向 AI 助手问艺</span>
         </router-link>
         <el-button v-if="!isBuyer" type="primary" class="upload-btn" @click="goUpload">
           <svg
@@ -161,7 +161,7 @@ onMounted(() => {
       v-if="isBuyer"
       type="info"
       :closable="false"
-      title="买家端作品浏览与对接意向页面将在后续开放，当前请使用传承人账号体验作品管理与分析流程。"
+      title="买家端作品浏览与对接意向页面尚未开放，请使用传承人账号体验作品管理与分析流程。"
     />
 
     <template v-else>
@@ -169,7 +169,7 @@ onMounted(() => {
         <div class="filter-row">
           <el-input
             v-model="filters.keyword"
-            placeholder="搜索作品标题"
+            placeholder="搜索作品名称"
             clearable
             style="width: 240px"
             @keyup.enter="handleSearch"
@@ -221,7 +221,7 @@ onMounted(() => {
                       <circle cx="8.5" cy="8.5" r="1.5" />
                       <path d="m21 15-5-5L5 21" />
                     </svg>
-                    <span>暂无作品图片</span>
+                    <span>暂未上传作品图片</span>
                   </div>
                 </template>
               </el-image>
@@ -240,7 +240,7 @@ onMounted(() => {
                   <circle cx="8.5" cy="8.5" r="1.5" />
                   <path d="m21 15-5-5L5 21" />
                 </svg>
-                <span>暂无作品图片</span>
+                <span>暂未上传作品图片</span>
               </div>
             </div>
 
@@ -268,7 +268,7 @@ onMounted(() => {
                 </div>
                 <div class="work-actions">
                   <template v-if="row.status === 'draft'">
-                    <span class="muted small">草稿可继续完善</span>
+                    <span class="muted small">草稿待完善</span>
                   </template>
                   <template v-else>
                     <el-button link type="primary" @click="goReport(row)">
@@ -294,7 +294,7 @@ onMounted(() => {
 
         <div v-if="!loading && !works.length && !errorMessage" class="card empty-card">
           <div class="placeholder-box">
-            <span>暂无作品，点击右上角“上传作品”开始</span>
+            <span>尚无作品记录，可通过右上角「上传作品」建立首份工艺档案。</span>
           </div>
         </div>
 
