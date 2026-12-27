@@ -88,6 +88,9 @@ async function mountWorks() {
     global: {
       plugins: [createPinia(), router],
       components: { ElAlert, ElButton, ElImage, ElInput, ElOption, ElPagination, ElSelect, ElTag },
+      directives: {
+        loading: { mounted() {}, updated() {} },
+      },
     },
   });
   wrappers.push(wrapper);
@@ -143,8 +146,9 @@ describe("works-list-view", () => {
     expect(publishedCard.text()).toContain("文案发布");
   });
 
-  it("starts draft analysis and navigates to the report with taskId", async () => {
+  it("starts draft analysis and navigates to the report with taskId exactly once", async () => {
     const { wrapper, router } = await mountWorks();
+    const pushSpy = vi.spyOn(router, "push");
     const draftButton = findCard(wrapper, "草稿青花梅瓶").find(".start-analysis-btn");
 
     await draftButton.trigger("click");
@@ -152,14 +156,17 @@ describe("works-list-view", () => {
 
     expect(worksApi.createAnalysisTask).toHaveBeenCalledTimes(1);
     expect(worksApi.createAnalysisTask).toHaveBeenCalledWith(1, "draft");
+    expect(pushSpy).toHaveBeenCalledTimes(1);
+    expect(pushSpy).toHaveBeenCalledWith({ name: "analysis-report", params: { workId: 1 }, query: { taskId: 901 } });
     expect(router.currentRoute.value.name).toBe("analysis-report");
     expect(router.currentRoute.value.params.workId).toBe("1");
     expect(router.currentRoute.value.query.taskId).toBe("901");
     expect(ElMessage.success).toHaveBeenCalledWith("已提交工艺识别，正在跳转到分析报告");
   });
 
-  it("re-runs analysis for analyzed works with expectedStatus analyzed", async () => {
+  it("re-runs analysis for analyzed works with expectedStatus analyzed and navigates once", async () => {
     const { wrapper, router } = await mountWorks();
+    const pushSpy = vi.spyOn(router, "push");
     vi.mocked(worksApi.createAnalysisTask).mockResolvedValueOnce(makeTask(2));
     const analyzedButton = findCard(wrapper, "已分析青花玉壶春瓶").find(".start-analysis-btn");
 
@@ -168,13 +175,45 @@ describe("works-list-view", () => {
 
     expect(worksApi.createAnalysisTask).toHaveBeenCalledTimes(1);
     expect(worksApi.createAnalysisTask).toHaveBeenCalledWith(2, "analyzed");
+    expect(pushSpy).toHaveBeenCalledTimes(1);
+    expect(pushSpy).toHaveBeenCalledWith({ name: "analysis-report", params: { workId: 2 }, query: { taskId: 901 } });
     expect(router.currentRoute.value.name).toBe("analysis-report");
     expect(router.currentRoute.value.params.workId).toBe("2");
     expect(router.currentRoute.value.query.taskId).toBe("901");
     expect(ElMessage.success).toHaveBeenCalledWith("已重新提交工艺识别，正在跳转到分析报告");
   });
 
-  it("stays on the list, reports the error and resets loading when creating the task fails", async () => {
+  it("navigates to the report once when clicking a work card or its title", async () => {
+    const first = await mountWorks();
+    const firstPush = vi.spyOn(first.router, "push");
+    await findCard(first.wrapper, "草稿青花梅瓶").find(".work-title").trigger("click");
+    await flushPromises();
+    expect(firstPush).toHaveBeenCalledTimes(1);
+    expect(firstPush).toHaveBeenCalledWith({ name: "analysis-report", params: { workId: 1 } });
+
+    const second = await mountWorks();
+    const secondPush = vi.spyOn(second.router, "push");
+    await findCard(second.wrapper, "已分析青花玉壶春瓶").trigger("click");
+    await flushPromises();
+    expect(secondPush).toHaveBeenCalledTimes(1);
+    expect(secondPush).toHaveBeenCalledWith({ name: "analysis-report", params: { workId: 2 } });
+  });
+
+  it("clicking the view report button does not bubble into a second navigation", async () => {
+    const { wrapper, router } = await mountWorks();
+    const pushSpy = vi.spyOn(router, "push");
+    const analyzedCard = findCard(wrapper, "已分析青花玉壶春瓶");
+    const reportButton = analyzedCard.findAll("button").find((button) => button.text().includes("查看报告"));
+    expect(reportButton).toBeDefined();
+
+    await reportButton?.trigger("click");
+    await flushPromises();
+
+    expect(pushSpy).toHaveBeenCalledTimes(1);
+    expect(pushSpy).toHaveBeenCalledWith({ name: "analysis-report", params: { workId: 2 } });
+  });
+
+  it("stays on the list, reports the error persistently and resets loading when creating the task fails", async () => {
     const { wrapper, router } = await mountWorks();
     vi.mocked(worksApi.createAnalysisTask).mockRejectedValueOnce(
       new ApiError({ status: 400, code: 40001, message: "草稿缺少已上传主图，请先完善作品信息" }),
@@ -188,8 +227,16 @@ describe("works-list-view", () => {
     expect(worksApi.createAnalysisTask).toHaveBeenCalledTimes(1);
     expect(router.currentRoute.value.name).toBe("works");
     expect(ElMessage.error).toHaveBeenCalledWith("草稿缺少已上传主图，请先完善作品信息");
+    const alert = wrapper.find(".start-analysis-alert");
+    expect(alert.exists()).toBe(true);
+    expect(alert.text()).toContain("草稿缺少已上传主图，请先完善作品信息");
+    expect(alert.text()).toContain("识别任务未成功启动，可稍后重试");
     const resetButton = findCard(wrapper, "草稿青花梅瓶").find(".start-analysis-btn");
     expect(resetButton.attributes("disabled")).toBeUndefined();
     expect(resetButton.classes()).not.toContain("is-loading");
+
+    await wrapper.find(".query-btn").trigger("click");
+    await flushPromises();
+    expect(wrapper.find(".start-analysis-alert").exists()).toBe(false);
   });
 });

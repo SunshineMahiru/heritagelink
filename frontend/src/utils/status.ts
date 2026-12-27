@@ -96,7 +96,7 @@ export function getConfidenceMeta(confidence: number | null | undefined): Confid
   return {
     tier,
     label: "请确认工艺类型",
-    message: "置信度低于 0.6，请确认工艺类型与子类后继续分析。",
+    message: "模型置信度偏低，当前识别结果仅供参考。",
     tagType: "danger",
   };
 }
@@ -105,19 +105,19 @@ export function getWorkStatusMeta(status: string | null | undefined): StatusMeta
   if (!status) {
     return { label: "未知", tagType: "info" };
   }
-  return WORK_STATUS_META[status] ?? { label: status, tagType: "info" };
+  return WORK_STATUS_META[status] ?? { label: "未知", tagType: "info" };
 }
 
 export function getTaskStatusMeta(status: string | null | undefined): StatusMeta {
   if (!status) {
     return { label: "未知", tagType: "info" };
   }
-  return TASK_STATUS_META[status] ?? { label: status, tagType: "info" };
+  return TASK_STATUS_META[status] ?? { label: "未知", tagType: "info" };
 }
 
 export function getTaskPhaseLabel(phase: string | null | undefined): string {
   if (!phase) {
     return "—";
   }
-  return TASK_PHASE_LABELS[phase] ?? phase;
+  return TASK_PHASE_LABELS[phase] ?? "处理中";
 }

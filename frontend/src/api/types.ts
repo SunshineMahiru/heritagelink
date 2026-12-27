@@ -213,8 +213,8 @@ export interface AnalysisResult {
   task_id: number | null;
   craft_type_pred: string;
   craft_confidence: number;
-  sub_type_pred: string;
-  sub_confidence: number;
+  sub_type_pred: string | null;
+  sub_confidence: number | null;
   style_tags: StyleTagPrediction[];
   complexity_score: number | null;
   quality_score: number | null;
