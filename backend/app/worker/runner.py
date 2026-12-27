@@ -120,11 +120,22 @@ async def _main() -> None:  # pragma: no cover - 进程入口，依赖真实数�
     settings = get_settings()
     logger = logging.getLogger("heritagelink.worker")
     from app.agent.bootstrap import build_agent_stack
+    from app.core.observability import MetricsRegistry, start_metrics_http_server
     from app.db.session import Database
     from app.services.ws_events import WsEventPublisher, build_event_bus
     from app.storage.objects import build_object_storage
     from app.worker.handlers import build_worker_handlers
 
+    metrics = MetricsRegistry()
+    metrics_server = None
+    if settings.worker_metrics_port > 0:
+        metrics_server = await start_metrics_http_server(
+            metrics, host=settings.worker_metrics_host, port=settings.worker_metrics_port
+        )
+        logger.info(
+            "worker_metrics_server_started",
+            extra={"metrics_host": settings.worker_metrics_host, "metrics_port": settings.worker_metrics_port},
+        )
     database = Database(settings.database_url)
     storage = build_object_storage(settings)
     stack = build_agent_stack(
@@ -132,6 +143,7 @@ async def _main() -> None:  # pragma: no cover - 进程入口，依赖真实数�
         database=database,
         storage=storage,
         publisher=WsEventPublisher(build_event_bus(settings), clock=None),
+        metrics=metrics,
     )
     runtime = build_worker_from_settings(
         settings,
@@ -140,7 +152,12 @@ async def _main() -> None:  # pragma: no cover - 进程入口，依赖真实数�
             "task_event", extra={"event": event, "task_id": task.id, "task_type": task.task_type, "status": task.status}
         ),
     )
-    await runtime.run_forever()
+    try:
+        await runtime.run_forever()
+    finally:
+        if metrics_server is not None:
+            metrics_server.close()
+            await metrics_server.wait_closed()
 
 
 if __name__ == "__main__":  # pragma: no cover

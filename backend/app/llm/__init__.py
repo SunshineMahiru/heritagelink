@@ -1,6 +1,14 @@
 """大模型网关：OpenAI 兼容协议客户端、主备模型降级与三级预算熔断。"""
 
-from app.llm.budget import BudgetExceededError, BudgetGuard, BudgetLimits, ModelPrice
+from app.llm.budget import (
+    BUDGET_BACKEND_UNAVAILABLE,
+    BudgetExceededError,
+    BudgetGuard,
+    BudgetLimits,
+    BudgetPort,
+    ModelPrice,
+    RedisBudgetGuard,
+)
 from app.llm.gateway import (
     LLMGateway,
     LLMGatewayError,
@@ -17,10 +25,13 @@ from app.llm.router import (
 )
 
 __all__ = [
+    "BUDGET_BACKEND_UNAVAILABLE",
     "BudgetContext",
     "BudgetExceededError",
     "BudgetGuard",
     "BudgetLimits",
+    "BudgetPort",
+    "RedisBudgetGuard",
     "LLMGateway",
     "LLMGatewayError",
     "LLMResult",

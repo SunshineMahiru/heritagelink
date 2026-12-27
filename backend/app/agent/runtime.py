@@ -20,6 +20,7 @@ from app.agent.graph import END, GraphInterrupt, StateGraph
 from app.agent.handlers import AgentToolHandlers, LLMBudgetExceeded, LLMUnavailable
 from app.agent.prompt_registry import get_prompt
 from app.agent.tools import ToolContext, ToolError, ToolRegistry
+from app.agent.usage import ToolUsage
 from app.core.errors import ApiError
 from app.schemas.market import ConfirmPricingRequest
 from app.schemas.publish import PublishConfirmRequest  # noqa: F401 - 类型提示与测试引用
@@ -256,11 +257,13 @@ class AgentRuntime:
         )
         await self._update_session(session, {"last_message_preview": text.replace("\n", " ")[:100]})
 
-    def _tool_context(self, session: AgentSessionRecord) -> ToolContext:
+    def _tool_context(self, session: AgentSessionRecord, *, usage: ToolUsage | None = None) -> ToolContext:
         context = session.context or {}
         role = context.get("role", "inheritor")
         certified = bool(context.get("is_certified", role == "inheritor"))
-        return ToolContext(user_id=session.user_id, role=role, is_certified=certified, session_id=session.id)
+        return ToolContext(
+            user_id=session.user_id, role=role, is_certified=certified, session_id=session.id, usage=usage
+        )
 
     async def _run_tool(
         self,
@@ -269,24 +272,53 @@ class AgentRuntime:
         name: str,
         arguments: dict[str, Any],
     ) -> dict[str, Any]:
+        usage = ToolUsage()
         started = time.perf_counter()
         status = "success"
         error_message: str | None = None
         output: dict[str, Any] = {}
         try:
-            result = await self._registry.execute(name, arguments, self._tool_context(session))
+            result = await self._registry.execute(name, arguments, self._tool_context(session, usage=usage))
             output = result.output
         except ToolError as exc:
             status = "timeout" if exc.code == "TOOL_TIMEOUT" else "error"
             error_message = exc.message[:500]
+            latency = time.perf_counter() - started
+            # 工具失败前若已发生模型调用（如输出校验重试、预算熔断或下游报错），已耗用量仍需记账。
+            state["token_usage"] = int(state.get("token_usage", 0)) + usage.tokens
             await self._record_tool_call(
-                session, state, name, arguments, {}, status, error_message, time.perf_counter() - started, 0
+                session,
+                state,
+                name,
+                arguments,
+                {},
+                status,
+                error_message,
+                latency,
+                usage.tokens,
+                estimated_cost=usage.cost_value,
+                usage_detail=usage.detail(),
             )
             raise
         latency = time.perf_counter() - started
-        tokens = int(output.get("token_usage") or 0) if isinstance(output, dict) else 0
+        if usage.has_calls:
+            tokens = usage.tokens
+        else:
+            tokens = int(output.get("token_usage") or 0) if isinstance(output, dict) else 0
         state["token_usage"] = int(state.get("token_usage", 0)) + tokens
-        await self._record_tool_call(session, state, name, arguments, output, status, error_message, latency, tokens)
+        await self._record_tool_call(
+            session,
+            state,
+            name,
+            arguments,
+            output,
+            status,
+            error_message,
+            latency,
+            tokens,
+            estimated_cost=usage.cost_value,
+            usage_detail=usage.detail(),
+        )
         return output
 
     async def _record_tool_call(
@@ -300,10 +332,19 @@ class AgentRuntime:
         error_message: str | None,
         latency: float,
         tokens: int,
+        *,
+        estimated_cost: float = 0.0,
+        usage_detail: dict[str, Any] | None = None,
     ) -> None:
         del state
         input_summary = sanitize_summary(arguments)
         output_summary = sanitize_summary(output) if output else None
+        if usage_detail:
+            # 输入/输出/缓存 token 明细随摘要落库，便于按工具调用对账；仅含调用元数据，不含提示词正文。
+            if isinstance(output_summary, dict):
+                output_summary = {**output_summary, "llm_usage": usage_detail}
+            else:
+                output_summary = {"llm_usage": usage_detail}
         record = await self._store.add_tool_call(
             session_id=session.id,
             tool_name=name,
@@ -312,8 +353,8 @@ class AgentRuntime:
             status=status,
             error_message=error_message,
             latency=max(0.0, latency),
-            tokens_used=tokens,
-            estimated_cost=0.0,
+            tokens_used=max(0, int(tokens)),
+            estimated_cost=max(0.0, float(estimated_cost)),
             now=self._clock(),
         )
         if self._publisher is None:
@@ -621,14 +662,7 @@ class AgentRuntime:
                 or model_versions.get("classifier_version")
                 or "efficientnet-b0"
             )[:20]
-            vl_version = str(
-                model_versions.get("vl")
-                or (
-                    "glm-4v"
-                    if analysis.get("vl_review") and not analysis["vl_review"].get("is_degraded")
-                    else "unavailable"
-                )
-            )[:15]
+            vl_version = str(model_versions.get("vl") or "unavailable")[:15]
             text_version = str(output.get("model_version") or "template")[:15]
             compact_version = f"{image_version};{vl_version};{text_version}"[:50]
             record = WorkAnalysisRecord(

@@ -46,8 +46,14 @@ def build_worker_handlers(stack) -> dict[str, object]:
     return {TASK_TYPE_ANALYSIS: handle_work_analysis}
 
 
-def build_stack_for_worker(settings, *, database, storage=None, publisher=None):
-    return build_agent_stack(settings=settings, database=database, storage=storage, publisher=publisher)
+def build_stack_for_worker(settings, *, database, storage=None, publisher=None, metrics=None):
+    return build_agent_stack(
+        settings=settings,
+        database=database,
+        storage=storage,
+        publisher=publisher,
+        metrics=metrics,
+    )
 
 
 __all__ = ["build_worker_handlers", "build_stack_for_worker"]
