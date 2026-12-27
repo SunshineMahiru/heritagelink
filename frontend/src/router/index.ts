@@ -48,6 +48,12 @@ const router = createRouter({
           meta: { requiresAuth: true, title: "文案确认与发布", roles: ["inheritor", "admin"] },
         },
         {
+          path: "assistant",
+          name: "ai-assistant",
+          component: () => import("../views/ai-assistant-view.vue"),
+          meta: { requiresAuth: true, title: "AI 助手", roles: ["inheritor", "buyer", "admin"] },
+        },
+        {
           path: "interests",
           name: "interests",
           component: () => import("../views/interests-view.vue"),

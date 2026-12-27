@@ -649,7 +649,9 @@ class AgentService:
     # ------------------------------------------------------------------ 发送消息
     async def send_message(self, principal: Any, session_id: int, payload: AgentMessageCreateRequest) -> dict[str, Any]:
         session = await self._load_session(principal, session_id, allow_admin=False)
-        if session.status != "active":
+        # 通用对话无多阶段状态机，上一轮完成后允许在同一会话继续追问；其它会话仍须处于 active。
+        can_continue_chat = session.session_type == "chat" and session.status == "completed"
+        if session.status != "active" and not can_continue_chat:
             raise ApiError(409, 40903, "仅 active 会话可发送消息")
         if payload.expected_phase is not None and payload.expected_phase != session.phase:
             raise ApiError(409, 40903, "会话阶段已变化，请刷新后重试")
@@ -663,6 +665,9 @@ class AgentService:
         context = dict(session.context or {})
         if session.session_type == "chat":
             updates.update({"phase": "generating", "current_step": "生成回复"})
+            if session.status == "completed":
+                # 重新激活会话；消息历史保留在同一 session_id 下，供下一次模型调用读取上下文。
+                updates.update({"status": "active", "progress": 0.0})
             updated = await self._store.update_session(session.id, updates, now=now)
             if self._quota is not None:
                 await self._quota.record(principal.user.id)

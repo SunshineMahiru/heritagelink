@@ -1,0 +1,280 @@
+import { describe, expect, it } from "vitest";
+
+import type { AgentMessage, AgentSession, AgentToolCall } from "../api/types";
+import {
+  canOpenWorkReport,
+  extractWorkDetail,
+  extractWorkListItems,
+  extractWorkListTotal,
+  getChatInputPlaceholder,
+  getChatSendStrategy,
+  getChatSessionStatusMeta,
+  getChatToolLabel,
+  groupChatTurns,
+  isSearchDegraded,
+  parseSearchKnowledgeOutput,
+} from "./chat";
+
+function makeSession(overrides: Partial<AgentSession> = {}): AgentSession {
+  return {
+    session_id: 10,
+    session_type: "chat",
+    work_id: null,
+    status: "completed",
+    phase: "completed",
+    resumable_phase: null,
+    current_step: "生成回复",
+    progress: 1,
+    last_message_preview: "问题",
+    total_tokens: 100,
+    total_latency: 2.5,
+    created_at: "2026-12-27T10:00:00Z",
+    updated_at: "2026-12-27T10:00:00Z",
+    ...overrides,
+  };
+}
+
+function makeToolCall(overrides: Partial<AgentToolCall> = {}): AgentToolCall {
+  return {
+    id: 1,
+    session_id: 10,
+    tool_name: "search_knowledge",
+    tool_input: { query: "青花" },
+    tool_output: null,
+    status: "success",
+    error_message: null,
+    latency: 1.2,
+    tokens_used: 0,
+    created_at: "2026-12-27T10:00:01Z",
+    ...overrides,
+  };
+}
+
+function makeMessage(overrides: Partial<AgentMessage> = {}): AgentMessage {
+  return {
+    message_id: 1,
+    session_id: 10,
+    sender: "user",
+    content: "问题",
+    content_type: "text",
+    sequence: 1,
+    created_at: "2026-12-27T10:00:00Z",
+    ...overrides,
+  };
+}
+
+describe("chat pure functions", () => {
+  it("maps tool labels and session status meta", () => {
+    expect(getChatToolLabel("search_knowledge")).toBe("知识库检索");
+    expect(getChatToolLabel("list_inheritor_works")).toBe("我的作品查询");
+    expect(getChatToolLabel("get_work_detail")).toBe("作品详情读取");
+    expect(getChatToolLabel("custom_tool")).toBe("custom_tool");
+    expect(getChatToolLabel("")).toBe("工具调用");
+
+    expect(getChatSessionStatusMeta("active")).toEqual({ label: "进行中", tagType: "warning" });
+    expect(getChatSessionStatusMeta("completed")).toEqual({ label: "已完成", tagType: "success" });
+    expect(getChatSessionStatusMeta("failed")).toEqual({ label: "已失败", tagType: "danger" });
+    expect(getChatSessionStatusMeta("paused")).toEqual({ label: "已暂停", tagType: "info" });
+    expect(getChatSessionStatusMeta("interrupted")).toEqual({ label: "已中断", tagType: "info" });
+    expect(getChatSessionStatusMeta("")).toEqual({ label: "未知", tagType: "info" });
+  });
+
+  it("parses search_knowledge output with whitelisted fields and without doubling items/results", () => {
+    const item = {
+      doc_id: 2,
+      chunk_id: 17,
+      chunk_index: 1,
+      title: "青花瓷传统烧制技艺",
+      source: "中国非物质文化遗产网",
+      snippet: "摘要片段",
+      similarity: 0.862,
+      search_mode: "vector",
+      secret_field: "should-not-leak",
+      extra: { nested: true },
+      source_url: "https://example.invalid/very/long/url",
+    };
+    const call = makeToolCall({
+      tool_output: {
+        total: 2,
+        degraded: false,
+        search_mode: "vector",
+        query_version: "q-v2",
+        llm_usage: { input_tokens: 999 },
+        items: [item, { ...item, chunk_id: 18, title: "釉下彩与釉上彩" }],
+        results: [item, { ...item, chunk_id: 18, title: "釉下彩与釉上彩" }],
+      },
+    });
+
+    const summary = parseSearchKnowledgeOutput(call);
+    expect(summary).not.toBeNull();
+    expect(summary?.items).toHaveLength(2);
+    expect(summary?.total).toBe(2);
+    expect(summary?.searchMode).toBe("vector");
+    expect(summary?.queryVersion).toBe("q-v2");
+    expect(summary?.items[0]).toEqual({
+      docId: 2,
+      chunkId: 17,
+      chunkIndex: 1,
+      title: "青花瓷传统烧制技艺",
+      snippet: "摘要片段",
+      source: "中国非物质文化遗产网",
+      similarity: 0.862,
+      searchMode: "vector",
+    });
+    expect(Object.keys(summary?.items[0] ?? {})).not.toContain("secret_field");
+    expect(Object.keys(summary?.items[0] ?? {})).not.toContain("extra");
+    expect(Object.keys(summary?.items[0] ?? {})).not.toContain("source_url");
+
+    const fromResultsOnly = parseSearchKnowledgeOutput(
+      makeToolCall({
+        tool_output: {
+          search_mode: "keyword",
+          degraded: true,
+          results: [{ doc_id: 3, chunk_id: 9, title: "T", source: "S", snippet: "X", similarity: 0.45 }],
+        },
+      }),
+    );
+    expect(fromResultsOnly?.items).toHaveLength(1);
+    expect(fromResultsOnly?.items[0].searchMode).toBe("keyword");
+    expect(fromResultsOnly?.total).toBe(1);
+    expect(fromResultsOnly?.degraded).toBe(true);
+
+    expect(parseSearchKnowledgeOutput(makeToolCall({ tool_name: "get_work_detail" }))).toBeNull();
+    expect(parseSearchKnowledgeOutput(makeToolCall({ tool_output: null }))).toBeNull();
+  });
+
+  it("detects degraded search in all three branches", () => {
+    expect(isSearchDegraded({ total: 0, degraded: false, searchMode: "keyword", queryVersion: null, items: [] })).toBe(
+      true,
+    );
+    expect(isSearchDegraded({ total: 0, degraded: true, searchMode: "vector", queryVersion: null, items: [] })).toBe(
+      true,
+    );
+    expect(isSearchDegraded({ total: 0, degraded: false, searchMode: "vector", queryVersion: null, items: [] })).toBe(
+      false,
+    );
+    expect(isSearchDegraded(null)).toBe(false);
+  });
+
+  it("computes placeholder and send strategy for each session status", () => {
+    expect(getChatSendStrategy(null)).toBe("create");
+    expect(getChatInputPlaceholder(null, false)).toBe("输入非遗技艺、工艺知识相关问题，Enter 发送（Shift+Enter 换行）");
+
+    const active = makeSession({ status: "active" });
+    const completed = makeSession({ status: "completed" });
+    expect(getChatSendStrategy(active)).toBe("send");
+    expect(getChatSendStrategy(completed)).toBe("send");
+    expect(getChatInputPlaceholder(active, false)).toBe("继续追问（Enter 发送，Shift+Enter 换行）");
+    expect(getChatInputPlaceholder(completed, false)).toBe("继续追问（Enter 发送，Shift+Enter 换行）");
+    expect(getChatInputPlaceholder(completed, true)).toBe("AI 正在检索与生成回复，请稍候…");
+
+    for (const status of ["failed", "paused", "interrupted"]) {
+      const session = makeSession({ status });
+      expect(getChatSendStrategy(session)).toBe("create");
+      expect(getChatInputPlaceholder(session, false)).toBe("当前会话已结束，发送将开启新一轮对话");
+    }
+  });
+
+  it("groups turns and assigns tools by reply anchor time without losing orphan tools", () => {
+    const messages: AgentMessage[] = [
+      makeMessage({
+        message_id: 2,
+        sender: "agent",
+        content: "第一答",
+        sequence: 2,
+        created_at: "2026-12-27T10:00:10Z",
+      }),
+      makeMessage({
+        message_id: 4,
+        sender: "agent",
+        content: "第二答",
+        sequence: 4,
+        created_at: "2026-12-27T10:01:00Z",
+      }),
+      makeMessage({
+        message_id: 1,
+        sender: "user",
+        content: "第一问",
+        sequence: 1,
+        created_at: "2026-12-27T10:00:00Z",
+      }),
+      makeMessage({
+        message_id: 3,
+        sender: "user",
+        content: "第二问",
+        sequence: 3,
+        created_at: "2026-12-27T10:00:30Z",
+      }),
+    ];
+    const tools: AgentToolCall[] = [
+      makeToolCall({ id: 1, created_at: "2026-12-27T10:00:02Z" }),
+      makeToolCall({ id: 2, created_at: "2026-12-27T10:00:05Z" }),
+      makeToolCall({ id: 3, created_at: "2026-12-27T10:01:05Z" }),
+      makeToolCall({ id: 4, created_at: "not-a-date" }),
+    ];
+
+    const grouped = groupChatTurns(messages, tools);
+    expect(grouped.turns).toHaveLength(2);
+    expect(grouped.turns[0].messages.map((m) => m.message_id)).toEqual([1, 2]);
+    expect(grouped.turns[1].messages.map((m) => m.message_id)).toEqual([3, 4]);
+    expect(grouped.turns[0].toolCalls.map((t) => t.id)).toEqual([1, 2]);
+    expect(grouped.turns[1].toolCalls).toHaveLength(0);
+    expect(grouped.pendingToolCalls.map((t) => t.id)).toEqual([3]);
+    expect(grouped.orphanToolCalls.map((t) => t.id)).toEqual([4]);
+  });
+
+  it("checks work report permission and extracts whitelisted work tool outputs", () => {
+    expect(canOpenWorkReport("inheritor", "analyzed")).toBe(true);
+    expect(canOpenWorkReport("inheritor", "draft")).toBe(false);
+    expect(canOpenWorkReport("buyer", "published")).toBe(false);
+    expect(canOpenWorkReport("admin", "published")).toBe(true);
+    expect(canOpenWorkReport(null, "analyzed")).toBe(false);
+
+    const output = {
+      total: 2,
+      items: [
+        {
+          work_id: 12,
+          title: "青花梅瓶",
+          craft_type: "ceramic",
+          sub_type: "blue_and_white",
+          status: "analyzed",
+          images: [{ raw: "secret" }],
+        },
+        { work_id: 0, title: "非法" },
+      ],
+    };
+    expect(extractWorkListItems(output)).toEqual([
+      {
+        workId: 12,
+        title: "青花梅瓶",
+        craftType: "ceramic",
+        subType: "blue_and_white",
+        status: "analyzed",
+      },
+    ]);
+    expect(extractWorkListTotal(output)).toBe(2);
+
+    expect(
+      extractWorkDetail({
+        work_id: 12,
+        title: "青花梅瓶",
+        craft_type: "ceramic",
+        sub_type: "blue_and_white",
+        status: "analyzed",
+        price_min: 1280,
+        price_max: 1680,
+        analysis: { secret: true },
+      }),
+    ).toEqual({
+      workId: 12,
+      title: "青花梅瓶",
+      craftType: "ceramic",
+      subType: "blue_and_white",
+      status: "analyzed",
+      priceMin: 1280,
+      priceMax: 1680,
+    });
+    expect(extractWorkDetail({ title: "无 id" })).toBeNull();
+  });
+});

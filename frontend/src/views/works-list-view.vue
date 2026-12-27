@@ -110,24 +110,62 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="page-container">
-    <div class="page-header">
+  <div class="page-container works-page">
+    <div class="page-header page-head">
       <div>
         <h1 class="page-title">作品管理</h1>
-        <p class="page-desc">P0 仅提供只读列表：查看作品状态、分析结果与进度；编辑、删除、下架为 P1。</p>
+        <p class="page-desc">管理你的非遗工艺作品档案，跟踪图像分析、市场匹配与发布进度</p>
       </div>
-      <el-button v-if="!isBuyer" type="primary" @click="goUpload">上传作品</el-button>
+      <div class="page-head-actions">
+        <router-link :to="{ name: 'ai-assistant' }" class="btn-ghost">
+          <svg
+            class="btn-ic"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path
+              d="m12 3-1.912 5.813a2 2 0 0 1-1.275 1.275L3 12l5.813 1.912a2 2 0 0 1 1.275 1.275L12 21l1.912-5.813a2 2 0 0 1 1.275-1.275L21 12l-5.813-1.912a2 2 0 0 1-1.275-1.275L12 3Z"
+            />
+            <path d="M5 3v4" />
+            <path d="M19 17v4" />
+            <path d="M3 5h4" />
+            <path d="M17 19h4" />
+          </svg>
+          <span>去 AI 助手问工艺</span>
+        </router-link>
+        <el-button v-if="!isBuyer" type="primary" class="upload-btn" @click="goUpload">
+          <svg
+            class="btn-ic"
+            viewBox="0 0 24 24"
+            fill="none"
+            stroke="currentColor"
+            stroke-width="1.6"
+            stroke-linecap="round"
+            stroke-linejoin="round"
+            aria-hidden="true"
+          >
+            <path d="M5 12h14" />
+            <path d="M12 5v14" />
+          </svg>
+          <span>上传作品</span>
+        </el-button>
+      </div>
     </div>
 
     <el-alert
       v-if="isBuyer"
       type="info"
       :closable="false"
-      title="买家端作品浏览与对接意向页面（P3-22 / P3-23）将在后续开发中提供，当前请使用传承人账号体验作品管理与分析流程。"
+      title="买家端作品浏览与对接意向页面将在后续开放，当前请使用传承人账号体验作品管理与分析流程。"
     />
 
     <template v-else>
-      <section class="card">
+      <section class="card filter-card">
         <div class="filter-row">
           <el-input
             v-model="filters.keyword"
@@ -143,7 +181,7 @@ onMounted(() => {
             <el-option label="全部工艺" value="" />
             <el-option v-for="item in CRAFT_TYPE_OPTIONS" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>
-          <el-button type="primary" :loading="loading" @click="handleSearch">查询</el-button>
+          <el-button type="primary" class="query-btn" :loading="loading" @click="handleSearch">查询</el-button>
         </div>
       </section>
 
@@ -153,10 +191,14 @@ onMounted(() => {
         </template>
       </el-alert>
 
-      <section class="card mt-16">
-        <el-table v-loading="loading" :data="works" empty-text="暂无作品，点击右上角“上传作品”开始" style="width: 100%">
-          <el-table-column label="主图" width="96">
-            <template #default="{ row }">
+      <div v-loading="loading" class="works-wrap mt-16">
+        <div v-if="!loading && works.length" class="works-grid">
+          <article v-for="row in works" :key="row.id" class="work-card">
+            <div
+              class="work-art"
+              :class="row.craft_type === 'embroidery' ? 'work-art--embroidery' : 'work-art--ceramic'"
+            >
+              <span class="art-tag">{{ getCraftLabel(row.craft_type) }}</span>
               <el-image
                 v-if="row.primary_image"
                 :src="row.primary_image.thumbnail_url || row.primary_image.original_url"
@@ -164,69 +206,97 @@ onMounted(() => {
                 class="work-thumb"
               >
                 <template #error>
-                  <div class="thumb-fallback">无图</div>
+                  <div class="thumb-fallback">
+                    <svg
+                      class="fallback-icon"
+                      viewBox="0 0 24 24"
+                      fill="none"
+                      stroke="currentColor"
+                      stroke-width="1.6"
+                      stroke-linecap="round"
+                      stroke-linejoin="round"
+                      aria-hidden="true"
+                    >
+                      <rect x="3" y="3" width="18" height="18" rx="2" />
+                      <circle cx="8.5" cy="8.5" r="1.5" />
+                      <path d="m21 15-5-5L5 21" />
+                    </svg>
+                    <span>暂无作品图片</span>
+                  </div>
                 </template>
               </el-image>
-              <div v-else class="thumb-fallback">无图</div>
-            </template>
-          </el-table-column>
-          <el-table-column prop="title" label="作品标题" min-width="200" show-overflow-tooltip />
-          <el-table-column label="工艺 / 子类" width="150">
-            <template #default="{ row }">
-              {{ getCraftLabel(row.craft_type) }} / {{ getSubTypeLabel(row.sub_type) }}
-            </template>
-          </el-table-column>
-          <el-table-column label="风格标签" min-width="180">
-            <template #default="{ row }">
-              <div class="tag-wrap">
+              <div v-else class="thumb-fallback">
+                <svg
+                  class="fallback-icon"
+                  viewBox="0 0 24 24"
+                  fill="none"
+                  stroke="currentColor"
+                  stroke-width="1.6"
+                  stroke-linecap="round"
+                  stroke-linejoin="round"
+                  aria-hidden="true"
+                >
+                  <rect x="3" y="3" width="18" height="18" rx="2" />
+                  <circle cx="8.5" cy="8.5" r="1.5" />
+                  <path d="m21 15-5-5L5 21" />
+                </svg>
+                <span>暂无作品图片</span>
+              </div>
+            </div>
+
+            <div class="work-body">
+              <h3 class="work-title" :title="row.title">{{ row.title }}</h3>
+              <div class="work-meta-row">
+                <span class="work-meta">{{ getCraftLabel(row.craft_type) }} / {{ getSubTypeLabel(row.sub_type) }}</span>
+                <span class="work-price">
+                  <span class="price-label">价格区间</span>
+                  <strong class="price tabular-nums">{{ formatPriceRange(row.price_min, row.price_max) }}</strong>
+                </span>
+              </div>
+              <div class="tag-wrap work-tags">
                 <el-tag v-for="tag in row.style_tags" :key="tag" size="small" type="info">
                   {{ getStyleLabel(tag) }}
                 </el-tag>
-                <span v-if="!row.style_tags?.length" class="muted">—</span>
+                <span v-if="!row.style_tags?.length" class="muted small">—</span>
               </div>
-            </template>
-          </el-table-column>
-          <el-table-column label="状态" width="100">
-            <template #default="{ row }">
-              <el-tag :type="getWorkStatusMeta(row.status).tagType" size="small">
-                {{ getWorkStatusMeta(row.status).label }}
-              </el-tag>
-            </template>
-          </el-table-column>
-          <el-table-column label="价格区间" width="170">
-            <template #default="{ row }">
-              {{ formatPriceRange(row.price_min, row.price_max) }}
-            </template>
-          </el-table-column>
-          <el-table-column label="更新时间" width="150">
-            <template #default="{ row }">
-              {{ formatDateTime(row.updated_at) }}
-            </template>
-          </el-table-column>
-          <el-table-column label="操作" width="210" fixed="right">
-            <template #default="{ row }">
-              <template v-if="row.status === 'draft'">
-                <span class="muted small">草稿（只读）</span>
-              </template>
-              <template v-else>
-                <el-button link type="primary" @click="goReport(row as WorkListItem)">
-                  {{ rowActionLabel(row.status) }}
-                </el-button>
-                <el-button v-if="row.status === 'analyzed'" link type="primary" @click="goMarket(row as WorkListItem)">
-                  市场匹配
-                </el-button>
-                <el-button
-                  v-if="row.status === 'matched' || row.status === 'published'"
-                  link
-                  type="primary"
-                  @click="goPublish(row as WorkListItem)"
-                >
-                  文案发布
-                </el-button>
-              </template>
-            </template>
-          </el-table-column>
-        </el-table>
+              <div class="work-foot">
+                <div class="work-foot-left">
+                  <el-tag :type="getWorkStatusMeta(row.status).tagType" size="small">
+                    {{ getWorkStatusMeta(row.status).label }}
+                  </el-tag>
+                  <span class="work-updated tabular-nums">{{ formatDateTime(row.updated_at) }}</span>
+                </div>
+                <div class="work-actions">
+                  <template v-if="row.status === 'draft'">
+                    <span class="muted small">草稿可继续完善</span>
+                  </template>
+                  <template v-else>
+                    <el-button link type="primary" @click="goReport(row)">
+                      {{ rowActionLabel(row.status) }}
+                    </el-button>
+                    <el-button v-if="row.status === 'analyzed'" link type="primary" @click="goMarket(row)">
+                      市场匹配
+                    </el-button>
+                    <el-button
+                      v-if="row.status === 'matched' || row.status === 'published'"
+                      link
+                      type="primary"
+                      @click="goPublish(row)"
+                    >
+                      文案发布
+                    </el-button>
+                  </template>
+                </div>
+              </div>
+            </div>
+          </article>
+        </div>
+
+        <div v-if="!loading && !works.length && !errorMessage" class="card empty-card">
+          <div class="placeholder-box">
+            <span>暂无作品，点击右上角“上传作品”开始</span>
+          </div>
+        </div>
 
         <div class="pagination-row">
           <el-pagination
@@ -237,34 +307,237 @@ onMounted(() => {
             @current-change="handlePageChange"
           />
         </div>
-      </section>
+      </div>
     </template>
   </div>
 </template>
 
 <style scoped>
+.works-page {
+  max-width: 1380px;
+  padding: 26px 36px 32px;
+}
+
+.page-head {
+  align-items: flex-end;
+  justify-content: space-between;
+  margin-bottom: 22px;
+}
+
+.page-head-actions {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+}
+
+.btn-ic {
+  width: 16px;
+  height: 16px;
+  flex: 0 0 auto;
+  fill: none;
+  stroke: currentColor;
+  stroke-width: 1.6;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.btn-ghost {
+  display: inline-flex;
+  height: 38px;
+  align-items: center;
+  gap: 7px;
+  padding: 0 14px;
+  color: var(--hl-text);
+  background: var(--hl-card-bg);
+  border: 1px solid var(--hl-line-strong);
+  border-radius: 8px;
+  font-size: 13px;
+  text-decoration: none;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
+}
+
+.btn-ghost:hover {
+  color: var(--hl-primary);
+  border-color: var(--hl-primary);
+}
+
+.btn-ghost:focus-visible {
+  outline: 2px solid var(--hl-primary);
+  outline-offset: 2px;
+}
+
+.upload-btn {
+  height: 38px;
+  padding: 0 16px;
+  border-radius: 8px;
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.upload-btn :deep(span) {
+  display: inline-flex;
+  align-items: center;
+  gap: 7px;
+}
+
+.filter-card {
+  padding: 14px 16px;
+}
+
 .filter-row {
   display: flex;
   flex-wrap: wrap;
+  align-items: center;
   gap: 12px;
 }
 
+.query-btn {
+  height: 34px;
+  padding: 0 16px;
+  border-radius: 8px;
+  font-size: 13px;
+}
+
+.works-wrap {
+  min-height: 240px;
+}
+
+.works-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
+}
+
+.work-card {
+  display: flex;
+  flex-direction: column;
+  overflow: hidden;
+  background: var(--hl-card-bg);
+  border: 1px solid var(--hl-border);
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(32, 38, 34, 0.03);
+  transition: box-shadow 0.2s ease;
+}
+
+.work-card:hover {
+  box-shadow: 0 10px 24px rgba(32, 38, 34, 0.08);
+}
+
+.work-art {
+  position: relative;
+  display: flex;
+  height: 190px;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 35%, #f8f7f2, #e8e1d5);
+}
+
+.work-art--ceramic {
+  background: radial-gradient(circle at 50% 35%, #f8f9f7, #dce6ec);
+}
+
+.work-art--embroidery {
+  background: radial-gradient(circle at 50% 35%, #edf2ee, #d2e0d8);
+}
+
+.art-tag {
+  position: absolute;
+  z-index: 1;
+  top: 12px;
+  left: 12px;
+  padding: 3px 8px;
+  color: var(--hl-primary);
+  background: rgba(253, 252, 249, 0.9);
+  border: 1px solid rgba(31, 61, 92, 0.12);
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
+}
+
 .work-thumb {
-  width: 64px;
-  height: 64px;
-  border-radius: 6px;
+  display: block;
+  width: 100%;
+  height: 100%;
+}
+
+.work-thumb :deep(img) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .thumb-fallback {
   display: flex;
-  width: 64px;
-  height: 64px;
+  width: 100%;
+  height: 100%;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 6px;
   color: var(--hl-muted);
-  background: #f5f7fa;
-  border-radius: 6px;
+  background: transparent;
   font-size: 12px;
+}
+
+.fallback-icon {
+  width: 34px;
+  height: 34px;
+  color: var(--hl-line-strong);
+}
+
+.work-body {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 15px 17px 13px;
+}
+
+.work-title {
+  margin: 0 0 6px;
+  overflow: hidden;
+  color: var(--hl-text);
+  font-family: var(--font-serif);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1.4;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.work-meta-row {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+  margin: 0 0 8px;
+}
+
+.work-meta {
+  color: var(--hl-muted);
+  font-size: 12px;
+}
+
+.work-price {
+  display: inline-flex;
+  align-items: baseline;
+  gap: 6px;
+  white-space: nowrap;
+}
+
+.price-label {
+  color: var(--hl-muted);
+  font-size: 11.5px;
+}
+
+.price {
+  color: var(--hl-primary);
+  font-size: 14px;
+  font-weight: 700;
 }
 
 .tag-wrap {
@@ -273,9 +546,55 @@ onMounted(() => {
   gap: 4px;
 }
 
+.work-tags {
+  min-height: 24px;
+  margin-bottom: 10px;
+}
+
+.work-foot {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px 10px;
+  margin-top: auto;
+  padding-top: 11px;
+  border-top: 1px solid var(--hl-border);
+}
+
+.work-foot-left {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.work-updated {
+  color: var(--hl-muted);
+  font-size: 11.5px;
+}
+
+.work-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.work-actions :deep(.el-button) {
+  height: auto;
+  padding: 0;
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.empty-card {
+  padding: 20px;
+}
+
 .pagination-row {
   display: flex;
   justify-content: flex-end;
-  margin-top: 16px;
+  margin-top: 18px;
 }
 </style>

@@ -1,0 +1,258 @@
+import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import { ElAlert, ElButton, ElOption, ElSelect, ElTag } from "element-plus";
+import { h } from "vue";
+import { createMemoryHistory, createRouter, type RouteRecordRaw } from "vue-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { AnalysisResult, AnalysisTask, AgentSession, WorkDetail } from "../api/types";
+import AnalysisReportView from "./analysis-report-view.vue";
+
+vi.mock("../api/works", () => ({
+  worksApi: {
+    getWork: vi.fn(),
+    getAnalysisResult: vi.fn(),
+    getAnalysisTask: vi.fn(),
+  },
+}));
+
+vi.mock("../api/agent", () => ({
+  agentApi: {
+    getSession: vi.fn(),
+  },
+}));
+
+vi.mock("../composables/useTaskProgress", () => ({
+  useTaskProgress: () => ({
+    state: {
+      status: "",
+      phase: "",
+      progress: 0,
+      currentStep: "",
+      streamText: "",
+      lastSequence: 0,
+      lastEventId: "",
+      transport: "idle",
+      connected: false,
+      degradedReason: "",
+      errorMessage: "",
+    },
+    start: vi.fn(),
+    pollOnce: vi.fn(),
+  }),
+}));
+
+import { agentApi } from "../api/agent";
+import { worksApi } from "../api/works";
+
+const DummyView = { name: "DummyView", render: () => h("div", "dummy-view") };
+const routes: RouteRecordRaw[] = [
+  { path: "/works", name: "works", component: DummyView },
+  { path: "/works/:workId(\\d+)/report", name: "analysis-report", component: DummyView },
+  { path: "/works/:workId(\\d+)/market", name: "market-match", component: DummyView },
+];
+
+function makeWork(): WorkDetail {
+  return {
+    id: 1,
+    title: "青花山水纹梅瓶",
+    craft_type: "ceramic",
+    sub_type: "blue_and_white",
+    style_tags: ["traditional_pattern"],
+    status: "analyzed",
+    review_status: "approved",
+    primary_image: null,
+    price_min: "1280.00",
+    price_max: "1680.00",
+    inheritor: { id: 101, display_name: "林师傅", avatar_url: null, is_certified: true },
+    view_count: 10,
+    like_count: 2,
+    favorite_count: 1,
+    created_at: "2026-12-20T09:00:00Z",
+    updated_at: "2026-12-20T09:00:00Z",
+    published_at: null,
+    description: "青花瓷作品",
+    images: [],
+    analysis_summary: null,
+    version: 1,
+    archived_at: null,
+  };
+}
+
+function makeResult(overrides: Partial<AnalysisResult> = {}): AnalysisResult {
+  return {
+    work_id: 1,
+    task_id: 42,
+    craft_type_pred: "ceramic",
+    craft_confidence: 0.92,
+    sub_type_pred: "blue_and_white",
+    sub_confidence: 0.88,
+    style_tags: [{ code: "traditional_pattern", confidence: 0.8 }],
+    complexity_score: 72,
+    quality_score: 85,
+    grad_cam_urls: [],
+    vl_review: { is_degraded: true, dimensions: {} },
+    suggestions: [
+      {
+        category: "工艺",
+        priority: "medium",
+        title: "改进纹样均匀度",
+        detail: "建议在分水渲染时注意层次过渡。",
+        reference: { doc_id: 101, chunk_id: 17, title: "青花瓷烧制规范", source: "非遗网" },
+      },
+    ],
+    model_version: {
+      image: "efficientnet-v1",
+      vl: "qwen-vl-max",
+      text: "qwen-plus",
+      extra_encoder: "v2",
+    },
+    inference_time: 2.345,
+    created_at: "2026-12-27T10:00:00Z",
+    ...overrides,
+  };
+}
+
+function makeTask(): AnalysisTask {
+  return {
+    task_id: 42,
+    work_id: 1,
+    session_id: 88,
+    status: "succeeded",
+    phase: "completed",
+    progress: 1,
+    current_step: "分析完成",
+    result_work_id: 1,
+    error: null,
+    created_at: "2026-12-27T09:59:00Z",
+    started_at: "2026-12-27T09:59:05Z",
+    finished_at: "2026-12-27T10:00:00Z",
+  };
+}
+
+function makeAgentSession(): AgentSession {
+  return {
+    session_id: 88,
+    session_type: "analysis",
+    work_id: 1,
+    status: "completed",
+    phase: "completed",
+    resumable_phase: null,
+    current_step: "分析完成",
+    progress: 1,
+    last_message_preview: null,
+    total_tokens: 4560,
+    total_latency: 4.321,
+    created_at: "2026-12-27T09:59:05Z",
+    updated_at: "2026-12-27T10:00:00Z",
+  };
+}
+
+const wrappers: VueWrapper[] = [];
+
+async function mountReport() {
+  const router = createRouter({ history: createMemoryHistory(), routes });
+  await router.push("/works/1/report");
+  await router.isReady();
+  const wrapper = mount(AnalysisReportView, {
+    global: {
+      plugins: [router],
+      components: { ElAlert, ElButton, ElOption, ElSelect, ElTag },
+    },
+  });
+  wrappers.push(wrapper);
+  await flushPromises();
+  await flushPromises();
+  return wrapper;
+}
+
+describe("analysis-report-view", () => {
+  beforeEach(() => {
+    vi.mocked(worksApi.getWork).mockResolvedValue(makeWork());
+    vi.mocked(worksApi.getAnalysisResult).mockResolvedValue(makeResult());
+  });
+
+  afterEach(() => {
+    for (const wrapper of wrappers.splice(0)) {
+      wrapper.unmount();
+    }
+    vi.resetAllMocks();
+  });
+
+  it("renders friendly model version labels, extra keys, inference time and VL degraded note", async () => {
+    vi.mocked(worksApi.getAnalysisTask).mockResolvedValue(makeTask());
+    vi.mocked(agentApi.getSession).mockResolvedValue(makeAgentSession());
+
+    const wrapper = await mountReport();
+    const panel = wrapper.find('[data-testid="ai-trust-panel"]');
+    expect(panel.exists()).toBe(true);
+
+    const text = panel.text();
+    expect(text).toContain("图像分类模型");
+    expect(text).toContain("efficientnet-v1");
+    expect(text).toContain("视觉评价模型（VL）");
+    expect(text).toContain("qwen-vl-max");
+    expect(text).toContain("文本生成模型");
+    expect(text).toContain("qwen-plus");
+    expect(text).toContain("extra_encoder");
+    expect(text).toContain("v2");
+    expect(text).toContain("2.35");
+    expect(text).toContain(" s");
+    expect(text).toContain("VL 评价已降级");
+    expect(text).toContain("不推断具体降级原因");
+    expect(text).not.toContain('{"image":"efficientnet-v1"');
+    expect(text).not.toContain("[object Object]");
+  });
+
+  it("fixes object references without [object Object] and shows reference overview", async () => {
+    vi.mocked(worksApi.getAnalysisTask).mockResolvedValue(makeTask());
+    vi.mocked(agentApi.getSession).mockResolvedValue(makeAgentSession());
+
+    const wrapper = await mountReport();
+    const text = wrapper.text();
+    expect(text).not.toContain("[object Object]");
+    expect(text).toContain("青花瓷烧制规范");
+    expect(text).toContain("非遗网");
+    expect(text).toContain("知识条目 ID：101");
+    expect(text).toContain("分块 ID：17");
+    expect(text).toContain("知识引用概览");
+    expect(text).toContain("1 条可核对引用");
+  });
+
+  it("renders real session token metrics from task -> session chain", async () => {
+    vi.mocked(worksApi.getAnalysisTask).mockResolvedValue(makeTask());
+    vi.mocked(agentApi.getSession).mockResolvedValue(makeAgentSession());
+
+    const wrapper = await mountReport();
+    const metrics = wrapper.find('[data-testid="session-token-metrics"]');
+    expect(metrics.exists()).toBe(true);
+    expect(metrics.text()).toContain("4560");
+    expect(metrics.text()).toContain("4.32");
+    expect(metrics.text()).not.toContain("4,560");
+    expect(worksApi.getAnalysisTask).toHaveBeenCalledWith(42);
+    expect(agentApi.getSession).toHaveBeenCalledWith(88);
+    expect(wrapper.text()).not.toContain("成本（元）");
+  });
+
+  it("shows placeholder and never fakes zero when token chain fails", async () => {
+    vi.mocked(worksApi.getAnalysisTask).mockRejectedValueOnce(new Error("network"));
+
+    const wrapper = await mountReport();
+    const metrics = wrapper.find('[data-testid="session-token-metrics"]');
+    expect(metrics.exists()).toBe(true);
+    expect(metrics.text()).toContain("未获取到会话统计");
+    expect(metrics.text()).not.toContain("0");
+    expect(agentApi.getSession).not.toHaveBeenCalled();
+    expect(wrapper.text()).not.toContain("成本（元）");
+  });
+
+  it("does not call task/session APIs when task_id is null", async () => {
+    vi.mocked(worksApi.getAnalysisResult).mockResolvedValue(makeResult({ task_id: null }));
+
+    const wrapper = await mountReport();
+    const metrics = wrapper.find('[data-testid="session-token-metrics"]');
+    expect(metrics.text()).toContain("未获取到会话统计");
+    expect(worksApi.getAnalysisTask).not.toHaveBeenCalled();
+    expect(agentApi.getSession).not.toHaveBeenCalled();
+    expect(metrics.text()).not.toContain("4560");
+  });
+});

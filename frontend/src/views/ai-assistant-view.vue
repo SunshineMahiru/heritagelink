@@ -1,0 +1,1450 @@
+<script setup lang="ts">
+import { computed, onMounted, ref, watch } from "vue";
+import { ElAlert, ElButton, ElInput, ElPagination, ElTag } from "element-plus";
+
+import { useChatSession, type ChatErrorKind } from "../composables/useChatSession";
+import { useAuthStore } from "../stores/auth";
+import type { AgentToolCall } from "../api/types";
+import { getChatSessionStatusMeta, groupChatTurns, isSearchDegraded, parseSearchKnowledgeOutput } from "../utils/chat";
+import { formatDateTime } from "../utils/format";
+import AppIcon from "../components/app-icon.vue";
+import ChatToolCallCard from "../components/chat-tool-call-card.vue";
+import KnowledgeDocDrawer from "../components/knowledge-doc-drawer.vue";
+
+interface PresetQuestion {
+  tag: string;
+  text: string;
+}
+
+const buyerPresets: PresetQuestion[] = [
+  { tag: "壹", text: "青花瓷和粉彩瓷在工艺上有什么区别？" },
+  { tag: "贰", text: "苏绣和湘绣在针法与风格上各有什么特点？" },
+  { tag: "叁", text: "传统陶瓷烧制技艺中常见的釉色有哪些分类？" },
+];
+
+const defaultPresets: PresetQuestion[] = [
+  { tag: "壹", text: "青花瓷和粉彩瓷在工艺上有什么区别？" },
+  { tag: "贰", text: "我有哪些作品？" },
+  { tag: "叁", text: "帮我看看我最新作品的分析结果" },
+];
+
+const auth = useAuthStore();
+const {
+  sessions,
+  sessionsTotal,
+  sessionsPage,
+  sessionsPageSize,
+  sessionsLoading,
+  sessionsError,
+  currentSession,
+  messages,
+  toolCalls,
+  detailLoading,
+  detailError,
+  draft,
+  sending,
+  awaitingReply,
+  replyTimedOut,
+  transport,
+  wsConnected,
+  transportHint,
+  infoNotice,
+  errorNotice,
+  retryableRequest,
+  inputLocked,
+  canSubmit,
+  inputPlaceholder,
+  loadSessions,
+  selectSession,
+  startNewDraftSession,
+  submitDraft,
+  retryLastRequest,
+  startNewSessionWithDraft,
+  refreshCurrent,
+} = useChatSession();
+
+const docDrawerVisible = ref(false);
+const drawerChunkId = ref<number | null>(null);
+const politeAnnouncement = ref("");
+
+const role = computed(() => auth.user?.role ?? null);
+const presets = computed(() => (role.value === "buyer" ? buyerPresets : defaultPresets));
+
+const showWelcome = computed(
+  () =>
+    currentSession.value === null &&
+    !detailLoading.value &&
+    !detailError.value &&
+    !errorNotice.value &&
+    !sending.value &&
+    !awaitingReply.value &&
+    messages.value.length === 0,
+);
+
+const currentStatusMeta = computed(() =>
+  currentSession.value ? getChatSessionStatusMeta(currentSession.value.status) : null,
+);
+
+const sessionProgressRatio = computed(() => {
+  const raw = currentSession.value?.progress;
+  if (typeof raw !== "number" || !Number.isFinite(raw)) {
+    return 0;
+  }
+  return Math.min(1, Math.max(0, raw));
+});
+
+const sessionProgressPercent = computed(() => Math.round(sessionProgressRatio.value * 100));
+
+const connectionLabel = computed(() => {
+  if (transport.value === "websocket" && wsConnected.value) {
+    return "WebSocket 实时通知";
+  }
+  if (transport.value === "polling") {
+    return "轮询补偿中";
+  }
+  if (transport.value === "websocket") {
+    return "WebSocket 连接中";
+  }
+  return "等待连接";
+});
+
+const sessionStatsText = computed(() => {
+  const session = currentSession.value;
+  if (!session) {
+    return "";
+  }
+  return `累计 Tokens：${session.total_tokens} · 累计耗时：${session.total_latency.toFixed(2)}s`;
+});
+
+const currentStepLabel = computed(() => {
+  const session = currentSession.value;
+  if (!session) {
+    return "正在处理本轮提问";
+  }
+  return session.current_step || session.phase || "正在处理本轮提问";
+});
+
+const grouped = computed(() => groupChatTurns(messages.value, toolCalls.value));
+const pendingTools = computed<AgentToolCall[]>(() => [
+  ...grouped.value.pendingToolCalls,
+  ...grouped.value.orphanToolCalls,
+]);
+
+const hasDegradedSearch = computed(() =>
+  toolCalls.value.some((call) => {
+    if (call.tool_name !== "search_knowledge" || call.status !== "success") {
+      return false;
+    }
+    return isSearchDegraded(parseSearchKnowledgeOutput(call));
+  }),
+);
+
+function errorTitle(kind: ChatErrorKind): string {
+  if (kind === "quota") {
+    return "请求配额已达上限（42901）";
+  }
+  if (kind === "budget") {
+    return "模型预算已达上限，本轮已熔断（42901）";
+  }
+  if (kind === "idempotency") {
+    return "请求正在处理中或幂等键冲突（40901）";
+  }
+  if (kind === "conflict") {
+    return "会话状态冲突（40903）";
+  }
+  if (kind === "timeout") {
+    return "请求超时，服务端可能已受理";
+  }
+  if (kind === "network") {
+    return "网络连接异常";
+  }
+  return "请求失败";
+}
+
+function applyPreset(text: string): void {
+  draft.value = text;
+}
+
+function openDoc(chunkId: number): void {
+  drawerChunkId.value = chunkId;
+  docDrawerVisible.value = true;
+}
+
+function handleSessionPageChange(page: number): void {
+  void loadSessions(page);
+}
+
+function refreshSessionList(): void {
+  void loadSessions(sessionsPage.value);
+}
+
+function handleTimeoutContinue(): void {
+  void startNewSessionWithDraft();
+}
+
+function handleInputKeydown(event: Event | KeyboardEvent): void {
+  if (!(event instanceof KeyboardEvent)) {
+    return;
+  }
+  if (event.key === "Enter" && !event.shiftKey) {
+    event.preventDefault();
+    if (event.isComposing || event.keyCode === 229) {
+      return;
+    }
+    void submitDraft();
+  }
+}
+
+watch(sending, (value) => {
+  if (value) {
+    politeAnnouncement.value = "";
+  }
+});
+
+watch(
+  () => currentSession.value?.session_id,
+  () => {
+    politeAnnouncement.value = "";
+  },
+);
+
+watch(infoNotice, (value) => {
+  if (value === "已为你开启新一轮对话继续提问" && !docDrawerVisible.value) {
+    politeAnnouncement.value = "已开启新一轮对话，可继续提问。";
+  }
+});
+
+watch(awaitingReply, (newValue, oldValue) => {
+  if (oldValue && !newValue && currentSession.value?.status === "completed" && !docDrawerVisible.value) {
+    politeAnnouncement.value = "本轮 AI 回复已完成，可继续提问。";
+  }
+});
+
+onMounted(() => {
+  void loadSessions(1);
+});
+</script>
+
+<template>
+  <div class="page-container ai-assistant-root-scope" data-testid="ai-assistant-root">
+    <div class="assistant-grid">
+      <aside class="card session-sidebar side-panel" data-testid="chat-session-sidebar" aria-label="历史对话">
+        <button type="button" class="btn-new" :disabled="sending" aria-label="新建对话" @click="startNewDraftSession">
+          <span class="btn-new-left">
+            <AppIcon name="plus" :size="15" />
+            <span>新建对话</span>
+          </span>
+          <span class="kbd" aria-hidden="true">+</span>
+        </button>
+
+        <div class="side-search" aria-hidden="true">
+          <AppIcon name="search" :size="14" />
+          <span>搜索历史对话</span>
+        </div>
+
+        <div class="sidebar-toolbar">
+          <ElButton size="small" link :disabled="sessionsLoading" @click="loadSessions(sessionsPage)">
+            刷新列表
+          </ElButton>
+        </div>
+
+        <h2 class="session-sidebar-title">
+          <span>最近对话</span>
+          <span class="side-label-note">{{ sessionsTotal > 0 ? `${sessionsTotal} 条` : "会话类型：通用问答" }}</span>
+        </h2>
+
+        <p v-if="sessionsError" class="side-error">{{ sessionsError }}</p>
+
+        <div v-if="sessionsLoading && sessions.length === 0" class="session-empty">
+          <p class="session-empty-title">正在加载历史对话…</p>
+        </div>
+
+        <div v-else-if="sessions.length > 0" class="session-list">
+          <button
+            v-for="item in sessions"
+            :key="item.session_id"
+            type="button"
+            class="session-item session-row"
+            :class="{ active: currentSession?.session_id === item.session_id }"
+            :aria-current="currentSession?.session_id === item.session_id ? 'true' : undefined"
+            @click="selectSession(item.session_id)"
+          >
+            <span class="s-title">{{ item.last_message_preview || "新会话" }}</span>
+            <span class="s-meta">
+              <ElTag size="small" :type="getChatSessionStatusMeta(item.status).tagType">
+                {{ getChatSessionStatusMeta(item.status).label }}
+              </ElTag>
+              <span class="s-time tabular-nums">{{ formatDateTime(item.updated_at) }}</span>
+            </span>
+          </button>
+        </div>
+
+        <div v-else class="session-empty">
+          <p class="session-empty-title">暂无历史对话</p>
+          <p class="session-empty-hint">发送第一个问题后，对话记录会保存在这里。</p>
+        </div>
+
+        <div v-if="sessionsTotal > 0" class="session-pagination">
+          <ElPagination
+            size="small"
+            layout="prev, pager, next"
+            :page-size="sessionsPageSize"
+            :total="sessionsTotal"
+            :current-page="sessionsPage"
+            @current-change="handleSessionPageChange"
+          />
+        </div>
+
+        <div class="side-foot">
+          <AppIcon name="shield" :size="15" class="side-foot-icon" />
+          <span>工具仅只读调用 · 不执行发布</span>
+        </div>
+      </aside>
+
+      <main class="card chat-main-panel main-stage" data-testid="chat-main-panel">
+        <div v-if="showWelcome" class="empty-hero">
+          <div class="eyebrow">非遗工艺知识库 · 智能问答</div>
+          <h1 class="hero-title ai-welcome-heading">寻艺问技，有据可循</h1>
+          <p class="hero-sub">连接平台工艺文献库与你的作品档案，每一次回答都附可核对的原文出处。</p>
+
+          <div class="composer chat-input-area empty-composer" data-testid="chat-input-area">
+            <div class="chat-input-label-row">
+              <label for="chat-message-input" class="chat-input-label">提问内容</label>
+              <span class="chat-input-hint">Enter 发送 · Shift+Enter 换行</span>
+            </div>
+            <ElInput
+              id="chat-message-input"
+              v-model="draft"
+              class="composer-input"
+              type="textarea"
+              :rows="3"
+              resize="none"
+              maxlength="4000"
+              show-word-limit
+              :placeholder="inputPlaceholder"
+              :disabled="inputLocked"
+              @keydown="handleInputKeydown"
+            />
+            <div class="composer-bar">
+              <div class="tool-chips">
+                <span class="tool-chip">
+                  <AppIcon name="search" :size="13" class="tool-chip-icon" />
+                  <span>知识库检索</span>
+                </span>
+                <span class="tool-chip">
+                  <AppIcon name="layers" :size="13" class="tool-chip-icon" />
+                  <span>作品查询</span>
+                </span>
+                <span class="tool-chip">
+                  <AppIcon name="book" :size="13" class="tool-chip-icon" />
+                  <span>引用可溯源</span>
+                </span>
+              </div>
+              <div class="send-zone">
+                <ElButton
+                  type="primary"
+                  native-type="button"
+                  class="send-btn"
+                  :loading="sending"
+                  :disabled="!canSubmit"
+                  @click="submitDraft"
+                >
+                  发送
+                </ElButton>
+              </div>
+            </div>
+          </div>
+
+          <div class="suggest-label">
+            <span>试试这样问</span>
+            <span class="suggest-sep" aria-hidden="true">|</span>
+            <span>点击填入输入框，确认后再发送</span>
+          </div>
+
+          <div class="suggest-grid">
+            <button
+              v-for="item in presets"
+              :key="item.tag"
+              type="button"
+              class="suggest-card preset-question-btn"
+              @click="applyPreset(item.text)"
+            >
+              <span class="suggest-text">
+                <span class="suggest-tag">{{ item.tag }}</span>
+                {{ item.text }}
+              </span>
+              <AppIcon name="arrow-up-right" :size="15" class="suggest-arrow" />
+            </button>
+          </div>
+        </div>
+
+        <div v-else class="chat-conversation">
+          <div class="ctx-bar">
+            <div class="ctx-title">
+              <span class="crumb">历史对话 /</span>
+              <span class="ctx-name">
+                {{
+                  currentSession
+                    ? currentSession.last_message_preview || `会话 #${currentSession.session_id}`
+                    : "新对话"
+                }}
+              </span>
+            </div>
+            <div v-if="currentSession" class="ctx-stats">
+              <ElTag v-if="currentStatusMeta" :type="currentStatusMeta.tagType" size="small">
+                {{ currentStatusMeta.label }}
+              </ElTag>
+              <span class="mono-id">会话 ID：{{ currentSession.session_id }}</span>
+              <span class="tabular-nums">{{ sessionStatsText }}</span>
+            </div>
+          </div>
+
+          <div
+            v-if="errorNotice || infoNotice || hasDegradedSearch || replyTimedOut || detailError"
+            class="chat-banners"
+          >
+            <ElAlert
+              v-if="errorNotice"
+              type="error"
+              class="chat-error-banner"
+              :closable="false"
+              :title="errorTitle(errorNotice.kind)"
+            >
+              <div class="chat-banner-body">
+                <p class="chat-banner-message">{{ errorNotice.message }}</p>
+                <p v-if="errorNotice.kind === 'budget'" class="chat-banner-hint">
+                  可在额度恢复后点击发送开启新一轮，页面不会自动重试。
+                </p>
+                <div class="chat-banner-actions">
+                  <ElButton
+                    v-if="
+                      retryableRequest &&
+                      !inputLocked &&
+                      (errorNotice.kind === 'timeout' || errorNotice.kind === 'network')
+                    "
+                    type="primary"
+                    size="small"
+                    @click="retryLastRequest"
+                  >
+                    重试上次发送
+                  </ElButton>
+                  <ElButton
+                    v-if="errorNotice.kind === 'idempotency'"
+                    link
+                    type="primary"
+                    size="small"
+                    @click="refreshSessionList"
+                  >
+                    刷新会话列表
+                  </ElButton>
+                  <ElButton
+                    v-if="errorNotice.kind === 'timeout' || errorNotice.kind === 'network'"
+                    size="small"
+                    @click="refreshCurrent"
+                  >
+                    重新拉取状态
+                  </ElButton>
+                  <ElButton
+                    v-if="errorNotice.kind === 'budget' || errorNotice.kind === 'conflict'"
+                    link
+                    type="primary"
+                    size="small"
+                    @click="handleTimeoutContinue"
+                  >
+                    开启新会话继续
+                  </ElButton>
+                </div>
+              </div>
+            </ElAlert>
+
+            <ElAlert
+              v-if="infoNotice && !errorNotice"
+              type="info"
+              class="chat-info-banner el-alert--info"
+              role="note"
+              :closable="false"
+              :title="infoNotice"
+            />
+
+            <ElAlert
+              v-if="hasDegradedSearch"
+              type="warning"
+              class="chat-degraded-banner"
+              :closable="false"
+              title="本次检索已降级为关键词检索，召回结果可能不完整"
+            />
+
+            <ElAlert
+              v-if="replyTimedOut"
+              type="warning"
+              class="chat-timeout-banner"
+              :closable="false"
+              title="等待响应超过 90 秒，已暂停自动刷新"
+            >
+              <div class="chat-banner-body">
+                <p class="chat-banner-message">请重新拉取状态确认，或开启新会话继续（不要重复提交同一问题）。</p>
+                <div class="chat-banner-actions">
+                  <ElButton size="small" @click="refreshCurrent">重新拉取状态</ElButton>
+                  <ElButton type="primary" size="small" @click="handleTimeoutContinue">开启新会话继续</ElButton>
+                </div>
+              </div>
+            </ElAlert>
+
+            <ElAlert v-if="detailError" type="error" class="chat-error-banner" :closable="false" :title="detailError" />
+          </div>
+
+          <div v-if="detailLoading" class="chat-loading-state">正在加载历史会话…</div>
+
+          <div v-else class="chat-scroll">
+            <template v-if="grouped.turns.length">
+              <div v-for="group in grouped.turns" :key="group.key" class="chat-turn-group">
+                <div
+                  v-for="msg in group.messages"
+                  :key="msg.message_id"
+                  class="chat-message-item"
+                  :data-sender="msg.sender"
+                >
+                  <template v-if="msg.sender === 'user'">
+                    <div class="chat-bubble chat-bubble--user">
+                      <p class="chat-bubble-text">{{ msg.content }}</p>
+                    </div>
+                    <span class="chat-message-meta">
+                      我 · <span class="tabular-nums">{{ formatDateTime(msg.created_at) }}</span>
+                    </span>
+                  </template>
+                  <template v-else-if="msg.sender === 'agent'">
+                    <div class="ai-row">
+                      <div class="ai-avatar" aria-hidden="true">遗</div>
+                      <div class="ai-body">
+                        <div class="ai-name">
+                          遗脉智能助手 ·
+                          <span class="tabular-nums">{{ formatDateTime(msg.created_at) }}</span>
+                        </div>
+                        <p class="chat-bubble-text">{{ msg.content }}</p>
+                      </div>
+                    </div>
+                  </template>
+                  <template v-else>
+                    <div class="chat-system-note">{{ msg.content }}</div>
+                  </template>
+                </div>
+
+                <div v-if="group.toolCalls.length" class="chat-turn-tools">
+                  <div class="chat-turn-tools-title">本轮检索与引用依据（{{ group.toolCalls.length }}）</div>
+                  <ChatToolCallCard
+                    v-for="call in group.toolCalls"
+                    :key="call.id"
+                    :tool-call="call"
+                    @show-doc="openDoc"
+                  />
+                </div>
+              </div>
+            </template>
+
+            <div v-if="pendingTools.length" class="chat-turn-tools">
+              <div class="chat-turn-tools-title">最新工具调用记录（{{ pendingTools.length }}）</div>
+              <p v-if="awaitingReply" class="chat-pending-hint">检索与工具执行进行中…</p>
+              <ChatToolCallCard
+                v-for="call in pendingTools"
+                :key="`pending-${call.id}`"
+                :tool-call="call"
+                @show-doc="openDoc"
+              />
+            </div>
+
+            <div v-if="sending && !messages.length" class="chat-loading-state">正在发送问题并创建会话…</div>
+          </div>
+
+          <div v-if="awaitingReply" class="reply-status-card">
+            <div class="reply-status-head">
+              <div class="reply-status-title">
+                <span class="reply-dot" aria-hidden="true"></span>
+                <span>AI 正在检索与生成回复</span>
+              </div>
+              <span class="reply-status-conn">{{ connectionLabel }}</span>
+            </div>
+            <p class="reply-status-step">
+              {{ currentStepLabel }} ·
+              <span class="tabular-nums">{{ sessionProgressPercent }}%</span>
+            </p>
+            <div
+              class="progress-bar-track"
+              role="progressbar"
+              :aria-valuenow="sessionProgressPercent"
+              aria-valuemin="0"
+              aria-valuemax="100"
+              aria-label="AI 回复生成进度"
+            >
+              <div class="progress-bar-fill" :style="{ width: `${sessionProgressPercent}%` }" />
+            </div>
+            <div class="reply-status-foot">
+              <span class="small muted">{{ transportHint || "正在等待模型返回结果，可稍候或刷新状态。" }}</span>
+              <ElButton link type="primary" size="small" @click="refreshCurrent">刷新状态</ElButton>
+            </div>
+          </div>
+
+          <div class="composer chat-input-area bottom-composer" data-testid="chat-input-area">
+            <div class="chat-input-label-row">
+              <label for="chat-message-input" class="chat-input-label">提问内容</label>
+              <span class="chat-input-hint">Enter 发送，Shift+Enter 换行</span>
+            </div>
+            <ElInput
+              id="chat-message-input"
+              v-model="draft"
+              class="composer-input"
+              type="textarea"
+              :rows="3"
+              resize="none"
+              maxlength="4000"
+              show-word-limit
+              :placeholder="inputPlaceholder"
+              :disabled="inputLocked"
+              @keydown="handleInputKeydown"
+            />
+            <div class="chat-input-actions">
+              <span class="chat-input-mode">
+                {{
+                  currentSession
+                    ? currentSession.status === "completed"
+                      ? "当前在同一会话内继续追问"
+                      : currentSession.status === "active"
+                        ? "当前会话正在进行中"
+                        : "发送后将开启新一轮对话"
+                    : "发送后将开启一段新对话"
+                }}
+              </span>
+              <ElButton
+                type="primary"
+                native-type="button"
+                class="send-btn"
+                :loading="sending"
+                :disabled="!canSubmit"
+                @click="submitDraft"
+              >
+                发送
+              </ElButton>
+            </div>
+          </div>
+        </div>
+
+        <div class="empty-foot">
+          <AppIcon name="shield" :size="13" class="empty-foot-icon" />
+          <span>引用来源逐条可核对 · 仅调用只读工具，不修改你的作品数据</span>
+        </div>
+      </main>
+    </div>
+
+    <div class="chat-live-region sr-only" role="status" aria-live="polite" aria-atomic="true">
+      {{ politeAnnouncement }}
+    </div>
+
+    <KnowledgeDocDrawer
+      :model-value="docDrawerVisible"
+      :chunk-id="drawerChunkId"
+      @update:model-value="docDrawerVisible = $event"
+    />
+  </div>
+</template>
+
+<style scoped>
+.ai-assistant-root-scope.page-container {
+  max-width: 1380px;
+  padding: 26px 36px 32px;
+}
+
+.ai-assistant-root-scope .ai-welcome-heading,
+.ai-assistant-root-scope .session-sidebar-title {
+  text-wrap: balance;
+}
+
+.ai-assistant-root-scope .assistant-grid {
+  display: grid;
+  grid-template-columns: 272px minmax(0, 1fr);
+  gap: 22px;
+  align-items: start;
+}
+
+.ai-assistant-root-scope .side-panel {
+  display: flex;
+  min-height: 430px;
+  flex-direction: column;
+  padding: 14px;
+  background: rgba(253, 252, 249, 0.65);
+  border: 1px solid var(--hl-border);
+  border-radius: 14px;
+  box-shadow: none;
+}
+
+.ai-assistant-root-scope .btn-new {
+  display: flex;
+  width: 100%;
+  height: 40px;
+  align-items: center;
+  justify-content: space-between;
+  padding: 0 14px;
+  color: #fff;
+  background: var(--hl-primary);
+  border: none;
+  border-radius: 9px;
+  box-shadow: 0 2px 6px rgba(31, 61, 92, 0.16);
+  font-family: inherit;
+  font-size: 13.5px;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.ai-assistant-root-scope .btn-new:disabled {
+  opacity: 0.65;
+  cursor: not-allowed;
+}
+
+.ai-assistant-root-scope .btn-new-left {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.ai-assistant-root-scope .btn-new .kbd {
+  font-family: Consolas, "JetBrains Mono", monospace;
+  font-size: 11px;
+  font-weight: 400;
+  opacity: 0.65;
+}
+
+.ai-assistant-root-scope .side-search {
+  display: flex;
+  height: 34px;
+  align-items: center;
+  gap: 8px;
+  margin-top: 12px;
+  padding: 0 10px;
+  color: var(--hl-muted);
+  background: var(--hl-card-bg);
+  border: 1px solid var(--hl-border);
+  border-radius: 8px;
+  font-size: 12px;
+}
+
+.ai-assistant-root-scope .sidebar-toolbar {
+  display: flex;
+  justify-content: flex-end;
+  margin-top: 6px;
+}
+
+.ai-assistant-root-scope .session-sidebar-title {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin: 14px 6px 8px;
+  color: var(--hl-muted);
+  font-size: 11px;
+  font-weight: 500;
+  letter-spacing: 0.1em;
+  line-height: 1.4;
+}
+
+.ai-assistant-root-scope .side-label-note {
+  font-weight: 400;
+  letter-spacing: 0;
+}
+
+.ai-assistant-root-scope .side-error {
+  margin: 4px 4px 8px;
+  color: var(--hl-danger);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
+.ai-assistant-root-scope .session-list {
+  display: flex;
+  min-height: 160px;
+  max-height: calc(100vh - 340px);
+  flex: 1;
+  flex-direction: column;
+  gap: 8px;
+  overflow-y: auto;
+}
+
+.ai-assistant-root-scope .session-item {
+  display: flex;
+  width: 100%;
+  flex-direction: column;
+  gap: 6px;
+  padding: 10px 12px;
+  color: var(--hl-text);
+  background: var(--hl-card-bg);
+  border: 1px solid var(--hl-border);
+  border-left: 2px solid transparent;
+  border-radius: 4px 8px 8px 4px;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.ai-assistant-root-scope .session-item:hover {
+  background-color: var(--hl-bg);
+  border-color: var(--hl-line-strong);
+}
+
+.ai-assistant-root-scope .session-item.active {
+  background-color: var(--hl-primary-soft);
+  border-color: var(--hl-primary);
+  border-left-color: var(--hl-vermilion);
+  color: var(--hl-text);
+}
+
+.ai-assistant-root-scope .session-item:focus-visible {
+  outline-color: var(--hl-primary);
+  outline-offset: 2px;
+}
+
+.ai-assistant-root-scope .session-item .s-title {
+  display: -webkit-box;
+  overflow: hidden;
+  color: var(--hl-text);
+  font-weight: 500;
+  line-height: 1.45;
+  -webkit-box-orient: vertical;
+  -webkit-line-clamp: 2;
+}
+
+.ai-assistant-root-scope .session-item.active .s-title {
+  color: var(--hl-primary);
+}
+
+.ai-assistant-root-scope .s-meta {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 8px;
+  color: var(--hl-muted-strong);
+  font-size: 11px;
+}
+
+.ai-assistant-root-scope .s-time {
+  white-space: nowrap;
+}
+
+.ai-assistant-root-scope .session-empty {
+  display: flex;
+  min-height: 220px;
+  flex: 1;
+  flex-direction: column;
+  justify-content: center;
+  gap: 4px;
+  padding: 16px 14px;
+  background: var(--hl-paper-soft);
+  border: 1px dashed var(--hl-line-strong);
+  border-radius: 10px;
+}
+
+.ai-assistant-root-scope .session-empty-title {
+  margin: 0;
+  color: var(--hl-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ai-assistant-root-scope .session-empty-hint {
+  margin: 0;
+  color: var(--hl-muted-strong);
+  font-size: 11.5px;
+  line-height: 1.6;
+}
+
+.ai-assistant-root-scope .session-pagination {
+  display: flex;
+  justify-content: center;
+  margin-top: 10px;
+}
+
+.ai-assistant-root-scope .side-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin-top: 16px;
+  padding-top: 12px;
+  padding-left: 4px;
+  color: var(--hl-text-secondary);
+  border-top: 1px solid var(--hl-border);
+  font-size: 11.5px;
+}
+
+.ai-assistant-root-scope .side-foot-icon {
+  flex: 0 0 auto;
+  color: var(--hl-celadon);
+}
+
+.ai-assistant-root-scope .main-stage {
+  display: flex;
+  min-height: 742px;
+  flex-direction: column;
+  margin-top: 0;
+  padding: 38px 44px 28px;
+  background: var(--hl-card-bg);
+  border: 1px solid var(--hl-border);
+  border-radius: 14px;
+  box-shadow: 0 2px 8px rgba(32, 38, 34, 0.03);
+}
+
+.ai-assistant-root-scope .empty-hero {
+  width: 100%;
+  max-width: 800px;
+  margin: 34px auto 0;
+}
+
+.ai-assistant-root-scope .eyebrow {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--hl-primary);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.14em;
+}
+
+.ai-assistant-root-scope .eyebrow::before {
+  content: "";
+  width: 18px;
+  height: 1.5px;
+  background: var(--hl-vermilion);
+}
+
+.ai-assistant-root-scope .hero-title {
+  margin: 14px 0 12px;
+  color: var(--hl-text);
+  font-family: var(--font-serif);
+  font-size: 34px;
+  font-weight: 700;
+  letter-spacing: 0.06em;
+  line-height: 1.3;
+}
+
+.ai-assistant-root-scope .hero-sub {
+  margin: 0 0 28px;
+  color: var(--hl-text-secondary);
+  font-size: 14px;
+}
+
+.ai-assistant-root-scope .composer {
+  padding: 18px 20px 14px;
+  background: #fff;
+  border: 1px solid var(--hl-line-strong);
+  border-radius: 16px;
+  box-shadow:
+    0 2px 4px rgba(32, 38, 34, 0.03),
+    0 14px 34px rgba(31, 61, 92, 0.06);
+  transition:
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.ai-assistant-root-scope .composer:focus-within {
+  border-color: var(--hl-primary);
+  box-shadow:
+    0 2px 4px rgba(32, 38, 34, 0.03),
+    0 14px 34px rgba(31, 61, 92, 0.12);
+}
+
+.ai-assistant-root-scope .bottom-composer {
+  margin-top: 14px;
+  padding: 12px 16px 10px;
+  box-shadow:
+    0 2px 4px rgba(32, 38, 34, 0.03),
+    0 10px 24px rgba(31, 61, 92, 0.05);
+}
+
+.ai-assistant-root-scope .composer :deep(.el-textarea__inner) {
+  min-height: 60px;
+  padding: 0;
+  color: var(--hl-text);
+  background: transparent;
+  border: none;
+  border-radius: 0;
+  box-shadow: none;
+  font-family: inherit;
+  font-size: 15px;
+  line-height: 1.6;
+  resize: none;
+}
+
+.ai-assistant-root-scope .composer :deep(.el-textarea__inner::placeholder) {
+  color: var(--hl-muted);
+}
+
+.ai-assistant-root-scope .composer :deep(.el-textarea__inner:focus),
+.ai-assistant-root-scope .composer :deep(.el-textarea__inner:focus-visible) {
+  box-shadow: none;
+  outline: none;
+}
+
+.ai-assistant-root-scope .composer :deep(.el-input__count) {
+  right: 2px;
+  bottom: 0;
+  color: var(--hl-muted);
+  background: transparent;
+  font-size: 10.5px;
+}
+
+.ai-assistant-root-scope .chat-input-label-row {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-bottom: 6px;
+}
+
+.ai-assistant-root-scope .chat-input-label {
+  color: var(--hl-text);
+  font-size: 12.5px;
+  font-weight: 600;
+}
+
+.ai-assistant-root-scope .chat-input-hint {
+  color: var(--hl-muted-strong);
+  font-size: 11.5px;
+}
+
+.ai-assistant-root-scope .composer-bar {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.ai-assistant-root-scope .tool-chips {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ai-assistant-root-scope .tool-chip {
+  display: inline-flex;
+  align-items: center;
+  gap: 5px;
+  padding: 4px 9px;
+  color: var(--hl-text-secondary);
+  background: var(--hl-paper-soft);
+  border: 1px solid var(--hl-border);
+  border-radius: 6px;
+  font-size: 12px;
+}
+
+.ai-assistant-root-scope .tool-chip-icon {
+  flex: 0 0 auto;
+  color: var(--hl-primary);
+}
+
+.ai-assistant-root-scope .send-zone {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  color: var(--hl-muted);
+  font-size: 11.5px;
+}
+
+.ai-assistant-root-scope .send-btn {
+  height: 34px;
+  padding: 0 18px;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 600;
+  letter-spacing: 0.08em;
+}
+
+.ai-assistant-root-scope .chat-input-actions {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  margin-top: 12px;
+}
+
+.ai-assistant-root-scope .chat-input-mode {
+  color: var(--hl-muted);
+  font-size: 11.5px;
+}
+
+.ai-assistant-root-scope .suggest-label {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 26px 0 12px;
+  color: var(--hl-muted);
+  font-size: 12px;
+}
+
+.ai-assistant-root-scope .suggest-sep {
+  color: var(--hl-line-strong);
+}
+
+.ai-assistant-root-scope .suggest-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 10px;
+}
+
+.ai-assistant-root-scope .suggest-card,
+.ai-assistant-root-scope .preset-question-btn {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  padding: 13px 14px;
+  color: var(--hl-text);
+  background: var(--hl-paper-soft);
+  border: 1px solid var(--hl-border);
+  border-radius: 10px;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  font-family: inherit;
+  font-size: 13px;
+  font-weight: 500;
+  line-height: 1.5;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    color 160ms ease,
+    border-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.ai-assistant-root-scope .preset-question-btn:hover {
+  background-color: var(--hl-bg);
+  border-color: var(--hl-line-strong);
+}
+
+.ai-assistant-root-scope .preset-question-btn:active {
+  background-color: var(--hl-primary-soft);
+  border-color: var(--hl-primary);
+}
+
+.ai-assistant-root-scope .preset-question-btn:focus-visible {
+  outline-color: var(--hl-primary);
+  outline-offset: 2px;
+}
+
+.ai-assistant-root-scope .suggest-text {
+  display: inline-flex;
+  min-width: 0;
+  align-items: center;
+}
+
+.ai-assistant-root-scope .suggest-tag {
+  margin-right: 7px;
+  color: var(--hl-vermilion);
+  font-family: var(--font-serif);
+  font-weight: 700;
+}
+
+.ai-assistant-root-scope .suggest-arrow {
+  flex: 0 0 auto;
+  color: var(--hl-muted);
+}
+
+.ai-assistant-root-scope .chat-conversation {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  min-height: 0;
+}
+
+.ai-assistant-root-scope .ctx-bar {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px 14px;
+  padding-bottom: 14px;
+  border-bottom: 1px solid var(--hl-border);
+}
+
+.ai-assistant-root-scope .ctx-title {
+  display: flex;
+  min-width: 0;
+  align-items: center;
+  gap: 8px;
+  color: var(--hl-text);
+  font-size: 14px;
+  font-weight: 600;
+}
+
+.ai-assistant-root-scope .ctx-title .crumb {
+  color: var(--hl-muted);
+  font-weight: 400;
+  white-space: nowrap;
+}
+
+.ai-assistant-root-scope .ctx-name {
+  overflow: hidden;
+  max-width: 360px;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.ai-assistant-root-scope .ctx-stats {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 10px 14px;
+  color: var(--hl-text-secondary);
+  font-size: 12px;
+}
+
+.ai-assistant-root-scope .chat-banners {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+  margin-top: 14px;
+}
+
+.ai-assistant-root-scope .chat-banners :deep(.el-alert) {
+  border-radius: 8px;
+}
+
+.ai-assistant-root-scope .chat-banner-body {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ai-assistant-root-scope .chat-banner-message {
+  margin: 0;
+  font-size: 13px;
+  line-height: 1.6;
+}
+
+.ai-assistant-root-scope .chat-banner-hint {
+  margin: 0;
+  color: var(--hl-muted-strong);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.ai-assistant-root-scope .chat-banner-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px;
+}
+
+.ai-assistant-root-scope .chat-loading-state {
+  padding: 36px 16px;
+  color: var(--hl-muted);
+  font-size: 13px;
+  text-align: center;
+}
+
+.ai-assistant-root-scope .chat-scroll {
+  display: flex;
+  min-height: 280px;
+  max-height: 54vh;
+  flex: 1;
+  flex-direction: column;
+  gap: 18px;
+  overflow-y: auto;
+  padding: 16px 4px;
+}
+
+.ai-assistant-root-scope .chat-turn-group {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.ai-assistant-root-scope .chat-message-item {
+  display: flex;
+  flex-direction: column;
+}
+
+.ai-assistant-root-scope .chat-message-item[data-sender="user"] {
+  align-items: flex-end;
+}
+
+.ai-assistant-root-scope .chat-message-item[data-sender="agent"] {
+  align-items: stretch;
+}
+
+.ai-assistant-root-scope .chat-message-item[data-sender="system"] {
+  align-items: center;
+}
+
+.ai-assistant-root-scope .chat-bubble--user {
+  max-width: 78%;
+  padding: 10px 16px;
+  color: #fff;
+  background: var(--hl-primary);
+  border-radius: 14px 14px 3px 14px;
+}
+
+.ai-assistant-root-scope .chat-bubble-text {
+  margin: 0;
+  font-size: 14px;
+  line-height: 1.7;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+}
+
+.ai-assistant-root-scope .chat-message-item[data-sender="agent"] .chat-bubble-text {
+  text-wrap: pretty;
+  max-inline-size: 60ch;
+}
+
+.ai-assistant-root-scope .chat-message-meta {
+  margin-top: 6px;
+  color: var(--hl-muted);
+  font-size: 11px;
+}
+
+.ai-assistant-root-scope .ai-row {
+  display: flex;
+  gap: 12px;
+}
+
+.ai-assistant-root-scope .ai-avatar {
+  display: flex;
+  width: 28px;
+  height: 28px;
+  flex: 0 0 auto;
+  align-items: center;
+  justify-content: center;
+  margin-top: 2px;
+  color: #fff8f2;
+  background: var(--hl-vermilion);
+  border-radius: 5px;
+  font-family: var(--font-kai);
+  font-size: 16px;
+}
+
+.ai-assistant-root-scope .ai-body {
+  min-width: 0;
+  flex: 1;
+}
+
+.ai-assistant-root-scope .ai-name {
+  margin-bottom: 6px;
+  color: var(--hl-text);
+  font-size: 12.5px;
+  font-weight: 700;
+}
+
+.ai-assistant-root-scope .chat-system-note {
+  max-width: 80%;
+  padding: 6px 12px;
+  color: var(--hl-text-secondary);
+  background: var(--hl-paper-soft);
+  border: 1px solid var(--hl-border);
+  border-radius: 8px;
+  font-size: 12px;
+  line-height: 1.6;
+  overflow-wrap: break-word;
+  white-space: pre-wrap;
+}
+
+.ai-assistant-root-scope .chat-turn-tools {
+  margin-top: 2px;
+}
+
+.ai-assistant-root-scope .chat-turn-tools-title {
+  color: var(--hl-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.ai-assistant-root-scope .chat-pending-hint {
+  margin: 6px 0 0;
+  color: var(--hl-muted);
+  font-size: 12px;
+}
+
+.ai-assistant-root-scope .reply-status-card {
+  margin-top: 14px;
+  padding: 14px 16px;
+  background: var(--hl-paper-soft);
+  border: 1px solid var(--hl-border);
+  border-radius: 10px;
+}
+
+.ai-assistant-root-scope .reply-status-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.ai-assistant-root-scope .reply-status-title {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--hl-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.ai-assistant-root-scope .reply-dot {
+  width: 7px;
+  height: 7px;
+  background: var(--hl-vermilion);
+  border-radius: 50%;
+}
+
+.ai-assistant-root-scope .reply-status-conn {
+  color: var(--hl-primary);
+  font-size: 12px;
+}
+
+.ai-assistant-root-scope .reply-status-step {
+  margin: 8px 0;
+  color: var(--hl-text-secondary);
+  font-size: 12px;
+}
+
+.ai-assistant-root-scope .reply-status-foot {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 8px;
+}
+
+.ai-assistant-root-scope .empty-foot {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  gap: 6px;
+  margin-top: auto;
+  padding-top: 28px;
+  color: var(--hl-muted);
+  font-size: 11.5px;
+}
+
+.ai-assistant-root-scope .empty-foot-icon {
+  flex: 0 0 auto;
+  color: var(--hl-celadon);
+}
+
+.ai-assistant-root-scope .sr-only {
+  position: absolute;
+  width: 1px;
+  height: 1px;
+  padding: 0;
+  margin: -1px;
+  overflow: hidden;
+  clip: rect(0, 0, 0, 0);
+  clip-path: inset(50%);
+  white-space: nowrap;
+  border: 0;
+}
+</style>
