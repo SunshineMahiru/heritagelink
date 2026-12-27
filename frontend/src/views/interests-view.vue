@@ -45,7 +45,7 @@ const CONTACT_LABELS: Record<string, string> = {
 };
 
 function statusMeta(status: string) {
-  return INTENTION_STATUS_META[status] ?? { label: status, tagType: "info" as const };
+  return INTENTION_STATUS_META[status] ?? { label: "未知", tagType: "info" as const };
 }
 
 function contactLabel(method: string): string {

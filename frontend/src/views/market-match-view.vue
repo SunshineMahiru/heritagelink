@@ -234,7 +234,11 @@ onMounted(() => {
     />
 
     <el-alert v-if="work && !canEnter" type="info" :closable="false" class="mb-16">
-      <template #title>作品当前状态为“{{ work.status }}”，需先完成工艺分析后方可进行市场匹配与定价。</template>
+      <template #title
+        >作品当前状态为“{{
+          getWorkStatusMeta(work.status).label
+        }}”，需先完成工艺分析后方可进行市场匹配与定价。</template
+      >
     </el-alert>
 
     <template v-if="work && canEnter">

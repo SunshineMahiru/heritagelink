@@ -294,7 +294,9 @@ function stopGeneration() {
 
     <el-alert v-if="errorMessage" type="error" :closable="false" class="mb-16" :title="errorMessage" />
     <el-alert v-if="work && !canUsePublishing" type="warning" :closable="false" class="mb-16">
-      <template #title>作品当前状态为“{{ work.status }}”，需先完成定价确认后方可生成与发布文案。</template>
+      <template #title
+        >作品当前状态为“{{ getWorkStatusMeta(work.status).label }}”，需先完成定价确认后方可生成与发布文案。</template
+      >
     </el-alert>
 
     <template v-if="work && canUsePublishing">
