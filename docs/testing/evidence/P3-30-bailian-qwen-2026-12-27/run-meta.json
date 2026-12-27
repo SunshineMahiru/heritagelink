@@ -1,0 +1,35 @@
+﻿{
+    "record":  "P3-30 P-01..P-08 real Bailian Qwen rerun on Member A local machine (agent-assisted Python execution)",
+    "started_at_utc":  "2026-12-27T09:45:49.9468143Z",
+    "finished_at_utc":  "2026-12-27T09:47:51.4778546Z",
+    "host_name":  "HEWANG",
+    "python_version":  "Python 3.11.9",
+    "git_commit":  "82c1038c9b46cd44a2b51c3e4afe4bff4391b19f",
+    "git_branch":  "test/p3-30-bailian-qwen-rerun",
+    "database_mode":  "ephemeral_pgserver_fixture",
+    "llm_base_url":  "https://dashscope.aliyuncs.com/compatible-mode/v1",
+    "text_models_config":  [
+                               "qwen-plus",
+                               "qwen-max"
+                           ],
+    "vl_models_config":  [
+                             "qwen3-vl-plus",
+                             "qwen3-vl-plus"
+                         ],
+    "thinking_disabled_flag":  false,
+    "image_inference":  "FakeInference (per script; VL inference not re-measured here)",
+    "knowledge_boundary":  "local seed_knowledge inside test script (check per-case degraded flag)",
+    "pytest_exit_code":  0,
+    "summary_passed":  8,
+    "summary_total":  8,
+    "pass_8_of_8":  true,
+    "actual_models_seen":  [
+                               "qwen-plus"
+                           ],
+    "used_fallback_calls":  0,
+    "contains_glm_model":  false,
+    "test_script_sha256":  "edd5cab3ffd53189f73d46c44137e3b55981d504280af0b549de3ad958a3caa5",
+    "runner_sha256":  "9ca1673340d8aad2a5e21d28ae28c16e45526f8784e6ca41d39255380c644d22",
+    "result_json_sha256":  "5207017865ca3f0d6df02e85645442d207719c90823828cb11837b3c291f2d8f",
+    "console_sha256":  "5e828777441a298363183257ba0555d3eaa04e855d8cdd6d69d1abb8167e2c99"
+}
