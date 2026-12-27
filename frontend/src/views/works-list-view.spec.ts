@@ -1,0 +1,195 @@
+import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
+import { ElAlert, ElButton, ElImage, ElInput, ElMessage, ElOption, ElPagination, ElSelect, ElTag } from "element-plus";
+import { createPinia } from "pinia";
+import { h } from "vue";
+import { createMemoryHistory, createRouter, type RouteRecordRaw } from "vue-router";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+
+import type { AnalysisTask, Page, WorkListItem } from "../api/types";
+import { ApiError } from "../utils/error";
+import WorksListView from "./works-list-view.vue";
+
+vi.mock("../api/works", () => ({
+  worksApi: {
+    listMyWorks: vi.fn(),
+    createAnalysisTask: vi.fn(),
+  },
+}));
+
+import { worksApi } from "../api/works";
+
+const DummyView = { name: "DummyView", render: () => h("div", "dummy-view") };
+const routes: RouteRecordRaw[] = [
+  { path: "/works", name: "works", component: DummyView },
+  { path: "/works/upload", name: "work-upload", component: DummyView },
+  { path: "/works/:workId(\\d+)/report", name: "analysis-report", component: DummyView },
+  { path: "/works/:workId(\\d+)/market", name: "market-match", component: DummyView },
+  { path: "/works/:workId(\\d+)/publish", name: "copy-publish", component: DummyView },
+  { path: "/assistant", name: "ai-assistant", component: DummyView },
+];
+
+function makeWork(overrides: Partial<WorkListItem> = {}): WorkListItem {
+  return {
+    id: 1,
+    title: "草稿青花梅瓶",
+    craft_type: "ceramic",
+    sub_type: "blue_and_white",
+    style_tags: ["traditional_pattern"],
+    status: "draft",
+    review_status: "approved",
+    primary_image: null,
+    price_min: null,
+    price_max: null,
+    inheritor: { id: 101, display_name: "林师傅", avatar_url: null, is_certified: true },
+    view_count: 0,
+    like_count: 0,
+    favorite_count: 0,
+    created_at: "2026-12-27T10:00:00Z",
+    updated_at: "2026-12-27T10:00:00Z",
+    published_at: null,
+    ...overrides,
+  };
+}
+
+function makeTask(workId = 1): AnalysisTask {
+  return {
+    task_id: 901,
+    work_id: workId,
+    session_id: 88,
+    status: "queued",
+    phase: "queued",
+    progress: 0,
+    current_step: "任务已受理，等待执行",
+    result_work_id: null,
+    error: null,
+    created_at: "2026-12-27T10:00:00Z",
+    started_at: null,
+    finished_at: null,
+  };
+}
+
+function makePage(items: WorkListItem[]): Page<WorkListItem> {
+  return { items, page: 1, page_size: 10, total: items.length, total_pages: 1 };
+}
+
+const works = [
+  makeWork({ id: 1, title: "草稿青花梅瓶", status: "draft" }),
+  makeWork({ id: 2, title: "已分析青花玉壶春瓶", status: "analyzed", price_min: "1000.00", price_max: "2000.00" }),
+  makeWork({ id: 3, title: "已发布苏绣屏心", status: "published", craft_type: "embroidery", sub_type: "su_xiu" }),
+];
+
+const wrappers: VueWrapper[] = [];
+
+async function mountWorks() {
+  const router = createRouter({ history: createMemoryHistory(), routes });
+  await router.push("/works");
+  await router.isReady();
+  const wrapper = mount(WorksListView, {
+    global: {
+      plugins: [createPinia(), router],
+      components: { ElAlert, ElButton, ElImage, ElInput, ElOption, ElPagination, ElSelect, ElTag },
+    },
+  });
+  wrappers.push(wrapper);
+  await flushPromises();
+  await flushPromises();
+  return { wrapper, router };
+}
+
+function findCard(wrapper: VueWrapper, title: string) {
+  const card = wrapper.findAll(".work-card").find((item) => item.text().includes(title));
+  if (!card) {
+    throw new Error(`work card not found: ${title}`);
+  }
+  return card;
+}
+
+describe("works-list-view", () => {
+  beforeEach(() => {
+    vi.mocked(worksApi.listMyWorks).mockResolvedValue(makePage(works));
+    vi.mocked(worksApi.createAnalysisTask).mockResolvedValue(makeTask());
+    vi.spyOn(ElMessage, "success").mockImplementation(() => ({ close: () => undefined }) as never);
+    vi.spyOn(ElMessage, "error").mockImplementation(() => ({ close: () => undefined }) as never);
+  });
+
+  afterEach(() => {
+    for (const wrapper of wrappers.splice(0)) {
+      wrapper.unmount();
+    }
+    vi.restoreAllMocks();
+    vi.resetAllMocks();
+  });
+
+  it("renders a draft start button, analyzed re-identify entry and no start button for published works", async () => {
+    const { wrapper } = await mountWorks();
+
+    const draftCard = findCard(wrapper, "草稿青花梅瓶");
+    const draftButton = draftCard.find(".start-analysis-btn");
+    expect(draftButton.exists()).toBe(true);
+    expect(draftButton.text()).toContain("发起工艺识别");
+    expect(draftCard.text()).not.toContain("草稿待完善");
+
+    const analyzedCard = findCard(wrapper, "已分析青花玉壶春瓶");
+    const analyzedButton = analyzedCard.find(".start-analysis-btn");
+    expect(analyzedButton.exists()).toBe(true);
+    expect(analyzedButton.text()).toContain("重新识别");
+    expect(analyzedCard.text()).toContain("查看报告");
+    expect(analyzedCard.text()).toContain("市场匹配");
+
+    const publishedCard = findCard(wrapper, "已发布苏绣屏心");
+    expect(publishedCard.find(".start-analysis-btn").exists()).toBe(false);
+    expect(publishedCard.text()).not.toContain("重新识别");
+    expect(publishedCard.text()).not.toContain("发起工艺识别");
+    expect(publishedCard.text()).toContain("文案发布");
+  });
+
+  it("starts draft analysis and navigates to the report with taskId", async () => {
+    const { wrapper, router } = await mountWorks();
+    const draftButton = findCard(wrapper, "草稿青花梅瓶").find(".start-analysis-btn");
+
+    await draftButton.trigger("click");
+    await flushPromises();
+
+    expect(worksApi.createAnalysisTask).toHaveBeenCalledTimes(1);
+    expect(worksApi.createAnalysisTask).toHaveBeenCalledWith(1, "draft");
+    expect(router.currentRoute.value.name).toBe("analysis-report");
+    expect(router.currentRoute.value.params.workId).toBe("1");
+    expect(router.currentRoute.value.query.taskId).toBe("901");
+    expect(ElMessage.success).toHaveBeenCalledWith("已提交工艺识别，正在跳转到分析报告");
+  });
+
+  it("re-runs analysis for analyzed works with expectedStatus analyzed", async () => {
+    const { wrapper, router } = await mountWorks();
+    vi.mocked(worksApi.createAnalysisTask).mockResolvedValueOnce(makeTask(2));
+    const analyzedButton = findCard(wrapper, "已分析青花玉壶春瓶").find(".start-analysis-btn");
+
+    await analyzedButton.trigger("click");
+    await flushPromises();
+
+    expect(worksApi.createAnalysisTask).toHaveBeenCalledTimes(1);
+    expect(worksApi.createAnalysisTask).toHaveBeenCalledWith(2, "analyzed");
+    expect(router.currentRoute.value.name).toBe("analysis-report");
+    expect(router.currentRoute.value.params.workId).toBe("2");
+    expect(router.currentRoute.value.query.taskId).toBe("901");
+    expect(ElMessage.success).toHaveBeenCalledWith("已重新提交工艺识别，正在跳转到分析报告");
+  });
+
+  it("stays on the list, reports the error and resets loading when creating the task fails", async () => {
+    const { wrapper, router } = await mountWorks();
+    vi.mocked(worksApi.createAnalysisTask).mockRejectedValueOnce(
+      new ApiError({ status: 400, code: 40001, message: "草稿缺少已上传主图，请先完善作品信息" }),
+    );
+    const draftCard = findCard(wrapper, "草稿青花梅瓶");
+    const draftButton = draftCard.find(".start-analysis-btn");
+
+    await draftButton.trigger("click");
+    await flushPromises();
+
+    expect(worksApi.createAnalysisTask).toHaveBeenCalledTimes(1);
+    expect(router.currentRoute.value.name).toBe("works");
+    expect(ElMessage.error).toHaveBeenCalledWith("草稿缺少已上传主图，请先完善作品信息");
+    const resetButton = findCard(wrapper, "草稿青花梅瓶").find(".start-analysis-btn");
+    expect(resetButton.attributes("disabled")).toBeUndefined();
+    expect(resetButton.classes()).not.toContain("is-loading");
+  });
+});

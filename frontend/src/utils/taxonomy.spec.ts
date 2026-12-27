@@ -13,10 +13,10 @@ describe("taxonomy enum labels", () => {
 
   it("maps knowledge doc types to Chinese labels", () => {
     expect(getDocTypeLabel("technique")).toBe("工艺技法");
-    expect(getDocTypeLabel("history")).toBe("历史沿革");
-    expect(getDocTypeLabel("market")).toBe("市场行情");
     expect(getDocTypeLabel("policy")).toBe("政策法规");
     expect(getDocTypeLabel("case")).toBe("案例资料");
+    expect(getDocTypeLabel("history")).toBe("历史脉络");
+    expect(getDocTypeLabel("market")).toBe("市场行情");
   });
 
   it("never exposes raw English codes for unknown values", () => {

@@ -11,7 +11,7 @@ import GradCamViewer from "../components/gradcam-viewer.vue";
 import KnowledgeDocDrawer from "../components/knowledge-doc-drawer.vue";
 import VlRadarChart from "../components/vl-radar-chart.vue";
 import { useTaskProgress } from "../composables/useTaskProgress";
-import { getSuggestionPriorityMeta, isVlDegraded } from "../utils/analysis";
+import { extractVlDimensions, getSuggestionPriorityMeta, isVlDegraded } from "../utils/analysis";
 import { toUserMessage } from "../utils/error";
 import { formatDateTime, formatDuration, formatPercent } from "../utils/format";
 import { getConfidenceMeta, getTaskPhaseLabel, getTaskStatusMeta, getWorkStatusMeta } from "../utils/status";
@@ -82,6 +82,7 @@ const originalImageUrl = computed(
 );
 const heatmapUrl = computed(() => result.value?.grad_cam_urls?.[0] ?? null);
 const vlDegraded = computed(() => isVlDegraded(result.value?.vl_review));
+const vlDimensions = computed(() => (vlDegraded.value ? null : extractVlDimensions(result.value?.vl_review)));
 
 function craftLabel(code: string | null | undefined): string {
   return getCraftLabel(code);
@@ -238,6 +239,14 @@ function formatModelVersionValue(value: unknown): string {
   return "—";
 }
 
+function normalizeStandardModelVersionDisplay(value: string): string {
+  const trimmed = value.trim();
+  if (!trimmed || trimmed === "—" || trimmed === "未记录" || trimmed.toLowerCase() === "unknown") {
+    return "未记录版本信息";
+  }
+  return trimmed;
+}
+
 function formatInferenceTime(value: number | null | undefined): string {
   return formatDuration(value);
 }
@@ -253,21 +262,21 @@ const modelVersionEntries = computed<ModelVersionEntry[]>(() => {
     entries.push({
       key: imageKey,
       label: MODEL_VERSION_LABELS.image,
-      value: formatModelVersionValue(raw[imageKey]),
+      value: normalizeStandardModelVersionDisplay(formatModelVersionValue(raw[imageKey])),
     });
   }
   if (raw.vl != null) {
     entries.push({
       key: "vl",
       label: MODEL_VERSION_LABELS.vl,
-      value: formatModelVersionValue(raw.vl),
+      value: normalizeStandardModelVersionDisplay(formatModelVersionValue(raw.vl)),
     });
   }
   if (raw.text != null) {
     entries.push({
       key: "text",
       label: MODEL_VERSION_LABELS.text,
-      value: formatModelVersionValue(raw.text),
+      value: normalizeStandardModelVersionDisplay(formatModelVersionValue(raw.text)),
     });
   }
   for (const [key, value] of Object.entries(raw)) {
@@ -538,8 +547,10 @@ onMounted(() => {
       <section class="card">
         <div class="flex-between">
           <div>
-            <h2 class="card-title" style="margin: 0">分类与风格预测</h2>
-            <p class="card-subtitle">分析完成时间：{{ formatDateTime(result.created_at) }}</p>
+            <h2 class="card-title" style="margin: 0">图像分类模型识别</h2>
+            <p class="card-subtitle">
+              来源：视觉分类模型预测结果 · 分析完成时间：{{ formatDateTime(result.created_at) }}
+            </p>
           </div>
           <el-tag :type="confidenceMeta.tagType">{{ confidenceMeta.label }}</el-tag>
         </div>
@@ -570,7 +581,7 @@ onMounted(() => {
 
         <div class="grid-2 mt-16">
           <div class="inset-box">
-            <div class="metric-label">工艺类型</div>
+            <div class="metric-label">工艺大类</div>
             <div class="metric-value">{{ craftLabel(result.craft_type_pred) }}</div>
             <div class="small muted">
               置信度 {{ formatPercent(result.craft_confidence, 1) }} ·
@@ -589,26 +600,34 @@ onMounted(() => {
 
         <div class="grid-2 mt-16">
           <div>
-            <div class="small muted mb-12">风格标签</div>
-            <div class="bar-list">
+            <div class="metric-label">风格标签</div>
+            <p class="small muted source-note">来源：风格分类模型概率输出（仅列模型识别显著风格）</p>
+            <div class="bar-list mt-8">
               <div v-for="tag in result.style_tags" :key="tag.code" class="bar-item">
                 <span>{{ styleLabel(tag.code) }}</span>
                 <span class="bar-track">
                   <span class="bar-fill" :style="{ width: `${Math.round(tag.confidence * 100)}%` }" />
                 </span>
-                <span class="muted">{{ tag.confidence.toFixed(2) }}</span>
+                <span class="muted tabular-nums">{{ tag.confidence.toFixed(2) }}</span>
               </div>
-              <span v-if="!result.style_tags?.length" class="muted small">暂无风格标签</span>
+              <span v-if="!result.style_tags?.length" class="muted small">本次模型未识别出显著风格标签</span>
             </div>
           </div>
-          <div class="flex-row">
-            <div class="inset-box" style="flex: 1">
-              <div class="metric-label">复杂度评分（0–100）</div>
-              <div class="metric-value">{{ result.complexity_score ?? "—" }}</div>
-            </div>
-            <div class="inset-box" style="flex: 1">
-              <div class="metric-label">质量评分（0–100）</div>
-              <div class="metric-value">{{ result.quality_score ?? "—" }}</div>
+          <div>
+            <h3 class="analysis-subheading">模型算法评分</h3>
+            <div class="flex-row score-row">
+              <div class="inset-box score-box">
+                <div class="metric-label">工艺复杂度评分（0–100）</div>
+                <div class="metric-value tabular-nums">{{ result.complexity_score ?? "—" }}</div>
+                <p class="small muted source-note">来源：视觉分类模型的复杂度预测输出</p>
+              </div>
+              <div class="inset-box score-box">
+                <div class="metric-label">综合质量评分（0–100）</div>
+                <div class="metric-value tabular-nums">{{ result.quality_score ?? "—" }}</div>
+                <p class="small muted source-note">
+                  来源：视觉语言模型（VL）评审成功时采用其质量评分，未调用或降级时采用分类模型的质量输出。
+                </p>
+              </div>
             </div>
           </div>
         </div>
@@ -724,6 +743,9 @@ onMounted(() => {
       <div class="grid-2 mt-16">
         <section class="card">
           <h2 class="card-title">主图与 Grad-CAM</h2>
+          <p class="card-subtitle gradcam-source-note">
+            来源：分类模型最后一层卷积特征的类激活热力图（Grad-CAM），用于展示模型关注的图像区域
+          </p>
           <GradCamViewer
             :original-url="originalImageUrl"
             :heatmap-url="heatmapUrl"
@@ -732,15 +754,39 @@ onMounted(() => {
         </section>
         <section class="card">
           <div class="flex-between">
-            <h2 class="card-title" style="margin: 0">VL 五维工艺评价</h2>
+            <div>
+              <h2 class="card-title" style="margin: 0">视觉语言模型（VL）五维工艺评审</h2>
+              <p class="card-subtitle vl-card-subtitle">来源：视觉语言模型（VL）五维评审（1–5 分）</p>
+            </div>
             <el-tag v-if="vlDegraded" type="warning" size="small">VL 评价已降级</el-tag>
           </div>
-          <VlRadarChart :review="result.vl_review" :is-degraded="vlDegraded" />
+          <div class="vl-review-layout" :class="{ 'is-degraded': vlDegraded }">
+            <div class="vl-radar-wrap">
+              <VlRadarChart :review="result.vl_review" :is-degraded="vlDegraded" />
+            </div>
+            <div
+              v-if="!vlDegraded && vlDimensions && vlDimensions.length === 5"
+              class="vl-dimension-detail"
+              data-testid="vl-dimension-details"
+            >
+              <h3 class="analysis-subheading vl-detail-title">五维得分与评语</h3>
+              <ul class="vl-detail-list">
+                <li v-for="dim in vlDimensions" :key="dim.key" class="vl-detail-item">
+                  <div class="vl-detail-head">
+                    <strong>{{ dim.label }}</strong>
+                    <span class="vl-detail-score tabular-nums">{{ dim.score }} / 5</span>
+                  </div>
+                  <p class="vl-detail-reason">{{ dim.reason.trim() ? dim.reason : "本次未返回该维文字评语" }}</p>
+                </li>
+              </ul>
+            </div>
+          </div>
         </section>
       </div>
 
       <section class="card mt-16">
-        <h2 class="card-title">改进建议</h2>
+        <h2 class="card-title">LLM 文本生成与文献参考建议</h2>
+        <p class="card-subtitle suggestion-source-note">来源：大语言模型（LLM）结合知识库文献检索生成的改进建议</p>
         <div v-if="result.suggestions?.length" class="suggestion-list">
           <article v-for="(item, index) in result.suggestions" :key="index" class="suggestion-item">
             <div class="flex-between">
@@ -829,6 +875,119 @@ onMounted(() => {
 .stream-text {
   margin: 6px 0 0;
   white-space: pre-wrap;
+}
+
+.source-note {
+  margin: 4px 0 0;
+  line-height: 1.55;
+}
+
+.analysis-subheading {
+  margin: 0 0 8px;
+  color: var(--hl-text);
+  font-family: var(--font-serif);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.score-row {
+  align-items: stretch;
+}
+
+.score-box {
+  display: flex;
+  flex: 1;
+  min-width: 0;
+  flex-direction: column;
+}
+
+.gradcam-source-note {
+  margin: -4px 0 12px;
+  line-height: 1.6;
+}
+
+.vl-card-subtitle {
+  margin-top: 4px;
+}
+
+.vl-review-layout {
+  display: grid;
+  grid-template-columns: minmax(210px, 250px) minmax(0, 1fr);
+  align-items: start;
+  gap: 18px;
+  margin-top: 12px;
+}
+
+.vl-review-layout.is-degraded {
+  grid-template-columns: 1fr;
+}
+
+.vl-radar-wrap {
+  min-width: 0;
+}
+
+.vl-radar-wrap :deep(.vl-radar .dimension-list) {
+  display: none;
+}
+
+.vl-dimension-detail {
+  min-width: 0;
+}
+
+.vl-detail-title {
+  margin-bottom: 4px;
+}
+
+.vl-detail-list {
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.vl-detail-item {
+  padding: 8px 0;
+  border-top: 1px solid var(--hl-border);
+}
+
+.vl-detail-item:first-child {
+  padding-top: 2px;
+  border-top: 0;
+}
+
+.vl-detail-item:last-child {
+  padding-bottom: 0;
+}
+
+.vl-detail-head {
+  display: flex;
+  align-items: baseline;
+  justify-content: space-between;
+  gap: 10px;
+}
+
+.vl-detail-head strong {
+  color: var(--hl-text);
+  font-size: 13px;
+  font-weight: 600;
+}
+
+.vl-detail-score {
+  color: var(--hl-primary);
+  font-size: 12.5px;
+  font-weight: 600;
+  white-space: nowrap;
+}
+
+.vl-detail-reason {
+  margin: 3px 0 0;
+  color: var(--hl-text-secondary);
+  font-size: 12px;
+  line-height: 1.55;
+}
+
+.suggestion-source-note {
+  margin: -4px 0 12px;
 }
 
 .suggestion-list {
