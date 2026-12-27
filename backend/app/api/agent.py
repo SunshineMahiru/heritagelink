@@ -11,7 +11,12 @@ from app.api.auth import get_current_principal
 from app.api.works import get_idempotency_service
 from app.core.errors import ApiError, StrictJSONRoute, success_response
 from app.core.idempotency import IdempotencyService
-from app.schemas.agent import AgentConfirmRequest, AgentMessageCreateRequest, AgentSessionCreateRequest
+from app.schemas.agent import (
+    AgentConfirmRequest,
+    AgentMessageCreateRequest,
+    AgentSessionCreateRequest,
+    AgentSessionTitleUpdateRequest,
+)
 from app.services.agent import AgentService
 from app.services.auth import Principal
 
@@ -103,6 +108,18 @@ async def get_session(
     service: Annotated[AgentService, Depends(get_agent_service)] = ...,
 ) -> Response:
     data = await service.get_session(principal, session_id)
+    return success_response(request, data, status_code=200)
+
+
+@router.patch("/sessions/{session_id}", status_code=200)
+async def update_session_title(
+    session_id: int,
+    payload: AgentSessionTitleUpdateRequest,
+    request: Request,
+    principal: Annotated[Principal, Depends(get_current_principal)] = ...,
+    service: Annotated[AgentService, Depends(get_agent_service)] = ...,
+) -> Response:
+    data = await service.update_session_title(principal, session_id, payload.title)
     return success_response(request, data, status_code=200)
 
 
