@@ -1,5 +1,5 @@
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
-import { ElButton, ElInput, ElTag } from "element-plus";
+import { ElButton, ElInput, ElPagination, ElTag } from "element-plus";
 import { createPinia, setActivePinia } from "pinia";
 import { h, nextTick } from "vue";
 import { createMemoryHistory, createRouter, type RouteRecordRaw } from "vue-router";
@@ -204,7 +204,7 @@ async function mountPage(role: AuthUser["role"] = "inheritor") {
   const wrapper = mount(AiAssistantView, {
     global: {
       plugins: [pinia, router],
-      components: { ElButton, ElInput, ElTag },
+      components: { ElButton, ElInput, ElPagination, ElTag },
     },
     attachTo: document.body,
   });
@@ -722,18 +722,29 @@ describe("ai-assistant-view", () => {
     const sessionButtons = wrapper.findAll("button.session-item");
     expect(sessionButtons).toHaveLength(2);
     expect(wrapper.findAll("button.session-item button")).toHaveLength(0);
-    const renameButtons = wrapper.findAll("button.session-rename-btn");
-    expect(renameButtons).toHaveLength(2);
-    for (const renameButton of renameButtons) {
+    expect(wrapper.findAll("button.session-rename-btn")).toHaveLength(0);
+    const renameIconButtons = wrapper.findAll("button.session-rename-icon-btn");
+    expect(renameIconButtons).toHaveLength(2);
+    for (const renameButton of renameIconButtons) {
       expect(renameButton.element.tagName).toBe("BUTTON");
       expect(renameButton.attributes("type")).toBe("button");
       expect(renameButton.attributes("aria-label")).toBe("重命名会话");
+      expect(renameButton.attributes("title")).toBe("重命名对话");
+      expect(renameButton.find("svg").exists()).toBe(true);
       expect(renameButton.element.parentElement?.classList.contains("session-item-row")).toBe(true);
       expect(renameButton.element.parentElement?.querySelector("button.session-item")).not.toBeNull();
     }
+    const newChatButton = wrapper.find("button.btn-new");
+    expect(newChatButton.text().trim()).toBe("新建对话");
+    expect(newChatButton.text()).not.toContain("+");
+    expect(newChatButton.findAll("svg")).toHaveLength(1);
     await sessionButtons[0].trigger("click");
     await flushPromises();
 
+    const topRenameButton = wrapper.find("button.rename-session-top-btn");
+    expect(topRenameButton.exists()).toBe(true);
+    expect(topRenameButton.text()).toBe("重命名");
+    expect(wrapper.find("button.session-rename-btn").exists()).toBe(false);
     const activeSessionButtons = wrapper
       .findAll("button.session-item")
       .filter((button) => button.attributes("aria-current") === "true");
@@ -873,6 +884,7 @@ describe("ai-assistant-view", () => {
       last_message_preview: "请问一下，帮我介绍苏绣的历史渊源",
     });
     vi.mocked(agentApi.listSessions).mockResolvedValue(makePage([s1, s2], 20));
+    vi.mocked(agentApi.getSession).mockResolvedValue(s1);
     vi.mocked(agentApi.updateSessionTitle).mockResolvedValue(
       makeSession({ session_id: 10, title: "青花粉彩专题对谈", status: "completed" }),
     );
@@ -883,9 +895,13 @@ describe("ai-assistant-view", () => {
       "苏绣的历史渊源",
     ]);
 
-    await wrapper.findAll("button.session-rename-btn")[0].trigger("click");
+    await wrapper.find("button.session-item").trigger("click");
+    await flushPromises();
+    await wrapper.find("button.rename-session-top-btn").trigger("click");
     await nextTick();
-    const input = wrapper.find(".session-rename-editor input");
+    expect(wrapper.find(".rename-modal-backdrop").exists()).toBe(true);
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
+    const input = wrapper.find(".session-rename-input input");
     expect(input.exists()).toBe(true);
     expect((input.element as HTMLInputElement).value).toBe("旧会话标题");
     await input.setValue("青花粉彩专题对谈");
@@ -895,12 +911,37 @@ describe("ai-assistant-view", () => {
 
     expect(agentApi.updateSessionTitle).toHaveBeenCalledTimes(1);
     expect(agentApi.updateSessionTitle).toHaveBeenCalledWith(10, "青花粉彩专题对谈");
-    expect(wrapper.find(".session-rename-editor").exists()).toBe(false);
+    expect(wrapper.find(".rename-modal-backdrop").exists()).toBe(false);
     expect(wrapper.findAll("button.session-item .session-title-text").map((el) => el.text())).toEqual([
       "青花粉彩专题对谈",
       "苏绣的历史渊源",
     ]);
+    expect(wrapper.find(".ctx-name").text()).toBe("青花粉彩专题对谈");
     expect(wrapper.findAll("button.session-item")).toHaveLength(2);
+  });
+
+  it("opens the rename modal from the top toolbar entry and cancels without calling the API", async () => {
+    const s1 = makeSession({ session_id: 10, title: "旧会话标题", status: "completed" });
+    vi.mocked(agentApi.listSessions).mockResolvedValue(makePage([s1], 20));
+    vi.mocked(agentApi.getSession).mockResolvedValue(s1);
+
+    const { wrapper } = await mountPage();
+    await wrapper.find("button.session-item").trigger("click");
+    await flushPromises();
+    await wrapper.find("button.rename-session-top-btn").trigger("click");
+    await nextTick();
+
+    const modal = wrapper.find(".rename-modal-backdrop");
+    expect(modal.exists()).toBe(true);
+    expect(modal.find('.chat-modal-card[role="dialog"]').exists()).toBe(true);
+    expect(modal.find("#rename-modal-title").text()).toBe("重命名对话");
+    expect(modal.text()).toContain("保存后将同步到服务端");
+    expect((modal.find(".session-rename-input input").element as HTMLInputElement).value).toBe("旧会话标题");
+
+    await modal.find("button.rename-cancel-btn").trigger("click");
+    await nextTick();
+    expect(wrapper.find(".rename-modal-backdrop").exists()).toBe(false);
+    expect(agentApi.updateSessionTitle).not.toHaveBeenCalled();
   });
 
   it("keeps the old title and shows a non-destructive error when the server rename fails", async () => {
@@ -911,16 +952,18 @@ describe("ai-assistant-view", () => {
     );
 
     const { wrapper } = await mountPage();
-    await wrapper.find("button.session-rename-btn").trigger("click");
+    await wrapper.find("button.session-rename-icon-btn").trigger("click");
     await nextTick();
-    await wrapper.find(".session-rename-editor input").setValue("不会保存的标题");
+    expect(wrapper.find(".rename-modal-backdrop").exists()).toBe(true);
+    await wrapper.find(".session-rename-input input").setValue("不会保存的标题");
     await nextTick();
     await wrapper.find("button.rename-confirm-btn").trigger("click");
     await flushPromises();
 
     expect(agentApi.updateSessionTitle).toHaveBeenCalledTimes(1);
     expect(agentApi.updateSessionTitle).toHaveBeenCalledWith(10, "不会保存的标题");
-    expect(wrapper.find(".session-rename-editor").exists()).toBe(true);
+    expect(wrapper.find(".rename-modal-backdrop").exists()).toBe(true);
+    expect(wrapper.find('[role="dialog"]').exists()).toBe(true);
     expect(wrapper.find(".rename-error-text").text()).toBe("标题保存失败，请稍后重试");
     expect(wrapper.find("button.session-item .session-title-text").text()).toBe("旧会话标题");
   });
@@ -933,9 +976,9 @@ describe("ai-assistant-view", () => {
     );
 
     const { wrapper } = await mountPage();
-    await wrapper.find("button.session-rename-btn").trigger("click");
+    await wrapper.find("button.session-rename-icon-btn").trigger("click");
     await nextTick();
-    const inputWrapper = wrapper.find(".session-rename-editor input");
+    const inputWrapper = wrapper.find(".session-rename-input input");
     await inputWrapper.setValue("重命名草稿");
     await nextTick();
     const inputEl = inputWrapper.element as HTMLInputElement;
@@ -964,7 +1007,7 @@ describe("ai-assistant-view", () => {
     expect(normalEnter.defaultPrevented).toBe(true);
     expect(agentApi.updateSessionTitle).toHaveBeenCalledTimes(1);
     expect(agentApi.updateSessionTitle).toHaveBeenCalledWith(10, "重命名草稿");
-    expect(wrapper.find(".session-rename-editor").exists()).toBe(false);
+    expect(wrapper.find(".rename-modal-backdrop").exists()).toBe(false);
   });
 
   it("offers three prompt playbook templates that fill the draft without sending", async () => {
@@ -1032,7 +1075,7 @@ describe("ai-assistant-view", () => {
     expect(knowledgeApi.getDoc).not.toHaveBeenCalled();
   });
 
-  it("exports the selected session as Markdown through a Blob download without business API calls", async () => {
+  it("exports the selected session as Markdown only after confirmation in the export modal", async () => {
     const session = makeSession({
       session_id: 10,
       title: "青花瓷/粉彩瓷:工艺",
@@ -1087,7 +1130,33 @@ describe("ai-assistant-view", () => {
       expect(exportButton.exists()).toBe(true);
       expect(exportButton.text()).toBe("导出问答");
       expect(exportButton.attributes("disabled")).toBeUndefined();
+
       await exportButton.trigger("click");
+      await nextTick();
+      const exportModal = wrapper.find(".export-modal");
+      expect(exportModal.exists()).toBe(true);
+      expect(exportModal.attributes("role")).toBe("dialog");
+      expect(exportModal.attributes("aria-modal")).toBe("true");
+      expect(exportModal.text()).toContain("导出问答记录");
+      expect(exportModal.text()).toContain("导出格式：Markdown（.md）");
+      expect(exportModal.text()).toContain("消息条数：2 条");
+      expect(exportModal.text()).toContain("引用来源：1 条");
+      expect(exportModal.text()).toContain("预计文件名：青花瓷-粉彩瓷-工艺-对话记录.md");
+      expect(createObjectUrl).not.toHaveBeenCalled();
+      expect(clickSpy).not.toHaveBeenCalled();
+
+      await wrapper.find("button.export-cancel-btn").trigger("click");
+      await nextTick();
+      expect(wrapper.find(".export-modal").exists()).toBe(false);
+      expect(createObjectUrl).not.toHaveBeenCalled();
+      expect(clickSpy).not.toHaveBeenCalled();
+
+      await exportButton.trigger("click");
+      await nextTick();
+      expect(wrapper.find(".export-modal").exists()).toBe(true);
+      expect(createObjectUrl).not.toHaveBeenCalled();
+
+      await wrapper.find("button.export-confirm-btn").trigger("click");
       await flushPromises();
 
       expect(createObjectUrl).toHaveBeenCalledTimes(1);
@@ -1095,7 +1164,8 @@ describe("ai-assistant-view", () => {
       expect(revokeObjectUrl).toHaveBeenCalledWith("blob:mock");
       expect(clickSpy).toHaveBeenCalledTimes(1);
       expect(downloadedHref).toBe("blob:mock");
-      expect(downloadedName).toBe("青花瓷-粉彩瓷-工艺.md");
+      expect(downloadedName).toBe("青花瓷-粉彩瓷-工艺-对话记录.md");
+      expect(wrapper.find(".export-modal").exists()).toBe(false);
       const blob = createObjectUrl.mock.calls[0][0] as Blob;
       expect(blob.type).toBe("text/markdown;charset=utf-8");
       const text = await blob.text();
@@ -1122,6 +1192,98 @@ describe("ai-assistant-view", () => {
         delete (URL as unknown as Record<string, unknown>).revokeObjectURL;
       }
     }
+  });
+
+  it("shows a total note for a single page and renders real pagination only when multiple pages exist", async () => {
+    const singleSessions = Array.from({ length: 9 }, (_, index) =>
+      makeSession({
+        session_id: 200 + index,
+        title: `单页会话 ${index + 1}`,
+        last_message_preview: `问题 ${index + 1}`,
+      }),
+    );
+    vi.mocked(agentApi.listSessions).mockResolvedValue({
+      items: singleSessions,
+      page: 1,
+      page_size: 20,
+      total: 9,
+      total_pages: 1,
+    });
+
+    const { wrapper } = await mountPage();
+    expect(wrapper.find(".el-pagination").exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("第 1 页");
+    const totalNote = wrapper.find(".session-total-note");
+    expect(totalNote.exists()).toBe(true);
+    expect(totalNote.text()).toContain("共 9 条会话");
+    expect(wrapper.findAll("button.session-item")).toHaveLength(9);
+
+    const multiItems = Array.from({ length: 20 }, (_, index) =>
+      makeSession({
+        session_id: 300 + index,
+        title: `多页会话 ${index + 1}`,
+        last_message_preview: `问题 ${index + 1}`,
+      }),
+    );
+    vi.mocked(agentApi.listSessions).mockResolvedValue({
+      items: multiItems,
+      page: 1,
+      page_size: 20,
+      total: 45,
+      total_pages: 3,
+    });
+    const { wrapper: multiWrapper } = await mountPage();
+    expect(multiWrapper.find(".el-pagination").exists()).toBe(true);
+    expect(multiWrapper.find(".session-page-indicator").text()).toBe("第 1 / 3 页");
+    expect(multiWrapper.find(".session-total-note").exists()).toBe(false);
+  });
+
+  it("does not use a meaningless status preview as a title and refines old session titles from the first question", async () => {
+    const oldSession = makeSession({
+      session_id: 77,
+      title: null,
+      last_message_preview: "已完成",
+      status: "completed",
+    });
+    vi.mocked(agentApi.listSessions).mockResolvedValue(makePage([oldSession], 20));
+    vi.mocked(agentApi.getSession).mockResolvedValue(oldSession);
+    vi.mocked(agentApi.listMessages).mockResolvedValue(
+      makePage(
+        [
+          makeMessage({
+            session_id: 77,
+            message_id: 1,
+            sequence: 1,
+            sender: "user",
+            content: "请问一下，帮我介绍青花瓷的釉下彩工艺特点",
+          }),
+          makeMessage({
+            session_id: 77,
+            message_id: 2,
+            sequence: 2,
+            sender: "agent",
+            content: "青花瓷属于釉下彩。",
+            created_at: "2026-12-27T10:00:05Z",
+          }),
+        ],
+        200,
+      ),
+    );
+
+    const { wrapper } = await mountPage();
+    const titleBefore = wrapper.find("button.session-item .session-title-text");
+    expect(titleBefore.text()).toBe("历史对话 · 编号 77");
+    expect(titleBefore.text()).not.toContain("已完成");
+
+    await wrapper.find("button.session-item").trigger("click");
+    await flushPromises();
+
+    const titleAfter = wrapper.find("button.session-item .session-title-text").text();
+    expect(titleAfter).toContain("青花瓷");
+    expect(titleAfter).not.toContain("帮我介绍");
+    expect(titleAfter).not.toBe("已完成");
+    expect(wrapper.find(".ctx-name").text()).toBe(titleAfter);
+    expect(agentApi.updateSessionTitle).not.toHaveBeenCalled();
   });
 
   it("disables the export button when the selected session has no messages", async () => {
