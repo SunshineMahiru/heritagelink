@@ -4,8 +4,12 @@ import { ElAlert, ElButton, ElInput, ElPagination, ElTag } from "element-plus";
 
 import { useChatSession, type ChatErrorKind } from "../composables/useChatSession";
 import { useAuthStore } from "../stores/auth";
-import type { AgentToolCall } from "../api/types";
+import type { AgentSession, AgentToolCall } from "../api/types";
 import {
+  buildSessionMarkdownExport,
+  cleanSessionCustomTitle,
+  deriveSessionSummaryTitle,
+  displaySessionTitle,
   getChatSessionStatusMeta,
   groupChatTurns,
   isSearchDegraded,
@@ -32,6 +36,32 @@ const defaultPresets: PresetQuestion[] = [
   { tag: "壹", text: "青花瓷和粉彩瓷在工艺上有什么区别？" },
   { tag: "贰", text: "我有哪些作品？" },
   { tag: "叁", text: "请解读我最新作品的分析结果" },
+];
+
+interface PromptPlaybookTemplate {
+  title: string;
+  description: string;
+  prompt: string;
+}
+
+const promptPlaybooks: PromptPlaybookTemplate[] = [
+  {
+    title: "工艺对比框架",
+    description: "按原料、工序、烧成与审美四个维度对比",
+    prompt:
+      "请对比青花瓷与粉彩瓷在【原料与呈色机理】【核心工序】【烧成温度与气氛】【典型纹样与审美特征】四个方面的差异，分点简述，并检索知识库附上对应文献出处。",
+  },
+  {
+    title: "工艺脉络框架",
+    description: "按时间顺序梳理历史演变与代表技艺",
+    prompt: "请梳理【苏绣】的历史发展脉络与代表技艺特点，按时间顺序分点说明关键演变，并检索知识库注明参考出处。",
+  },
+  {
+    title: "材料与窑口框架",
+    description: "厘清胎釉钴料与现代、古法工艺的区别",
+    prompt:
+      "请说明【景德镇青花瓷】所用胎釉与钴料的基本特点，以及现代工艺与古法工艺的主要区别，分点回答并检索知识库补充出处。",
+  },
 ];
 
 const auth = useAuthStore();
@@ -66,6 +96,7 @@ const {
   submitDraft,
   retryLastRequest,
   startNewSessionWithDraft,
+  renameSessionTitle,
   refreshCurrent,
 } = useChatSession();
 
@@ -73,6 +104,11 @@ const docDrawerVisible = ref(false);
 const drawerChunkId = ref<number | null>(null);
 const politeAnnouncement = ref("");
 const chatScrollContainer = ref<HTMLElement | null>(null);
+const chatInputRef = ref<{ focus?: () => void } | null>(null);
+const renamingSessionId = ref<number | null>(null);
+const renameDraft = ref("");
+const renameSaving = ref(false);
+const renameError = ref("");
 
 const role = computed(() => auth.user?.role ?? null);
 const presets = computed(() => (role.value === "buyer" ? buyerPresets : defaultPresets));
@@ -137,6 +173,28 @@ const pendingTools = computed<AgentToolCall[]>(() => [
   ...grouped.value.orphanToolCalls,
 ]);
 
+const citationTitlesForExport = computed<string[]>(() => {
+  const seen = new Set<string>();
+  const titles: string[] = [];
+  for (const call of toolCalls.value) {
+    if (call.tool_name !== "search_knowledge" || call.status !== "success") {
+      continue;
+    }
+    const summary = parseSearchKnowledgeOutput(call);
+    if (!summary) {
+      continue;
+    }
+    for (const item of summary.items) {
+      const title = item.title.trim();
+      if (title && !seen.has(title)) {
+        seen.add(title);
+        titles.push(title);
+      }
+    }
+  }
+  return titles;
+});
+
 const richBlocksByMessageId = computed(() => {
   const blocksByMessageId = new Map<number, ReturnType<typeof parseChatRichBlocks>>();
   for (const message of messages.value) {
@@ -185,6 +243,154 @@ function errorTitle(kind: ChatErrorKind): string {
 
 function applyPreset(text: string): void {
   draft.value = text;
+}
+
+async function focusChatInput(): Promise<void> {
+  await nextTick();
+  try {
+    const model = chatInputRef.value;
+    if (model && typeof model.focus === "function") {
+      model.focus();
+    }
+    const container = document.querySelector("#chat-message-input");
+    const textarea =
+      container instanceof HTMLTextAreaElement
+        ? container
+        : (container?.querySelector("textarea") ??
+          document.querySelector<HTMLTextAreaElement>("textarea#chat-message-input"));
+    if (textarea && document.activeElement !== textarea) {
+      textarea.focus();
+    }
+  } catch {
+    // 忽略聚焦失败，不影响草稿填入
+  }
+}
+
+function applyPlaybook(prompt: string): void {
+  draft.value = prompt;
+  void focusChatInput();
+}
+
+function startRename(session: AgentSession): void {
+  renamingSessionId.value = session.session_id;
+  renameDraft.value = displaySessionTitle(session);
+  renameError.value = "";
+}
+
+function cancelRename(): void {
+  if (renameSaving.value) {
+    return;
+  }
+  renamingSessionId.value = null;
+  renameDraft.value = "";
+  renameError.value = "";
+}
+
+function handleRenameKeydown(event: Event | KeyboardEvent): void {
+  const keyEvent = event as KeyboardEvent;
+  if (keyEvent.key !== "Enter" || keyEvent.shiftKey) {
+    return;
+  }
+  keyEvent.preventDefault();
+  if (keyEvent.isComposing || keyEvent.keyCode === 229 || renameSaving.value) {
+    return;
+  }
+  void confirmRename();
+}
+
+async function confirmRename(): Promise<boolean> {
+  if (renameSaving.value) {
+    return false;
+  }
+  const sessionId = renamingSessionId.value;
+  if (sessionId === null) {
+    return false;
+  }
+  const title = cleanSessionCustomTitle(renameDraft.value);
+  if (!title) {
+    renameError.value = "标题不能为空";
+    return false;
+  }
+  renameSaving.value = true;
+  renameError.value = "";
+  try {
+    const saved = await renameSessionTitle(sessionId, title);
+    if (saved) {
+      renamingSessionId.value = null;
+      renameDraft.value = "";
+      renameError.value = "";
+      return true;
+    }
+    renameError.value = "标题保存失败，请稍后重试";
+    return false;
+  } catch {
+    renameError.value = "标题保存失败，请稍后重试";
+    return false;
+  } finally {
+    renameSaving.value = false;
+  }
+}
+
+async function handleAskCitation(payload: { title: string; chunkId: number | null }): Promise<void> {
+  const title = (payload?.title ?? "").trim().replace(/^《+/, "").replace(/》+$/, "").trim().slice(0, 30);
+  if (!title) {
+    return;
+  }
+  const existingDraft = draft.value.trim();
+  if (!existingDraft) {
+    draft.value = `请结合《${title}》中的相关记载，进一步说明：`;
+  } else {
+    draft.value = `${draft.value.trimEnd()}\n接着想了解《${title}》：`;
+  }
+  await focusChatInput();
+}
+
+function exportCurrentSessionMarkdown(): void {
+  if (messages.value.length === 0) {
+    return;
+  }
+  const sessionTitle = currentSession.value
+    ? displaySessionTitle(currentSession.value)
+    : deriveSessionSummaryTitle(
+        messages.value.find((message) => message.sender === "user")?.content ?? messages.value[0]?.content ?? "",
+      ) || "新对话";
+  const markdown = buildSessionMarkdownExport({
+    sessionTitle,
+    messages: messages.value.map((message) => ({
+      sender: message.sender,
+      content: message.content,
+      sequence: message.sequence,
+    })),
+    citationTitles: citationTitlesForExport.value,
+  });
+  const safeFilename = sessionTitle.replace(/[\\/:*?"<>|]/g, "-").trim() || "chat-session";
+  let objectUrl: string | null = null;
+  let anchor: HTMLAnchorElement | null = null;
+  try {
+    const blob = new Blob([markdown], { type: "text/markdown;charset=utf-8" });
+    objectUrl = URL.createObjectURL(blob);
+    anchor = document.createElement("a");
+    anchor.href = objectUrl;
+    anchor.download = `${safeFilename}.md`;
+    anchor.style.display = "none";
+    document.body.appendChild(anchor);
+    anchor.click();
+  } catch {
+    // 忽略下载环境异常，不影响当前会话
+  } finally {
+    try {
+      anchor?.remove();
+    } catch {
+      // ignore cleanup errors
+    }
+    if (objectUrl) {
+      try {
+        URL.revokeObjectURL(objectUrl);
+      } catch {
+        // ignore cleanup errors
+      }
+    }
+  }
 }
 
 function openDoc(chunkId: number): void {
@@ -330,23 +536,56 @@ onMounted(() => {
         </div>
 
         <div v-else-if="sessions.length > 0" class="session-list">
-          <button
-            v-for="item in sessions"
-            :key="item.session_id"
-            type="button"
-            class="session-item session-row"
-            :class="{ active: currentSession?.session_id === item.session_id }"
-            :aria-current="currentSession?.session_id === item.session_id ? 'true' : undefined"
-            @click="handleSelectSession(item.session_id)"
-          >
-            <span class="s-title">{{ item.last_message_preview || "新会话" }}</span>
-            <span class="s-meta">
-              <ElTag size="small" :type="getChatSessionStatusMeta(item.status).tagType">
-                {{ getChatSessionStatusMeta(item.status).label }}
-              </ElTag>
-              <span class="s-time tabular-nums">{{ formatDateTime(item.updated_at) }}</span>
-            </span>
-          </button>
+          <div v-for="item in sessions" :key="item.session_id" class="session-item-row">
+            <button
+              type="button"
+              class="session-item session-row"
+              :class="{ active: currentSession?.session_id === item.session_id }"
+              :aria-current="currentSession?.session_id === item.session_id ? 'true' : undefined"
+              @click="handleSelectSession(item.session_id)"
+            >
+              <span class="session-title-text" :title="displaySessionTitle(item)">{{ displaySessionTitle(item) }}</span>
+              <span class="s-meta">
+                <ElTag size="small" :type="getChatSessionStatusMeta(item.status).tagType">
+                  {{ getChatSessionStatusMeta(item.status).label }}
+                </ElTag>
+                <span class="s-time tabular-nums">{{ formatDateTime(item.updated_at) }}</span>
+              </span>
+            </button>
+            <button
+              type="button"
+              class="session-rename-btn"
+              aria-label="重命名会话"
+              title="重命名会话"
+              @click.stop="startRename(item)"
+            >
+              重命名
+            </button>
+            <div v-if="renamingSessionId === item.session_id" class="session-rename-editor" @click.stop>
+              <ElInput
+                v-model="renameDraft"
+                size="small"
+                maxlength="60"
+                class="session-rename-input"
+                aria-label="会话标题"
+                @keydown="handleRenameKeydown"
+              />
+              <div class="session-rename-actions">
+                <button
+                  type="button"
+                  class="rename-confirm-btn"
+                  :disabled="renameSaving || !renameDraft.trim()"
+                  @click="confirmRename"
+                >
+                  保存
+                </button>
+                <button type="button" class="rename-cancel-btn" :disabled="renameSaving" @click="cancelRename">
+                  取消
+                </button>
+              </div>
+              <p v-if="renameError" class="rename-error-text" role="alert">{{ renameError }}</p>
+            </div>
+          </div>
         </div>
 
         <div v-else class="session-empty">
@@ -385,6 +624,7 @@ onMounted(() => {
             </div>
             <ElInput
               id="chat-message-input"
+              ref="chatInputRef"
               v-model="draft"
               class="composer-input"
               type="textarea"
@@ -447,6 +687,23 @@ onMounted(() => {
               <AppIcon name="arrow-up-right" :size="15" class="suggest-arrow" />
             </button>
           </div>
+
+          <section class="prompt-playbook-section" aria-labelledby="prompt-playbook-heading">
+            <h2 id="prompt-playbook-heading" class="prompt-playbook-title">结构化提问框架（填入后可修改再发送）</h2>
+            <div class="prompt-playbook-grid">
+              <button
+                v-for="item in promptPlaybooks"
+                :key="item.title"
+                type="button"
+                class="prompt-playbook-card"
+                title="将模板填入输入框"
+                @click="applyPlaybook(item.prompt)"
+              >
+                <strong class="playbook-title">{{ item.title }}</strong>
+                <span class="playbook-desc">{{ item.description }}</span>
+              </button>
+            </div>
+          </section>
         </div>
 
         <div v-else class="chat-conversation">
@@ -454,19 +711,26 @@ onMounted(() => {
             <div class="ctx-title">
               <span class="crumb">历史对话 /</span>
               <span class="ctx-name">
-                {{
-                  currentSession
-                    ? currentSession.last_message_preview || `对话 #${currentSession.session_id}`
-                    : "新对话"
-                }}
+                {{ currentSession ? displaySessionTitle(currentSession) : "新对话" }}
               </span>
             </div>
-            <div v-if="currentSession" class="ctx-stats">
-              <ElTag v-if="currentStatusMeta" :type="currentStatusMeta.tagType" size="small">
-                {{ currentStatusMeta.label }}
-              </ElTag>
-              <span class="mono-id">对话编号：{{ currentSession.session_id }}</span>
-              <span class="tabular-nums">{{ sessionStatsText }}</span>
+            <div class="ctx-tools">
+              <div v-if="currentSession" class="ctx-stats">
+                <ElTag v-if="currentStatusMeta" :type="currentStatusMeta.tagType" size="small">
+                  {{ currentStatusMeta.label }}
+                </ElTag>
+                <span class="mono-id">对话编号：{{ currentSession.session_id }}</span>
+                <span class="tabular-nums">{{ sessionStatsText }}</span>
+              </div>
+              <button
+                v-if="currentSession || messages.length > 0"
+                type="button"
+                class="export-chat-btn"
+                :disabled="messages.length === 0"
+                @click="exportCurrentSessionMarkdown"
+              >
+                导出问答
+              </button>
             </div>
           </div>
 
@@ -649,6 +913,7 @@ onMounted(() => {
                     :key="call.id"
                     :tool-call="call"
                     @show-doc="openDoc"
+                    @ask-citation="handleAskCitation"
                   />
                 </div>
               </div>
@@ -662,6 +927,7 @@ onMounted(() => {
                 :key="`pending-${call.id}`"
                 :tool-call="call"
                 @show-doc="openDoc"
+                @ask-citation="handleAskCitation"
               />
             </div>
 
@@ -703,6 +969,7 @@ onMounted(() => {
             </div>
             <ElInput
               id="chat-message-input"
+              ref="chatInputRef"
               v-model="draft"
               class="composer-input"
               type="textarea"
@@ -864,6 +1131,107 @@ onMounted(() => {
   overflow-y: auto;
 }
 
+.ai-assistant-root-scope .session-item-row {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) auto;
+  gap: 6px;
+  align-items: start;
+}
+
+.ai-assistant-root-scope .session-item-row .session-item {
+  min-width: 0;
+}
+
+.ai-assistant-root-scope .session-rename-btn {
+  height: 28px;
+  padding: 0 8px;
+  color: var(--hl-text-secondary);
+  background: var(--hl-card-bg);
+  border: 1px solid var(--hl-border);
+  border-radius: 6px;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  font-family: inherit;
+  font-size: 11.5px;
+  line-height: 1;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
+}
+
+.ai-assistant-root-scope .session-rename-btn:hover {
+  color: var(--hl-primary);
+  background: var(--hl-primary-soft);
+  border-color: var(--hl-primary);
+}
+
+.ai-assistant-root-scope .session-rename-btn:focus-visible {
+  outline-color: var(--hl-primary);
+}
+
+.ai-assistant-root-scope .session-rename-editor {
+  display: flex;
+  grid-column: 1 / -1;
+  flex-direction: column;
+  gap: 6px;
+  padding: 8px;
+  background: var(--hl-paper-soft);
+  border: 1px solid var(--hl-primary);
+  border-radius: 8px;
+}
+
+.ai-assistant-root-scope .session-rename-actions {
+  display: flex;
+  justify-content: flex-end;
+  gap: 6px;
+}
+
+.ai-assistant-root-scope .rename-confirm-btn,
+.ai-assistant-root-scope .rename-cancel-btn {
+  height: 24px;
+  padding: 0 10px;
+  border-radius: 6px;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  font-family: inherit;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+}
+
+.ai-assistant-root-scope .rename-confirm-btn {
+  color: #fff;
+  background: var(--hl-primary);
+  border: 1px solid var(--hl-primary);
+}
+
+.ai-assistant-root-scope .rename-confirm-btn:disabled {
+  opacity: 0.55;
+  cursor: not-allowed;
+}
+
+.ai-assistant-root-scope .rename-cancel-btn {
+  color: var(--hl-text-secondary);
+  background: var(--hl-card-bg);
+  border: 1px solid var(--hl-border);
+}
+
+.ai-assistant-root-scope .rename-confirm-btn:focus-visible,
+.ai-assistant-root-scope .rename-cancel-btn:focus-visible {
+  outline-color: var(--hl-primary);
+}
+
+.ai-assistant-root-scope .rename-error-text {
+  margin: 0;
+  color: var(--hl-danger);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .ai-assistant-root-scope .session-item {
   display: flex;
   width: 100%;
@@ -905,17 +1273,17 @@ onMounted(() => {
   outline-offset: 2px;
 }
 
-.ai-assistant-root-scope .session-item .s-title {
-  display: -webkit-box;
+.ai-assistant-root-scope .session-item .session-title-text {
+  display: block;
   overflow: hidden;
   color: var(--hl-text);
   font-weight: 500;
   line-height: 1.45;
-  -webkit-box-orient: vertical;
-  -webkit-line-clamp: 2;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
-.ai-assistant-root-scope .session-item.active .s-title {
+.ai-assistant-root-scope .session-item.active .session-title-text {
   color: var(--hl-primary);
 }
 
@@ -1272,6 +1640,71 @@ onMounted(() => {
   color: var(--hl-muted);
 }
 
+.ai-assistant-root-scope .prompt-playbook-section {
+  margin-top: 22px;
+}
+
+.ai-assistant-root-scope .prompt-playbook-title {
+  margin: 0 0 10px;
+  color: var(--hl-text-secondary);
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.ai-assistant-root-scope .prompt-playbook-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(190px, 1fr));
+  gap: 10px;
+}
+
+.ai-assistant-root-scope .prompt-playbook-card {
+  display: flex;
+  flex-direction: column;
+  gap: 4px;
+  padding: 11px 13px;
+  color: var(--hl-text);
+  background: #fff;
+  border: 1px solid var(--hl-border);
+  border-radius: 10px;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  font-family: inherit;
+  text-align: left;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+
+.ai-assistant-root-scope .prompt-playbook-card:hover {
+  background: var(--hl-paper-soft);
+  border-color: var(--hl-line-strong);
+}
+
+.ai-assistant-root-scope .prompt-playbook-card:active {
+  background: var(--hl-primary-soft);
+  border-color: var(--hl-primary);
+}
+
+.ai-assistant-root-scope .prompt-playbook-card:focus-visible {
+  outline-color: var(--hl-primary);
+}
+
+.ai-assistant-root-scope .playbook-title {
+  color: var(--hl-text);
+  font-family: var(--font-serif);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.4;
+}
+
+.ai-assistant-root-scope .playbook-desc {
+  color: var(--hl-muted-strong);
+  font-size: 11.5px;
+  line-height: 1.55;
+}
+
 .ai-assistant-root-scope .chat-conversation {
   display: flex;
   flex: 1;
@@ -1312,6 +1745,14 @@ onMounted(() => {
   white-space: nowrap;
 }
 
+.ai-assistant-root-scope .ctx-tools {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: flex-end;
+  gap: 8px 12px;
+}
+
 .ai-assistant-root-scope .ctx-stats {
   display: flex;
   flex-wrap: wrap;
@@ -1319,6 +1760,43 @@ onMounted(() => {
   gap: 10px 14px;
   color: var(--hl-text-secondary);
   font-size: 12px;
+}
+
+.ai-assistant-root-scope .export-chat-btn {
+  display: inline-flex;
+  height: 28px;
+  align-items: center;
+  padding: 0 10px;
+  color: var(--hl-primary);
+  background: var(--hl-paper-soft);
+  border: 1px solid var(--hl-border);
+  border-radius: 7px;
+  outline: 2px solid transparent;
+  outline-offset: 2px;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease,
+    color 160ms ease;
+}
+
+.ai-assistant-root-scope .export-chat-btn:hover:not(:disabled) {
+  background: var(--hl-primary-soft);
+  border-color: var(--hl-primary);
+}
+
+.ai-assistant-root-scope .export-chat-btn:focus-visible {
+  outline-color: var(--hl-primary);
+}
+
+.ai-assistant-root-scope .export-chat-btn:disabled {
+  color: var(--hl-muted);
+  opacity: 0.6;
+  cursor: not-allowed;
 }
 
 .ai-assistant-root-scope .chat-banners {

@@ -9,6 +9,72 @@ import { getWorkStatusMeta } from "./status";
 
 export type ChatTagType = "primary" | "success" | "warning" | "danger" | "info";
 
+const SESSION_TITLE_PREFIXES = [
+  "请问一下",
+  "请问",
+  "您好",
+  "你好",
+  "麻烦帮我",
+  "请帮我",
+  "帮我介绍一下",
+  "帮我介绍",
+  "帮我",
+  "请介绍一下",
+  "请介绍",
+  "介绍一下",
+  "给我讲讲",
+  "我想了解",
+  "介绍",
+];
+
+const LEADING_TITLE_PUNCTUATION = /^[\s，,。.、：:；;！!？?～~—\-\u3000]+/;
+const TRAILING_TITLE_PUNCTUATION = /[\s，,。.、：:；;！!？?～~—\-\u3000]+$/;
+
+function truncateSessionTitle(text: string, maxChars: number): string {
+  const limit = Number.isFinite(maxChars) ? Math.max(0, Math.floor(maxChars)) : 16;
+  if (limit === 0) {
+    return text ? "…" : "";
+  }
+  return text.length > limit ? `${text.slice(0, limit)}…` : text;
+}
+
+export function deriveSessionSummaryTitle(text: string, maxChars = 16): string {
+  const normalized = (text || "").replace(/\s+/g, " ").trim();
+  if (!normalized) {
+    return "";
+  }
+  let current = normalized.replace(LEADING_TITLE_PUNCTUATION, "");
+  for (let layer = 0; layer < 3; layer += 1) {
+    const matched = SESSION_TITLE_PREFIXES.find((prefix) => current.startsWith(prefix));
+    if (!matched) {
+      break;
+    }
+    current = current.slice(matched.length).replace(LEADING_TITLE_PUNCTUATION, "").trim();
+    if (!current) {
+      break;
+    }
+  }
+  current = current.replace(TRAILING_TITLE_PUNCTUATION, "").trim();
+  if (!current) {
+    return truncateSessionTitle(normalized, maxChars);
+  }
+  return truncateSessionTitle(current, maxChars);
+}
+
+export function cleanSessionCustomTitle(input: string, maxChars = 40): string {
+  const normalized = (input || "").replace(/\s+/g, " ").trim();
+  const limit = Number.isFinite(maxChars) ? Math.max(0, Math.floor(maxChars)) : 40;
+  return normalized.slice(0, limit).trim();
+}
+
+export function displaySessionTitle(session: Pick<AgentSession, "title" | "last_message_preview">): string {
+  if (typeof session.title === "string" && session.title.trim().length > 0) {
+    return session.title;
+  }
+  const derived = deriveSessionSummaryTitle(session.last_message_preview ?? "");
+  return derived || "新对话";
+}
+
 export function getChatToolLabel(toolName: string): string {
   if (toolName === "search_knowledge") {
     return "知识库检索";
@@ -419,4 +485,61 @@ export function parseChatRichBlocks(text: string): ChatRichBlock[] {
   flushParagraph();
   flushList();
   return blocks;
+}
+
+export interface SessionMarkdownMessage {
+  sender: string;
+  content: string;
+  sequence?: number;
+}
+
+export interface SessionMarkdownExportInput {
+  sessionTitle: string;
+  messages: SessionMarkdownMessage[];
+  citationTitles?: string[];
+}
+
+export function buildSessionMarkdownExport(input: SessionMarkdownExportInput): string {
+  const title = input.sessionTitle.trim() || "新对话";
+  const orderedMessages = input.messages
+    .map((message, index) => ({ message, index }))
+    .sort((a, b) => {
+      const aSeq =
+        typeof a.message.sequence === "number" && Number.isFinite(a.message.sequence) ? a.message.sequence : null;
+      const bSeq =
+        typeof b.message.sequence === "number" && Number.isFinite(b.message.sequence) ? b.message.sequence : null;
+      if (aSeq !== null && bSeq !== null && aSeq !== bSeq) {
+        return aSeq - bSeq;
+      }
+      return a.index - b.index;
+    })
+    .map((entry) => entry.message);
+
+  let markdown = `# ${title}\n\n> 遗脉 · AI 助手会话记录导出\n\n`;
+  for (const message of orderedMessages) {
+    if (message.sender === "user") {
+      markdown += `## 提问\n\n${message.content}\n\n`;
+    } else if (message.sender === "agent") {
+      markdown += `## 回答\n\n${message.content}\n\n`;
+    } else if (message.sender === "system") {
+      markdown += `> 系统提示：${message.content}\n\n`;
+    }
+  }
+
+  const seenTitles = new Set<string>();
+  const uniqueTitles: string[] = [];
+  for (const rawTitle of input.citationTitles ?? []) {
+    const citationTitle = typeof rawTitle === "string" ? rawTitle.trim() : "";
+    if (citationTitle && !seenTitles.has(citationTitle)) {
+      seenTitles.add(citationTitle);
+      uniqueTitles.push(citationTitle);
+    }
+  }
+  if (uniqueTitles.length > 0) {
+    markdown += "## 引用来源汇总\n\n";
+    for (const citationTitle of uniqueTitles) {
+      markdown += `- 《${citationTitle}》\n`;
+    }
+  }
+  return markdown;
 }

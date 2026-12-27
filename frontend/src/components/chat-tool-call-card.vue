@@ -25,6 +25,7 @@ const props = defineProps<{
 
 const emit = defineEmits<{
   (e: "show-doc", chunkId: number): void;
+  (e: "ask-citation", payload: { title: string; chunkId: number | null }): void;
 }>();
 
 const auth = useAuthStore();
@@ -89,6 +90,10 @@ function openDoc(chunkId: number): void {
   if (Number.isInteger(chunkId) && chunkId > 0) {
     emit("show-doc", chunkId);
   }
+}
+
+function askCitation(title: string, chunkId: number | null): void {
+  emit("ask-citation", { title, chunkId });
 }
 
 function citationScoreLabel(searchMode: string | undefined): string {
@@ -162,16 +167,21 @@ function formatWorkPriceRange(min: number | null, max: number | null): string {
                 <span v-if="item.docId !== null" class="mono-id">原文档编号：{{ item.docId }}</span>
                 <span v-if="item.chunkId !== null" class="mono-id">分块编号：{{ item.chunkId }}</span>
               </div>
-              <ElButton
-                v-if="item.chunkId !== null && Number.isInteger(item.chunkId) && item.chunkId > 0"
-                size="small"
-                link
-                type="primary"
-                class="ref-doc-btn"
-                @click="openDoc(item.chunkId)"
-              >
-                查看原文片段
-              </ElButton>
+              <div class="ref-actions">
+                <button type="button" class="cite-followup-btn" @click="askCitation(item.title, item.chunkId)">
+                  就此出处追问
+                </button>
+                <ElButton
+                  v-if="item.chunkId !== null && Number.isInteger(item.chunkId) && item.chunkId > 0"
+                  size="small"
+                  link
+                  type="primary"
+                  class="ref-doc-btn"
+                  @click="openDoc(item.chunkId)"
+                >
+                  查看原文片段
+                </ElButton>
+              </div>
             </div>
           </section>
         </div>
@@ -446,6 +456,35 @@ function formatWorkPriceRange(min: number | null, max: number | null): string {
   display: flex;
   flex-wrap: wrap;
   gap: 2px 10px;
+}
+
+.ref-actions {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 4px 10px;
+}
+
+.cite-followup-btn {
+  padding: 0;
+  color: var(--hl-vermilion);
+  background: transparent;
+  border: 0;
+  font-family: inherit;
+  font-size: 12px;
+  font-weight: 600;
+  line-height: 1.4;
+  cursor: pointer;
+}
+
+.cite-followup-btn:hover {
+  text-decoration: underline;
+}
+
+.cite-followup-btn:focus-visible {
+  outline: 2px solid var(--hl-primary);
+  outline-offset: 2px;
+  border-radius: 3px;
 }
 
 .ref-doc-btn {
