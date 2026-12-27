@@ -1,11 +1,17 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, nextTick, onMounted, ref, watch } from "vue";
 import { ElAlert, ElButton, ElInput, ElPagination, ElTag } from "element-plus";
 
 import { useChatSession, type ChatErrorKind } from "../composables/useChatSession";
 import { useAuthStore } from "../stores/auth";
 import type { AgentToolCall } from "../api/types";
-import { getChatSessionStatusMeta, groupChatTurns, isSearchDegraded, parseSearchKnowledgeOutput } from "../utils/chat";
+import {
+  getChatSessionStatusMeta,
+  groupChatTurns,
+  isSearchDegraded,
+  parseChatRichBlocks,
+  parseSearchKnowledgeOutput,
+} from "../utils/chat";
 import { formatDateTime } from "../utils/format";
 import AppIcon from "../components/app-icon.vue";
 import ChatToolCallCard from "../components/chat-tool-call-card.vue";
@@ -25,7 +31,7 @@ const buyerPresets: PresetQuestion[] = [
 const defaultPresets: PresetQuestion[] = [
   { tag: "壹", text: "青花瓷和粉彩瓷在工艺上有什么区别？" },
   { tag: "贰", text: "我有哪些作品？" },
-  { tag: "叁", text: "帮我看看我最新作品的分析结果" },
+  { tag: "叁", text: "请解读我最新作品的分析结果" },
 ];
 
 const auth = useAuthStore();
@@ -66,6 +72,7 @@ const {
 const docDrawerVisible = ref(false);
 const drawerChunkId = ref<number | null>(null);
 const politeAnnouncement = ref("");
+const chatScrollContainer = ref<HTMLElement | null>(null);
 
 const role = computed(() => auth.user?.role ?? null);
 const presets = computed(() => (role.value === "buyer" ? buyerPresets : defaultPresets));
@@ -97,13 +104,13 @@ const sessionProgressPercent = computed(() => Math.round(sessionProgressRatio.va
 
 const connectionLabel = computed(() => {
   if (transport.value === "websocket" && wsConnected.value) {
-    return "WebSocket 实时通知";
+    return "实时进度通知";
   }
   if (transport.value === "polling") {
-    return "轮询补偿中";
+    return "定时同步进度";
   }
   if (transport.value === "websocket") {
-    return "WebSocket 连接中";
+    return "正在建立实时连接";
   }
   return "等待连接";
 });
@@ -119,9 +126,9 @@ const sessionStatsText = computed(() => {
 const currentStepLabel = computed(() => {
   const session = currentSession.value;
   if (!session) {
-    return "正在处理本轮提问";
+    return "正在整理答复";
   }
-  return session.current_step || session.phase || "正在处理本轮提问";
+  return session.current_step || session.phase || "正在整理答复";
 });
 
 const grouped = computed(() => groupChatTurns(messages.value, toolCalls.value));
@@ -129,6 +136,21 @@ const pendingTools = computed<AgentToolCall[]>(() => [
   ...grouped.value.pendingToolCalls,
   ...grouped.value.orphanToolCalls,
 ]);
+
+const richBlocksByMessageId = computed(() => {
+  const blocksByMessageId = new Map<number, ReturnType<typeof parseChatRichBlocks>>();
+  for (const message of messages.value) {
+    if (message.sender === "agent") {
+      blocksByMessageId.set(message.message_id, parseChatRichBlocks(message.content));
+    }
+  }
+  return blocksByMessageId;
+});
+
+const lastMessageId = computed(() =>
+  messages.value.length > 0 ? messages.value[messages.value.length - 1].message_id : null,
+);
+let previousLastMessageId: number | null = null;
 
 const hasDegradedSearch = computed(() =>
   toolCalls.value.some((call) => {
@@ -141,24 +163,24 @@ const hasDegradedSearch = computed(() =>
 
 function errorTitle(kind: ChatErrorKind): string {
   if (kind === "quota") {
-    return "请求配额已达上限（42901）";
+    return "当前请求已达配额上限";
   }
   if (kind === "budget") {
-    return "模型预算已达上限，本轮已熔断（42901）";
+    return "本轮问答已达预算上限";
   }
   if (kind === "idempotency") {
-    return "请求正在处理中或幂等键冲突（40901）";
+    return "本次请求重复或已受理";
   }
   if (kind === "conflict") {
-    return "会话状态冲突（40903）";
+    return "对话状态已更新，请刷新后再试";
   }
   if (kind === "timeout") {
-    return "请求超时，服务端可能已受理";
+    return "请求超时，服务端可能已收到";
   }
   if (kind === "network") {
     return "网络连接异常";
   }
-  return "请求失败";
+  return "请求未成功";
 }
 
 function applyPreset(text: string): void {
@@ -182,6 +204,45 @@ function handleTimeoutContinue(): void {
   void startNewSessionWithDraft();
 }
 
+async function scrollChatToBottom(): Promise<void> {
+  await nextTick();
+  const container = chatScrollContainer.value;
+  if (!container) {
+    return;
+  }
+  container.scrollTop = container.scrollHeight;
+}
+
+let selectScrollSeq = 0;
+
+async function handleSelectSession(sessionId: number): Promise<void> {
+  const seq = ++selectScrollSeq;
+  await selectSession(sessionId);
+  if (seq !== selectScrollSeq) {
+    return;
+  }
+  if (currentSession.value?.session_id === sessionId) {
+    await scrollChatToBottom();
+  }
+}
+
+async function handleSubmitDraft(): Promise<void> {
+  if (!canSubmit.value) {
+    return;
+  }
+  await submitDraft();
+  if (awaitingReply.value) {
+    await scrollChatToBottom();
+  }
+}
+
+async function handleRetryLastRequest(): Promise<void> {
+  await retryLastRequest();
+  if (awaitingReply.value) {
+    await scrollChatToBottom();
+  }
+}
+
 function handleInputKeydown(event: Event | KeyboardEvent): void {
   if (!(event instanceof KeyboardEvent)) {
     return;
@@ -191,7 +252,7 @@ function handleInputKeydown(event: Event | KeyboardEvent): void {
     if (event.isComposing || event.keyCode === 229) {
       return;
     }
-    void submitDraft();
+    void handleSubmitDraft();
   }
 }
 
@@ -209,14 +270,28 @@ watch(
 );
 
 watch(infoNotice, (value) => {
-  if (value === "已为你开启新一轮对话继续提问" && !docDrawerVisible.value) {
-    politeAnnouncement.value = "已开启新一轮对话，可继续提问。";
+  if (value === "已为您另启新对话继续追问，原对话记录已保留" && !docDrawerVisible.value) {
+    politeAnnouncement.value = "已另启新对话，可继续追问。";
   }
 });
 
 watch(awaitingReply, (newValue, oldValue) => {
+  if (oldValue && !newValue) {
+    void scrollChatToBottom();
+  }
   if (oldValue && !newValue && currentSession.value?.status === "completed" && !docDrawerVisible.value) {
     politeAnnouncement.value = "本轮 AI 回复已完成，可继续提问。";
+  }
+});
+
+watch(lastMessageId, async (newId) => {
+  const previous = previousLastMessageId;
+  previousLastMessageId = newId;
+  if (newId === null || (previous !== null && newId <= previous)) {
+    return;
+  }
+  if (!awaitingReply.value && !sending.value && currentSession.value?.status === "completed") {
+    await scrollChatToBottom();
   }
 });
 
@@ -250,7 +325,7 @@ onMounted(() => {
 
         <h2 class="session-sidebar-title">
           <span>最近对话</span>
-          <span class="side-label-note">{{ sessionsTotal > 0 ? `${sessionsTotal} 条` : "会话类型：通用问答" }}</span>
+          <span class="side-label-note">{{ sessionsTotal > 0 ? `${sessionsTotal} 条` : "对话类型：工艺问答" }}</span>
         </h2>
 
         <p v-if="sessionsError" class="side-error">{{ sessionsError }}</p>
@@ -267,7 +342,7 @@ onMounted(() => {
             class="session-item session-row"
             :class="{ active: currentSession?.session_id === item.session_id }"
             :aria-current="currentSession?.session_id === item.session_id ? 'true' : undefined"
-            @click="selectSession(item.session_id)"
+            @click="handleSelectSession(item.session_id)"
           >
             <span class="s-title">{{ item.last_message_preview || "新会话" }}</span>
             <span class="s-meta">
@@ -297,7 +372,7 @@ onMounted(() => {
 
         <div class="side-foot">
           <AppIcon name="shield" :size="15" class="side-foot-icon" />
-          <span>工具仅只读调用 · 不执行发布</span>
+          <span>仅作只读检索 · 不执行发布操作</span>
         </div>
       </aside>
 
@@ -305,7 +380,7 @@ onMounted(() => {
         <div v-if="showWelcome" class="empty-hero">
           <div class="eyebrow">非遗工艺知识库 · 智能问答</div>
           <h1 class="hero-title ai-welcome-heading">寻艺问技，有据可循</h1>
-          <p class="hero-sub">连接平台工艺文献库与你的作品档案，每一次回答都附可核对的原文出处。</p>
+          <p class="hero-sub">依托平台工艺文献库与作品档案作答，每则回答均附可核对的原文出处。</p>
 
           <div class="composer chat-input-area empty-composer" data-testid="chat-input-area">
             <div class="chat-input-label-row">
@@ -337,7 +412,7 @@ onMounted(() => {
                 </span>
                 <span class="tool-chip">
                   <AppIcon name="book" :size="13" class="tool-chip-icon" />
-                  <span>引用可溯源</span>
+                  <span>出处可核对</span>
                 </span>
               </div>
               <div class="send-zone">
@@ -347,7 +422,7 @@ onMounted(() => {
                   class="send-btn"
                   :loading="sending"
                   :disabled="!canSubmit"
-                  @click="submitDraft"
+                  @click="handleSubmitDraft"
                 >
                   发送
                 </ElButton>
@@ -356,9 +431,9 @@ onMounted(() => {
           </div>
 
           <div class="suggest-label">
-            <span>试试这样问</span>
+            <span>不妨这样问</span>
             <span class="suggest-sep" aria-hidden="true">|</span>
-            <span>点击填入输入框，确认后再发送</span>
+            <span>点击可填入输入框，核对后再发送</span>
           </div>
 
           <div class="suggest-grid">
@@ -385,7 +460,7 @@ onMounted(() => {
               <span class="ctx-name">
                 {{
                   currentSession
-                    ? currentSession.last_message_preview || `会话 #${currentSession.session_id}`
+                    ? currentSession.last_message_preview || `对话 #${currentSession.session_id}`
                     : "新对话"
                 }}
               </span>
@@ -394,7 +469,7 @@ onMounted(() => {
               <ElTag v-if="currentStatusMeta" :type="currentStatusMeta.tagType" size="small">
                 {{ currentStatusMeta.label }}
               </ElTag>
-              <span class="mono-id">会话 ID：{{ currentSession.session_id }}</span>
+              <span class="mono-id">对话编号：{{ currentSession.session_id }}</span>
               <span class="tabular-nums">{{ sessionStatsText }}</span>
             </div>
           </div>
@@ -413,7 +488,7 @@ onMounted(() => {
               <div class="chat-banner-body">
                 <p class="chat-banner-message">{{ errorNotice.message }}</p>
                 <p v-if="errorNotice.kind === 'budget'" class="chat-banner-hint">
-                  可在额度恢复后点击发送开启新一轮，页面不会自动重试。
+                  可在额度恢复后重新发送，页面不会自动重试。
                 </p>
                 <div class="chat-banner-actions">
                   <ElButton
@@ -424,9 +499,9 @@ onMounted(() => {
                     "
                     type="primary"
                     size="small"
-                    @click="retryLastRequest"
+                    @click="handleRetryLastRequest"
                   >
-                    重试上次发送
+                    重试上次提问
                   </ElButton>
                   <ElButton
                     v-if="errorNotice.kind === 'idempotency'"
@@ -435,14 +510,14 @@ onMounted(() => {
                     size="small"
                     @click="refreshSessionList"
                   >
-                    刷新会话列表
+                    刷新对话列表
                   </ElButton>
                   <ElButton
                     v-if="errorNotice.kind === 'timeout' || errorNotice.kind === 'network'"
                     size="small"
                     @click="refreshCurrent"
                   >
-                    重新拉取状态
+                    重新获取状态
                   </ElButton>
                   <ElButton
                     v-if="errorNotice.kind === 'budget' || errorNotice.kind === 'conflict'"
@@ -451,7 +526,7 @@ onMounted(() => {
                     size="small"
                     @click="handleTimeoutContinue"
                   >
-                    开启新会话继续
+                    开启新对话继续
                   </ElButton>
                 </div>
               </div>
@@ -471,7 +546,7 @@ onMounted(() => {
               type="warning"
               class="chat-degraded-banner"
               :closable="false"
-              title="本次检索已降级为关键词检索，召回结果可能不完整"
+              title="本次检索已切换为关键词匹配，结果可能不够完整"
             />
 
             <ElAlert
@@ -479,13 +554,13 @@ onMounted(() => {
               type="warning"
               class="chat-timeout-banner"
               :closable="false"
-              title="等待响应超过 90 秒，已暂停自动刷新"
+              title="等待答复超过 90 秒，已暂停自动更新"
             >
               <div class="chat-banner-body">
-                <p class="chat-banner-message">请重新拉取状态确认，或开启新会话继续（不要重复提交同一问题）。</p>
+                <p class="chat-banner-message">请重新获取状态确认，或开启新对话继续（不要重复提交同一问题）。</p>
                 <div class="chat-banner-actions">
-                  <ElButton size="small" @click="refreshCurrent">重新拉取状态</ElButton>
-                  <ElButton type="primary" size="small" @click="handleTimeoutContinue">开启新会话继续</ElButton>
+                  <ElButton size="small" @click="refreshCurrent">重新获取状态</ElButton>
+                  <ElButton type="primary" size="small" @click="handleTimeoutContinue">开启新对话继续</ElButton>
                 </div>
               </div>
             </ElAlert>
@@ -495,7 +570,7 @@ onMounted(() => {
 
           <div v-if="detailLoading" class="chat-loading-state">正在加载历史会话…</div>
 
-          <div v-else class="chat-scroll">
+          <div v-else ref="chatScrollContainer" class="chat-scroll">
             <template v-if="grouped.turns.length">
               <div v-for="group in grouped.turns" :key="group.key" class="chat-turn-group">
                 <div
@@ -506,7 +581,7 @@ onMounted(() => {
                 >
                   <template v-if="msg.sender === 'user'">
                     <div class="chat-bubble chat-bubble--user">
-                      <p class="chat-bubble-text">{{ msg.content }}</p>
+                      <div class="chat-bubble-text">{{ msg.content }}</div>
                     </div>
                     <span class="chat-message-meta">
                       我 · <span class="tabular-nums">{{ formatDateTime(msg.created_at) }}</span>
@@ -520,12 +595,54 @@ onMounted(() => {
                           遗脉智能助手 ·
                           <span class="tabular-nums">{{ formatDateTime(msg.created_at) }}</span>
                         </div>
-                        <p class="chat-bubble-text">{{ msg.content }}</p>
+                        <div class="chat-bubble-text chat-md-body">
+                          <template
+                            v-for="(block, blockIndex) in richBlocksByMessageId.get(msg.message_id) ?? []"
+                            :key="`${msg.message_id}-${blockIndex}`"
+                          >
+                            <p v-if="block.type === 'paragraph'" class="chat-md-p">
+                              <template v-for="(segments, itemIndex) in block.items" :key="`p-${itemIndex}`">
+                                <template v-for="(seg, segIndex) in segments" :key="`ps-${segIndex}`">
+                                  <strong v-if="seg.type === 'strong'" class="chat-md-strong">{{ seg.text }}</strong>
+                                  <code v-else-if="seg.type === 'code'" class="chat-md-code">{{ seg.text }}</code>
+                                  <em v-else-if="seg.type === 'em'">{{ seg.text }}</em>
+                                  <span v-else>{{ seg.text }}</span>
+                                </template>
+                              </template>
+                            </p>
+                            <ul v-else-if="block.type === 'ul'" class="chat-md-list">
+                              <li v-for="(segments, itemIndex) in block.items" :key="`uli-${itemIndex}`">
+                                <template v-for="(seg, segIndex) in segments" :key="`us-${segIndex}`">
+                                  <strong v-if="seg.type === 'strong'" class="chat-md-strong">{{ seg.text }}</strong>
+                                  <code v-else-if="seg.type === 'code'" class="chat-md-code">{{ seg.text }}</code>
+                                  <em v-else-if="seg.type === 'em'">{{ seg.text }}</em>
+                                  <span v-else>{{ seg.text }}</span>
+                                </template>
+                              </li>
+                            </ul>
+                            <ol
+                              v-else-if="block.type === 'ol'"
+                              class="chat-md-list"
+                              :start="block.start && block.start > 1 ? block.start : undefined"
+                            >
+                              <li v-for="(segments, itemIndex) in block.items" :key="`oli-${itemIndex}`">
+                                <template v-for="(seg, segIndex) in segments" :key="`os-${segIndex}`">
+                                  <strong v-if="seg.type === 'strong'" class="chat-md-strong">{{ seg.text }}</strong>
+                                  <code v-else-if="seg.type === 'code'" class="chat-md-code">{{ seg.text }}</code>
+                                  <em v-else-if="seg.type === 'em'">{{ seg.text }}</em>
+                                  <span v-else>{{ seg.text }}</span>
+                                </template>
+                              </li>
+                            </ol>
+                          </template>
+                        </div>
                       </div>
                     </div>
                   </template>
                   <template v-else>
-                    <div class="chat-system-note">{{ msg.content }}</div>
+                    <div class="chat-system-note">
+                      <div class="chat-bubble-text">{{ msg.content }}</div>
+                    </div>
                   </template>
                 </div>
 
@@ -542,8 +659,8 @@ onMounted(() => {
             </template>
 
             <div v-if="pendingTools.length" class="chat-turn-tools">
-              <div class="chat-turn-tools-title">最新工具调用记录（{{ pendingTools.length }}）</div>
-              <p v-if="awaitingReply" class="chat-pending-hint">检索与工具执行进行中…</p>
+              <div class="chat-turn-tools-title">最新调用记录（{{ pendingTools.length }}）</div>
+              <p v-if="awaitingReply" class="chat-pending-hint">正在检索并查询相关记录…</p>
               <ChatToolCallCard
                 v-for="call in pendingTools"
                 :key="`pending-${call.id}`"
@@ -552,14 +669,14 @@ onMounted(() => {
               />
             </div>
 
-            <div v-if="sending && !messages.length" class="chat-loading-state">正在发送问题并创建会话…</div>
+            <div v-if="sending && !messages.length" class="chat-loading-state">正在提交问题…</div>
           </div>
 
           <div v-if="awaitingReply" class="reply-status-card">
             <div class="reply-status-head">
               <div class="reply-status-title">
                 <span class="reply-dot" aria-hidden="true"></span>
-                <span>AI 正在检索与生成回复</span>
+                <span>正在检索文献并整理答复</span>
               </div>
               <span class="reply-status-conn">{{ connectionLabel }}</span>
             </div>
@@ -573,12 +690,12 @@ onMounted(() => {
               :aria-valuenow="sessionProgressPercent"
               aria-valuemin="0"
               aria-valuemax="100"
-              aria-label="AI 回复生成进度"
+              aria-label="答复整理进度"
             >
               <div class="progress-bar-fill" :style="{ width: `${sessionProgressPercent}%` }" />
             </div>
             <div class="reply-status-foot">
-              <span class="small muted">{{ transportHint || "正在等待模型返回结果，可稍候或刷新状态。" }}</span>
+              <span class="small muted">{{ transportHint || "正在等待答复返回，可稍候或刷新状态。" }}</span>
               <ElButton link type="primary" size="small" @click="refreshCurrent">刷新状态</ElButton>
             </div>
           </div>
@@ -606,11 +723,11 @@ onMounted(() => {
                 {{
                   currentSession
                     ? currentSession.status === "completed"
-                      ? "当前在同一会话内继续追问"
+                      ? "当前在同一对话内继续追问"
                       : currentSession.status === "active"
-                        ? "当前会话正在进行中"
-                        : "发送后将开启新一轮对话"
-                    : "发送后将开启一段新对话"
+                        ? "当前对话正在进行中"
+                        : "发送后将开启新的对话"
+                    : "发送后将开启新的对话"
                 }}
               </span>
               <ElButton
@@ -629,7 +746,7 @@ onMounted(() => {
 
         <div class="empty-foot">
           <AppIcon name="shield" :size="13" class="empty-foot-icon" />
-          <span>引用来源逐条可核对 · 仅调用只读工具，不修改你的作品数据</span>
+          <span>引用出处逐条可核对 · 仅作只读检索，不改动作品数据</span>
         </div>
       </main>
     </div>
@@ -1299,6 +1416,56 @@ onMounted(() => {
 .ai-assistant-root-scope .chat-message-item[data-sender="agent"] .chat-bubble-text {
   text-wrap: pretty;
   max-inline-size: 60ch;
+}
+
+.ai-assistant-root-scope .chat-md-body {
+  white-space: normal;
+}
+
+.ai-assistant-root-scope .chat-md-p {
+  margin: 0 0 8px;
+  white-space: pre-line;
+}
+
+.ai-assistant-root-scope .chat-md-p:last-child {
+  margin-bottom: 0;
+}
+
+.ai-assistant-root-scope .chat-md-list {
+  margin: 0 0 8px;
+  padding-left: 1.4em;
+}
+
+.ai-assistant-root-scope .chat-md-list:last-child {
+  margin-bottom: 0;
+}
+
+.ai-assistant-root-scope .chat-md-list li {
+  margin-top: 4px;
+  white-space: pre-line;
+}
+
+.ai-assistant-root-scope .chat-md-list li:first-child {
+  margin-top: 0;
+}
+
+.ai-assistant-root-scope .chat-md-strong {
+  color: var(--hl-text);
+  font-weight: 700;
+}
+
+.ai-assistant-root-scope .chat-md-code {
+  padding: 1px 5px;
+  color: var(--hl-text);
+  background: var(--hl-paper-soft);
+  border: 1px solid var(--hl-border);
+  border-radius: 4px;
+  font-family: ui-monospace, SFMono-Regular, Consolas, monospace;
+  font-size: 0.92em;
+}
+
+.ai-assistant-root-scope .chat-md-body em {
+  font-style: italic;
 }
 
 .ai-assistant-root-scope .chat-message-meta {

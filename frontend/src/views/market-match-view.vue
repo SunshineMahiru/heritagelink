@@ -228,17 +228,17 @@ onMounted(() => {
       type="warning"
       :closable="false"
       class="mb-16"
-      :title="`数据声明：以下市场结论基于静态种子数据集统计，非实时行情；数据截止时间：${dataDeadline}。${disclaimer}`"
+      :title="`数据说明：以下市场结论基于平台已整理样本统计，非实时行情；数据截止时间：${dataDeadline}。${disclaimer}`"
     />
 
     <el-alert v-if="work && !canEnter" type="info" :closable="false" class="mb-16">
-      <template #title>作品当前状态为“{{ work.status }}”，需先完成智能分析后才能进行市场匹配与定价。</template>
+      <template #title>作品当前状态为“{{ work.status }}”，需先完成工艺分析后方可进行市场匹配与定价。</template>
     </el-alert>
 
     <template v-if="work && canEnter">
       <el-alert v-if="trendError" type="error" :closable="false" class="mb-16" :title="trendError">
         <template #default>
-          <el-button size="small" class="mt-8" @click="loadTrend">重试加载市场趋势</el-button>
+          <el-button size="small" class="mt-8" @click="loadTrend">重新加载市场趋势</el-button>
         </template>
       </el-alert>
 
@@ -258,7 +258,7 @@ onMounted(() => {
           <div v-if="trendEmpty" class="placeholder-box mt-16">
             <div>
               <strong>样本不足，暂无市场统计</strong>
-              <p class="small">当前子类可用样本不足，不生成虚构价格区间或增长率。</p>
+              <p class="small">当前子类可用样本不足，暂不提供参考价格区间与增长率。</p>
             </div>
           </div>
 
@@ -276,7 +276,7 @@ onMounted(() => {
               </div>
             </div>
 
-            <p class="mt-12">{{ trend.trend_summary || "暂无趋势总结" }}</p>
+            <p class="mt-12">{{ trend.trend_summary || "暂无趋势摘要" }}</p>
 
             <div class="mt-12">
               <div class="small muted mb-12">热门风格（按样本数）</div>
@@ -314,21 +314,23 @@ onMounted(() => {
           <div class="flex-between">
             <div>
               <h2 class="card-title" style="margin: 0">匹配买家与渠道</h2>
-              <p class="card-subtitle">按匹配度排序；每条记录返回稳定 match_id，仅展示公开买家资料，不含联系方式。</p>
+              <p class="card-subtitle">
+                按匹配度由高到低排列；每条记录均有固定匹配编号，仅展示公开买家资料，不包含联系方式。
+              </p>
             </div>
             <el-tag type="info">{{ matches.length }} 条</el-tag>
           </div>
 
           <el-alert v-if="matchesError" type="error" :closable="false" class="mt-12" :title="matchesError">
             <template #default>
-              <el-button size="small" class="mt-8" @click="loadMatches">重试加载匹配买家</el-button>
+              <el-button size="small" class="mt-8" @click="loadMatches">重新加载匹配买家</el-button>
             </template>
           </el-alert>
 
           <div v-if="!matchesError && matches.length === 0" class="placeholder-box mt-16">
             <div>
               <strong>样本不足，暂无匹配建议</strong>
-              <p class="small">没有符合条件的买家档案时不生成虚构匹配结果。</p>
+              <p class="small">暂无可匹配的买家档案，当前不展示匹配建议。</p>
             </div>
           </div>
 
@@ -348,7 +350,7 @@ onMounted(() => {
               </p>
               <p class="mt-8">{{ item.match_reason }}</p>
               <p class="small muted mt-8">
-                match_id：{{ item.match_id }} · 数据截止 {{ item.data_deadline }} · 更新于
+                匹配编号：{{ item.match_id }} · 数据截止 {{ item.data_deadline }} · 更新于
                 {{ formatDateTime(item.updated_at) }}
               </p>
             </article>
@@ -371,7 +373,7 @@ onMounted(() => {
           </el-form>
           <el-form label-position="top">
             <el-form-item label="小时工资（元/小时，选填）">
-              <el-input v-model="pricingForm.hourlyRate" placeholder="省略时使用平台配置费率" />
+              <el-input v-model="pricingForm.hourlyRate" placeholder="未填写时按平台默认费率计算" />
             </el-form-item>
           </el-form>
         </div>
@@ -389,7 +391,7 @@ onMounted(() => {
           >
             生成定价建议
           </el-button>
-          <span class="small muted">缺少材料成本或工时将返回 40903 并提示补充输入；不调用高成本文本生成。</span>
+          <span class="small muted">若缺少材料成本或工时，页面将提示补充输入；本步骤不会生成文案内容。</span>
         </div>
 
         <el-alert v-if="pricingError" type="error" :closable="false" class="mt-16" :title="pricingError" />
@@ -428,7 +430,7 @@ onMounted(() => {
 
       <section v-if="pricing" class="card mt-16">
         <h2 class="card-title">确认定价区间</h2>
-        <p class="card-subtitle">确认后作品状态由 analyzed 变为 matched；确认人由服务端按当前登录身份记录。</p>
+        <p class="card-subtitle">确认后作品将进入已定价状态，确认人按当前登录身份自动记录。</p>
         <div class="grid-3 mt-16">
           <el-form label-position="top">
             <el-form-item label="最低价（元）" required>
@@ -458,7 +460,7 @@ onMounted(() => {
             确认定价区间
           </el-button>
           <span v-if="confirmationId" class="small success-text">
-            已确认定价（确认记录 #{{ confirmationId }}），可继续确认文案与发布。
+            定价已确认（记录编号 #{{ confirmationId }}），可继续确认文案与发布。
           </span>
         </div>
       </section>

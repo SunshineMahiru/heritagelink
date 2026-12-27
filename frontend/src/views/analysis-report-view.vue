@@ -97,7 +97,7 @@ function styleLabel(code: string): string {
 
 async function loadWork() {
   if (!Number.isFinite(workId.value) || workId.value <= 0) {
-    errorMessage.value = "作品 ID 不合法";
+    errorMessage.value = "作品编号不合法";
     return;
   }
   workLoading.value = true;
@@ -147,8 +147,8 @@ function handleConfirmCraft() {
   if (!confirmedSubType.value || !isSubTypeOfCraft(craft, confirmedSubType.value)) {
     return;
   }
-  // 人工确认接口（接口规范 4.8）将在 P3-28/P3-29 联调阶段接入，此处仅记录页面选择，不伪造提交成功。
-  ElMessage.info(`已选择子类：${subTypeLabel(confirmedSubType.value)}；确认提交将在联调阶段接入`);
+  // 人工确认提交功能尚未开放，此处仅记录页面选择，不伪造提交成功。
+  ElMessage.info(`已记录所选子类：${subTypeLabel(confirmedSubType.value)}；人工确认提交功能尚未开放。`);
 }
 
 function goWorks() {
@@ -496,7 +496,7 @@ onMounted(() => {
 
     <el-alert v-if="errorMessage" type="error" :closable="false" class="mb-16" :title="errorMessage">
       <template #default>
-        <el-button v-if="hasTaskQuery" size="small" class="mt-8" @click="retryTask">重新查询任务进度</el-button>
+        <el-button v-if="hasTaskQuery" size="small" class="mt-8" @click="retryTask">重新获取任务进度</el-button>
       </template>
     </el-alert>
 
@@ -515,7 +515,7 @@ onMounted(() => {
         <div class="progress-bar-fill" :style="{ width: `${Math.round((taskState.progress || 0) * 100)}%` }" />
       </div>
       <div class="flex-between mt-8 small muted">
-        <span>{{ taskState.currentStep || "任务已提交，等待执行" }}</span>
+        <span>{{ taskState.currentStep || "任务已提交，等待处理" }}</span>
         <span>{{ formatPercent(taskState.progress, 0) }}</span>
       </div>
 
@@ -527,13 +527,13 @@ onMounted(() => {
         :title="taskState.degradedReason"
       />
       <p class="small muted mt-8">
-        连接状态：
-        {{ taskState.transport === "websocket" && taskState.connected ? "WebSocket 已连接" : "按 task_id 轮询补偿" }}
+        进度更新方式：
+        {{ taskState.transport === "websocket" && taskState.connected ? "实时通知" : "定时同步" }}
       </p>
 
       <div class="stream-box mt-16">
-        <span class="small muted">流式输出片段：</span>
-        <p class="stream-text">{{ taskState.streamText || "等待模型输出…" }}</p>
+        <span class="small muted">分析过程记录：</span>
+        <p class="stream-text">{{ taskState.streamText || "等待分析结果…" }}</p>
       </div>
     </section>
 
@@ -564,14 +564,14 @@ onMounted(() => {
                 />
               </el-select>
               <el-button type="primary" size="small" @click="handleConfirmCraft">确认子类</el-button>
-              <span class="small muted">人工确认接口将在联调阶段接入，本页不伪造提交结果。</span>
+              <span class="small muted">人工确认提交功能尚未开放，本页仅记录您的选择，不会提交至服务端。</span>
             </div>
           </template>
         </el-alert>
 
         <div class="grid-2 mt-16">
           <div class="inset-box">
-            <div class="metric-label">工艺类型（craft_confidence）</div>
+            <div class="metric-label">工艺类型</div>
             <div class="metric-value">{{ craftLabel(result.craft_type_pred) }}</div>
             <div class="small muted">
               置信度 {{ formatPercent(result.craft_confidence, 1) }} ·
@@ -579,7 +579,7 @@ onMounted(() => {
             </div>
           </div>
           <div class="inset-box">
-            <div class="metric-label">子类（sub_confidence）</div>
+            <div class="metric-label">子类</div>
             <div class="metric-value">{{ subTypeLabel(result.sub_type_pred) }}</div>
             <div class="small muted">
               置信度 {{ formatPercent(result.sub_confidence, 1) }} ·
@@ -590,7 +590,7 @@ onMounted(() => {
 
         <div class="grid-2 mt-16">
           <div>
-            <div class="small muted mb-12">风格标签（多标签预测）</div>
+            <div class="small muted mb-12">风格标签</div>
             <div class="bar-list">
               <div v-for="tag in result.style_tags" :key="tag.code" class="bar-item">
                 <span>{{ styleLabel(tag.code) }}</span>
@@ -599,7 +599,7 @@ onMounted(() => {
                 </span>
                 <span class="muted">{{ tag.confidence.toFixed(2) }}</span>
               </div>
-              <span v-if="!result.style_tags?.length" class="muted small">暂无风格标签预测</span>
+              <span v-if="!result.style_tags?.length" class="muted small">暂无风格标签</span>
             </div>
           </div>
           <div class="flex-row">
@@ -624,7 +624,7 @@ onMounted(() => {
             <div class="trust-value">{{ entry.value }}</div>
           </div>
         </div>
-        <p v-else class="small trust-note">暂未返回模型版本信息</p>
+        <p v-else class="small trust-note">暂未获取到模型版本信息</p>
 
         <h3 class="trust-subheading">推理与评价状态</h3>
         <div class="grid-3">
@@ -652,8 +652,8 @@ onMounted(() => {
         <p class="trust-note mt-12">
           {{
             vlDegraded
-              ? "VL 视觉评价当前处于降级状态，页面仅展示接口实际返回的信息，不推断具体降级原因。"
-              : "VL 视觉评价未降级，五维评价来自当前模型实际返回结果。"
+              ? "视觉评价（VL）当前为降级结果，页面仅呈现实际返回的信息，不推断具体降级原因。"
+              : "视觉评价（VL）未降级，五维评价均来自当前模型实际返回结果。"
           }}
         </p>
 
@@ -741,10 +741,10 @@ onMounted(() => {
                   </div>
                   <div class="reference-ids">
                     <span v-if="referenceDocId(item.reference) !== null" class="mono-id">
-                      知识条目 ID：{{ referenceDocId(item.reference) }}
+                      知识条目编号：{{ referenceDocId(item.reference) }}
                     </span>
                     <span v-if="referenceChunkId(item.reference) !== null" class="mono-id">
-                      分块 ID：{{ referenceChunkId(item.reference) }}
+                      分块编号：{{ referenceChunkId(item.reference) }}
                     </span>
                   </div>
                   <el-button
@@ -764,7 +764,7 @@ onMounted(() => {
           </article>
         </div>
         <div v-else class="placeholder-box">
-          <span>暂无改进建议（知识检索无结果时不生成带虚假引用的建议）</span>
+          <span>本轮暂未生成改进建议。</span>
         </div>
       </section>
     </template>
@@ -773,7 +773,9 @@ onMounted(() => {
       <div class="placeholder-box">
         <div>
           <strong>暂无分析结果</strong>
-          <p class="small">作品当前状态为“{{ getWorkStatusMeta(work.status).label }}”，提交分析后可在此查看报告。</p>
+          <p class="small">
+            作品当前状态为“{{ getWorkStatusMeta(work.status).label }}”，完成工艺分析后可在此查看报告。
+          </p>
         </div>
       </div>
     </section>

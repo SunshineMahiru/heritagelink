@@ -285,7 +285,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
     if (error instanceof RequestTimeoutError) {
       return {
         kind: "timeout",
-        message: "请求超时或网络未确认，服务端可能已受理；请勿连续点击发送，可点击“重试上次发送”或刷新会话列表确认",
+        message: "请求超时或网络尚未确认，服务端可能已受理；请勿连续点击发送，可点击“重试上次提问”或刷新对话列表确认",
         retryable: true,
       };
     }
@@ -296,21 +296,21 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
           message:
             error.retryAfter != null
               ? `${error.message}（约 ${error.retryAfter} 秒后重试）`
-              : error.message || "高成本任务配额已用尽，请稍后再试",
+              : error.message || "当前请求次数已达上限，请稍后再试",
           retryable: false,
         };
       }
       if (error.code === 40901) {
         return {
           kind: "idempotency",
-          message: `请勿重复点击发送，建议先刷新会话列表确认该问题是否已受理。（${error.message}）`,
+          message: `本次请求重复或已受理，请勿重复提交；如页面状态未更新，可刷新对话列表确认。（${error.message}）`,
           retryable: false,
         };
       }
       if (error.code === 40903) {
         return {
           kind: "conflict",
-          message: error.message || "当前会话状态不允许发送消息，请开启新一轮对话",
+          message: error.message || "对话状态已更新，请刷新后再试",
           retryable: false,
         };
       }
@@ -318,7 +318,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
     }
     return {
       kind: "network",
-      message: "网络请求失败或连接中断，服务端可能未收到；请检查网络后可点击“重试上次发送”或刷新会话列表确认",
+      message: "网络请求失败或连接中断，服务端可能未收到；请检查网络后可点击“重试上次提问”或刷新对话列表确认",
       retryable: true,
     };
   }
@@ -417,9 +417,9 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
     } else {
       const hasBudget = nextMessages.some((m) => m.sender === "system" && m.content.includes("预算熔断"));
       if (hasBudget) {
-        setError({ kind: "budget", message: "会话预算已达上限，本轮已熔断" });
+        setError({ kind: "budget", message: "本轮问答已达预算上限，已暂停生成。" });
       } else {
-        setError({ kind: "http", message: "本轮问答执行失败，可点击发送开启新一轮" });
+        setError({ kind: "http", message: "本轮问答未能完成，可重新发送或开启新对话。" });
       }
     }
     void loadSessions(sessionsPage.value);
@@ -561,10 +561,10 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
           clearInterval(pollTimer);
           pollTimer = null;
         }
-        transportHint.value = "网络连接不稳定，自动刷新已暂停";
+        transportHint.value = "网络连接不稳定，自动更新已暂停";
         setError({
           kind: "network",
-          message: "网络连接不稳定，自动刷新已暂停，请点击“重新拉取状态”重试",
+          message: "网络连接不稳定，自动更新已暂停，请点击“重新获取状态”重试",
         });
       }
       return;
@@ -626,14 +626,14 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
     wsConnected.value = false;
     if (reconnectAttempt < maxReconnectAttempts) {
       reconnectAttempt += 1;
-      transportHint.value = `实时连接中断，正在重连（第 ${reconnectAttempt} 次）…`;
+      transportHint.value = `实时连接中断，正在重新连接（第 ${reconnectAttempt} 次）…`;
       const delay = getReconnectDelay(reconnectAttempt - 1);
       reconnectTimer = setTimeout(() => {
         reconnectTimer = null;
         void connectWebSocket(sessionId, generation);
       }, delay);
     } else {
-      startPolling(sessionId, generation, "实时连接不可用，已切换为轮询获取会话状态");
+      startPolling(sessionId, generation, "实时通知暂不可用，已改为定时同步会话状态");
     }
   }
 
@@ -682,7 +682,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
       if (isDisposed || generation !== watchGeneration || watchFinished) {
         return;
       }
-      startPolling(sessionId, generation, "实时连接不可用，已切换为轮询获取会话状态");
+      startPolling(sessionId, generation, "实时通知暂不可用，已改为定时同步会话状态");
     }
   }
 
@@ -859,17 +859,17 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
       const errorMessage = event.error?.message;
       if (session.status === "active") {
         if (errorCode === 42901) {
-          setError({ kind: "budget", message: errorMessage || "会话预算已达上限，本轮已熔断" });
+          setError({ kind: "budget", message: errorMessage || "本轮问答已达预算上限，已暂停生成。" });
         } else {
-          setError({ kind: "http", message: errorMessage || "本轮问答执行失败，可点击发送开启新一轮" });
+          setError({ kind: "http", message: errorMessage || "本轮问答未能完成，可重新发送或开启新对话。" });
         }
         return;
       }
       if (session.status === "failed") {
         const notice: ChatErrorNotice =
           errorCode === 42901
-            ? { kind: "budget", message: errorMessage || "会话预算已达上限，本轮已熔断" }
-            : { kind: "http", message: errorMessage || "本轮问答执行失败，可点击发送开启新一轮" };
+            ? { kind: "budget", message: errorMessage || "本轮问答已达预算上限，已暂停生成。" }
+            : { kind: "http", message: errorMessage || "本轮问答未能完成，可重新发送或开启新对话。" };
         finalizeFailureFromSession(
           sessionId,
           generation,
@@ -1010,7 +1010,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
     }
     const text = draft.value.trim();
     if (text.length < 1 || text.length > 4000) {
-      ElMessage.warning("问题长度须为 1～4000 字");
+      ElMessage.warning("问题长度需在 1～4000 字之间");
       return;
     }
     sending.value = true;
@@ -1039,7 +1039,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
             return;
           }
           if (isApiError(error) && error.code === 40903) {
-            setInfo("已为你开启新一轮对话继续提问");
+            setInfo("已为您另启新对话继续追问，原对话记录已保留");
             const fallbackKey = generateIdempotencyKey("agent-chat");
             try {
               const created = await callWithTimeout(
@@ -1144,7 +1144,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
             if (errorNotice.value) {
               setError({
                 kind: errorNotice.value.kind,
-                message: `${errorNotice.value.message}。可先刷新左侧会话列表确认是否已创建`,
+                message: `${errorNotice.value.message}。可先刷新左侧对话列表确认是否已创建`,
               });
             }
           }
@@ -1173,7 +1173,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
             if (errorNotice.value) {
               setError({
                 kind: errorNotice.value.kind,
-                message: `${errorNotice.value.message}。可先刷新左侧会话列表确认是否已创建`,
+                message: `${errorNotice.value.message}。可先刷新左侧对话列表确认是否已创建`,
               });
             }
           }
@@ -1272,9 +1272,9 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
         wsConnected.value = false;
         const hasBudget = nextMessages.some((m) => m.sender === "system" && m.content.includes("预算熔断"));
         if (hasBudget) {
-          setError({ kind: "budget", message: "会话预算已达上限，本轮已熔断" });
+          setError({ kind: "budget", message: "本轮问答已达预算上限，已暂停生成。" });
         } else if (!errorNotice.value) {
-          setError({ kind: "http", message: "本轮问答执行失败，可点击发送开启新一轮" });
+          setError({ kind: "http", message: "本轮问答未能完成，可重新发送或开启新对话。" });
         }
         void loadSessions(sessionsPage.value);
       } else {
@@ -1289,7 +1289,7 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
       if (isDisposed || generation !== watchGeneration) {
         return;
       }
-      setError({ kind: "network", message: "重新拉取会话状态失败，请稍后重试" });
+      setError({ kind: "network", message: "重新获取对话状态失败，请稍后重试" });
     }
   }
 

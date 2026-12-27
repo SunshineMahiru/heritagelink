@@ -285,7 +285,7 @@ function stopGeneration() {
 
     <el-alert v-if="errorMessage" type="error" :closable="false" class="mb-16" :title="errorMessage" />
     <el-alert v-if="work && !canUsePublishing" type="warning" :closable="false" class="mb-16">
-      <template #title>作品当前状态为“{{ work.status }}”，需先确认定价（matched）后才能生成、确认文案并发布。</template>
+      <template #title>作品当前状态为“{{ work.status }}”，需先完成定价确认后方可生成与发布文案。</template>
     </el-alert>
 
     <template v-if="work && canUsePublishing">
@@ -294,7 +294,7 @@ function stopGeneration() {
           <div>
             <h2 class="card-title" style="margin: 0">生成多版本文案</h2>
             <p class="card-subtitle">
-              默认生成电商详情、社交媒体、展览介绍三种版本；重新生成会创建新草稿，不覆盖已编辑版本。
+              系统将生成电商详情、社交媒体与展览介绍三类文案；重新生成会另存为新草稿，不覆盖已编辑版本。
             </p>
           </div>
           <el-button
@@ -303,11 +303,11 @@ function stopGeneration() {
             :loading="sessionActive"
             @click="handleGenerateCopy"
           >
-            生成文案（≥2 版）
+            生成文案（至少 2 版）
           </el-button>
         </div>
         <el-form label-position="top" class="mt-12">
-          <el-form-item label="额外要求（选填，≤1000 字，不覆盖系统安全约束）">
+          <el-form-item label="额外要求（选填，1000 字以内）">
             <el-input
               v-model="instructions"
               type="textarea"
@@ -331,13 +331,9 @@ function stopGeneration() {
           </div>
           <div class="flex-between mt-8 small muted">
             <span>
-              连接状态：{{
-                sessionState.transport === "websocket" && sessionState.connected
-                  ? "WebSocket 已连接"
-                  : "按 session_id 轮询补偿"
-              }}
+              进度更新：{{ sessionState.transport === "websocket" && sessionState.connected ? "实时同步" : "定时同步" }}
             </span>
-            <el-button link size="small" @click="stopGeneration">停止监听</el-button>
+            <el-button link size="small" @click="stopGeneration">暂停进度刷新</el-button>
           </div>
           <el-alert
             v-if="sessionState.degradedReason"
@@ -351,7 +347,7 @@ function stopGeneration() {
 
       <el-alert v-if="draftsError" type="error" :closable="false" class="mt-16" :title="draftsError">
         <template #default>
-          <el-button size="small" class="mt-8" @click="loadDrafts">重试加载草稿</el-button>
+          <el-button size="small" class="mt-8" @click="loadDrafts">重新加载草稿</el-button>
         </template>
       </el-alert>
 
@@ -359,7 +355,7 @@ function stopGeneration() {
         <div class="flex-between">
           <div>
             <h2 class="card-title" style="margin: 0">文案版本（共 {{ drafts.length }} 版）</h2>
-            <p class="card-subtitle">选择任一版本可编辑标题与正文；外部平台仅提供一键复制，不声称已自动发布。</p>
+            <p class="card-subtitle">选择任一版本即可编辑标题与正文；外部平台仅提供文案复制，不会自动发布。</p>
           </div>
           <el-button size="small" @click="loadDrafts">刷新草稿</el-button>
         </div>
@@ -367,7 +363,7 @@ function stopGeneration() {
         <div v-if="drafts.length === 0" class="placeholder-box mt-16">
           <div>
             <strong>暂无文案草稿</strong>
-            <p class="small">点击“生成文案”后，各版本文案会保存为独立草稿；也可等待智能体生成完成后刷新。</p>
+            <p class="small">点击「生成文案」后，各版本文案将分别保存为草稿；生成完成后可刷新查看。</p>
           </div>
         </div>
 
@@ -387,8 +383,8 @@ function stopGeneration() {
               </div>
               <div class="draft-title">{{ draft.title }}</div>
               <div class="small muted mt-8">
-                {{ getDraftStatusLabel(draft.status) }} · 来源 {{ draft.source === "agent" ? "智能体" : "手动" }} ·
-                {{ draft.word_count }} 字
+                {{ getDraftStatusLabel(draft.status) }} · 来源
+                {{ draft.source === "agent" ? "智能生成" : "手动创建" }} · {{ draft.word_count }} 字
               </div>
               <div class="small muted">更新于 {{ formatDateTime(draft.updated_at) }}</div>
             </button>
@@ -404,10 +400,10 @@ function stopGeneration() {
               <span v-if="isDirty" class="small warning-text">有未保存修改</span>
             </div>
             <el-form label-position="top" class="mt-12">
-              <el-form-item label="标题（1～200 字符）" required>
+              <el-form-item label="标题（1～200 个字符）" required>
                 <el-input v-model="editTitle" data-testid="draft-title-input" maxlength="200" show-word-limit />
               </el-form-item>
-              <el-form-item label="正文（1～20000 字符）" required>
+              <el-form-item label="正文（1～20000 个字符）" required>
                 <el-input
                   v-model="editContent"
                   data-testid="draft-content-input"
@@ -436,9 +432,7 @@ function stopGeneration() {
 
       <section v-if="selectedDraft" class="card mt-16">
         <h2 class="card-title">确认与发布</h2>
-        <p class="card-subtitle">
-          确认发布时校验草稿版本（expected_draft_version）与内容哈希；旧确认失效或草稿已修改时需重新确认。
-        </p>
+        <p class="card-subtitle">确认发布时将校验草稿版本与内容是否一致；若草稿有修改或确认已过期，需重新确认。</p>
 
         <el-radio-group v-model="platform" class="mt-12">
           <el-radio v-for="item in PLATFORM_OPTIONS" :key="item.value" :value="item.value">{{ item.label }}</el-radio>
@@ -449,7 +443,7 @@ function stopGeneration() {
           type="info"
           :closable="false"
           class="mt-12"
-          title="外部平台发布：本平台只生成文案并记录 approved 发布记录，不改变作品发布状态，也不声称已在外部平台发布成功。"
+          title="外部平台发布：本平台仅生成文案并记录发布操作，不会改动作品状态，也不会代为发布至外部平台。"
         />
 
         <div class="publish-summary inset-box mt-12">
@@ -484,18 +478,18 @@ function stopGeneration() {
             :title="`发布记录 #${publishResult.publish_record_id} · ${publishResult.platform === 'heritage_link' ? '遗脉平台' : '外部手工'} · 状态 ${publishResult.status}`"
           />
           <template v-if="publishResult.platform === 'external_manual'">
-            <p class="small muted mt-8">以下为可复制的最终文案（不自动发布到外部平台）：</p>
+            <p class="small muted mt-8">以下为可直接复制的最终文案（不会自动发布至外部平台）：</p>
             <div class="copy-box">
               <div>
                 <strong>{{ publishResult.title }}</strong>
               </div>
               <pre class="copy-content">{{ publishResult.copy_text || publishResult.content }}</pre>
             </div>
-            <el-button type="primary" plain class="mt-8" @click="handleCopyExternally">一键复制外部平台文案</el-button>
+            <el-button type="primary" plain class="mt-8" @click="handleCopyExternally">复制外部平台文案</el-button>
           </template>
           <template v-else>
             <p class="small muted mt-8">
-              作品已发布到遗脉平台（published），买家端可见；发布链接：
+              作品已在遗脉平台发布，买家端可见；发布链接：
               {{ publishResult.published_url || "由买家端公开列表查看" }}
             </p>
           </template>

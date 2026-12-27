@@ -212,8 +212,8 @@ describe("analysis-report-view", () => {
     expect(text).not.toContain("[object Object]");
     expect(text).toContain("青花瓷烧制规范");
     expect(text).toContain("非遗网");
-    expect(text).toContain("知识条目 ID：101");
-    expect(text).toContain("分块 ID：17");
+    expect(text).toContain("知识条目编号：101");
+    expect(text).toContain("分块编号：17");
     expect(text).toContain("知识引用概览");
     expect(text).toContain("1 条可核对引用");
   });

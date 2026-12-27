@@ -285,7 +285,7 @@ describe("useChatSession", () => {
     expect(Object.keys(createPayload).sort()).toEqual(["message", "session_type"]);
     expect(createOptions?.idempotencyKey).toBeTruthy();
     expect(chat.errorNotice.value).toBeNull();
-    expect(chat.infoNotice.value).toBe("已为你开启新一轮对话继续提问");
+    expect(chat.infoNotice.value).toBe("已为您另启新对话继续追问，原对话记录已保留");
     expect(chat.currentSession.value?.session_id).toBe(99);
     expect(chat.draft.value).toBe("");
     expect(chat.awaitingReply.value).toBe(true);
