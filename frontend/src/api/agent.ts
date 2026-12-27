@@ -16,6 +16,12 @@ export const agentApi = {
   getSession(sessionId: number, signal?: AbortSignal): Promise<AgentSession> {
     return request<AgentSession>(`/agent/sessions/${sessionId}`, { signal });
   },
+  updateSessionTitle(sessionId: number, title: string): Promise<AgentSession> {
+    return request<AgentSession>(`/agent/sessions/${sessionId}`, {
+      method: "PATCH",
+      body: { title },
+    });
+  },
   createSession(
     payload: AgentSessionCreateRequest,
     options: { idempotencyKey?: string; signal?: AbortSignal } = {},

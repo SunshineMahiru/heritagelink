@@ -14,6 +14,7 @@ vi.mock("../api/agent", () => ({
   agentApi: {
     getSession: vi.fn(),
     createSession: vi.fn(),
+    updateSessionTitle: vi.fn(),
     listSessions: vi.fn(),
     sendMessage: vi.fn(),
     listMessages: vi.fn(),
@@ -720,6 +721,16 @@ describe("ai-assistant-view", () => {
 
     const sessionButtons = wrapper.findAll("button.session-item");
     expect(sessionButtons).toHaveLength(2);
+    expect(wrapper.findAll("button.session-item button")).toHaveLength(0);
+    const renameButtons = wrapper.findAll("button.session-rename-btn");
+    expect(renameButtons).toHaveLength(2);
+    for (const renameButton of renameButtons) {
+      expect(renameButton.element.tagName).toBe("BUTTON");
+      expect(renameButton.attributes("type")).toBe("button");
+      expect(renameButton.attributes("aria-label")).toBe("重命名会话");
+      expect(renameButton.element.parentElement?.classList.contains("session-item-row")).toBe(true);
+      expect(renameButton.element.parentElement?.querySelector("button.session-item")).not.toBeNull();
+    }
     await sessionButtons[0].trigger("click");
     await flushPromises();
 
@@ -851,5 +862,283 @@ describe("ai-assistant-view", () => {
     expect(wrapper.findAll(".ref-score-note--global")).toHaveLength(1);
     expect(wrapper.findAll(".ref-score-note")).toHaveLength(1);
     expect(wrapper.text().split("相似度分值仅反映文本相关程度，不代表回答准确性的保证。").length - 1).toBe(1);
+  });
+
+  it("renames a session through the server API and updates only the matching title after success", async () => {
+    const s1 = makeSession({ session_id: 10, title: "旧会话标题", status: "completed" });
+    const s2 = makeSession({
+      session_id: 11,
+      title: null,
+      status: "completed",
+      last_message_preview: "请问一下，帮我介绍苏绣的历史渊源",
+    });
+    vi.mocked(agentApi.listSessions).mockResolvedValue(makePage([s1, s2], 20));
+    vi.mocked(agentApi.updateSessionTitle).mockResolvedValue(
+      makeSession({ session_id: 10, title: "青花粉彩专题对谈", status: "completed" }),
+    );
+
+    const { wrapper } = await mountPage();
+    expect(wrapper.findAll("button.session-item .session-title-text").map((el) => el.text())).toEqual([
+      "旧会话标题",
+      "苏绣的历史渊源",
+    ]);
+
+    await wrapper.findAll("button.session-rename-btn")[0].trigger("click");
+    await nextTick();
+    const input = wrapper.find(".session-rename-editor input");
+    expect(input.exists()).toBe(true);
+    expect((input.element as HTMLInputElement).value).toBe("旧会话标题");
+    await input.setValue("青花粉彩专题对谈");
+    await nextTick();
+    await wrapper.find("button.rename-confirm-btn").trigger("click");
+    await flushPromises();
+
+    expect(agentApi.updateSessionTitle).toHaveBeenCalledTimes(1);
+    expect(agentApi.updateSessionTitle).toHaveBeenCalledWith(10, "青花粉彩专题对谈");
+    expect(wrapper.find(".session-rename-editor").exists()).toBe(false);
+    expect(wrapper.findAll("button.session-item .session-title-text").map((el) => el.text())).toEqual([
+      "青花粉彩专题对谈",
+      "苏绣的历史渊源",
+    ]);
+    expect(wrapper.findAll("button.session-item")).toHaveLength(2);
+  });
+
+  it("keeps the old title and shows a non-destructive error when the server rename fails", async () => {
+    const s1 = makeSession({ session_id: 10, title: "旧会话标题", status: "completed" });
+    vi.mocked(agentApi.listSessions).mockResolvedValue(makePage([s1], 20));
+    vi.mocked(agentApi.updateSessionTitle).mockRejectedValue(
+      new ApiError({ status: 500, code: 50000, message: "服务异常" }),
+    );
+
+    const { wrapper } = await mountPage();
+    await wrapper.find("button.session-rename-btn").trigger("click");
+    await nextTick();
+    await wrapper.find(".session-rename-editor input").setValue("不会保存的标题");
+    await nextTick();
+    await wrapper.find("button.rename-confirm-btn").trigger("click");
+    await flushPromises();
+
+    expect(agentApi.updateSessionTitle).toHaveBeenCalledTimes(1);
+    expect(agentApi.updateSessionTitle).toHaveBeenCalledWith(10, "不会保存的标题");
+    expect(wrapper.find(".session-rename-editor").exists()).toBe(true);
+    expect(wrapper.find(".rename-error-text").text()).toBe("标题保存失败，请稍后重试");
+    expect(wrapper.find("button.session-item .session-title-text").text()).toBe("旧会话标题");
+  });
+
+  it("guards rename Enter during IME composition and submits once on plain Enter", async () => {
+    const s1 = makeSession({ session_id: 10, title: "旧会话标题", status: "completed" });
+    vi.mocked(agentApi.listSessions).mockResolvedValue(makePage([s1], 20));
+    vi.mocked(agentApi.updateSessionTitle).mockResolvedValue(
+      makeSession({ session_id: 10, title: "重命名草稿", status: "completed" }),
+    );
+
+    const { wrapper } = await mountPage();
+    await wrapper.find("button.session-rename-btn").trigger("click");
+    await nextTick();
+    const inputWrapper = wrapper.find(".session-rename-editor input");
+    await inputWrapper.setValue("重命名草稿");
+    await nextTick();
+    const inputEl = inputWrapper.element as HTMLInputElement;
+
+    const composing = makeEnterEvent({ keyCode: 13, isComposing: true });
+    inputEl.dispatchEvent(composing);
+    await flushPromises();
+    expect(composing.defaultPrevented).toBe(true);
+    expect(agentApi.updateSessionTitle).not.toHaveBeenCalled();
+
+    const ime229 = makeEnterEvent({ keyCode: 229, isComposing: false });
+    inputEl.dispatchEvent(ime229);
+    await flushPromises();
+    expect(ime229.defaultPrevented).toBe(true);
+    expect(agentApi.updateSessionTitle).not.toHaveBeenCalled();
+
+    const shiftEnter = makeEnterEvent({ keyCode: 13, shiftKey: true });
+    inputEl.dispatchEvent(shiftEnter);
+    await flushPromises();
+    expect(shiftEnter.defaultPrevented).toBe(false);
+    expect(agentApi.updateSessionTitle).not.toHaveBeenCalled();
+
+    const normalEnter = makeEnterEvent({ keyCode: 13, isComposing: false });
+    inputEl.dispatchEvent(normalEnter);
+    await flushPromises();
+    expect(normalEnter.defaultPrevented).toBe(true);
+    expect(agentApi.updateSessionTitle).toHaveBeenCalledTimes(1);
+    expect(agentApi.updateSessionTitle).toHaveBeenCalledWith(10, "重命名草稿");
+    expect(wrapper.find(".session-rename-editor").exists()).toBe(false);
+  });
+
+  it("offers three prompt playbook templates that fill the draft without sending", async () => {
+    const { wrapper } = await mountPage();
+    expect(wrapper.text()).toContain("结构化提问框架（填入后可修改再发送）");
+    const cards = wrapper.findAll("button.prompt-playbook-card");
+    expect(cards).toHaveLength(3);
+    for (const card of cards) {
+      expect(card.element.tagName).toBe("BUTTON");
+      expect(card.attributes("type")).toBe("button");
+      expect(card.attributes("title")).toBe("将模板填入输入框");
+    }
+    expect(wrapper.findAll("button.preset-question-btn")).toHaveLength(3);
+
+    await cards[0].trigger("click");
+    await nextTick();
+    const expected =
+      "请对比青花瓷与粉彩瓷在【原料与呈色机理】【核心工序】【烧成温度与气氛】【典型纹样与审美特征】四个方面的差异，分点简述，并检索知识库附上对应文献出处。";
+    const textarea = wrapper.find("textarea").element as HTMLTextAreaElement;
+    expect(textarea.value).toBe(expected);
+    expect(document.activeElement).toBe(textarea);
+    expect(agentApi.createSession).not.toHaveBeenCalled();
+    expect(agentApi.sendMessage).not.toHaveBeenCalled();
+  });
+
+  it("inserts a citation follow-up prompt without sending or opening the knowledge drawer", async () => {
+    const session = makeSession({ session_id: 10, status: "completed" });
+    const m1 = makeMessage({ message_id: 1, sequence: 1, sender: "user", content: "青花瓷工艺？" });
+    const m2 = makeMessage({
+      message_id: 2,
+      sequence: 2,
+      sender: "agent",
+      content: "青花瓷属于釉下彩。",
+      created_at: "2026-12-27T10:00:05Z",
+    });
+    vi.mocked(agentApi.listSessions).mockResolvedValue(makePage([session], 20));
+    vi.mocked(agentApi.getSession).mockResolvedValue(session);
+    vi.mocked(agentApi.listMessages).mockResolvedValue(makePage([m1, m2], 200));
+    vi.mocked(agentApi.listToolCalls).mockResolvedValue(makePage([searchToolCall()], 50));
+
+    const { wrapper } = await mountPage();
+    await wrapper.find("button.session-item").trigger("click");
+    await flushPromises();
+
+    const followupButton = wrapper.find(".knowledge-citation-item button.cite-followup-btn");
+    expect(followupButton.exists()).toBe(true);
+    expect(followupButton.text()).toBe("就此出处追问");
+    await followupButton.trigger("click");
+    await nextTick();
+    const textareaWrapper = wrapper.find("textarea");
+    const textarea = textareaWrapper.element as HTMLTextAreaElement;
+    expect(textarea.value).toBe("请结合《青花瓷传统烧制技艺》中的相关记载，进一步说明：");
+    expect(document.activeElement).toBe(textarea);
+    expect(agentApi.sendMessage).not.toHaveBeenCalled();
+    expect(knowledgeApi.getDoc).not.toHaveBeenCalled();
+
+    await textareaWrapper.setValue("已有草稿");
+    await nextTick();
+    await followupButton.trigger("click");
+    await nextTick();
+    expect((wrapper.find("textarea").element as HTMLTextAreaElement).value).toBe(
+      "已有草稿\n接着想了解《青花瓷传统烧制技艺》：",
+    );
+    expect(agentApi.sendMessage).not.toHaveBeenCalled();
+    expect(knowledgeApi.getDoc).not.toHaveBeenCalled();
+  });
+
+  it("exports the selected session as Markdown through a Blob download without business API calls", async () => {
+    const session = makeSession({
+      session_id: 10,
+      title: "青花瓷/粉彩瓷:工艺",
+      status: "completed",
+    });
+    const userMessage = makeMessage({
+      message_id: 1,
+      sequence: 1,
+      sender: "user",
+      content: "青花瓷与粉彩瓷区别？",
+    });
+    const agentMessage = makeMessage({
+      message_id: 2,
+      sequence: 2,
+      sender: "agent",
+      content: "青花瓷为釉下彩，粉彩为釉上彩。",
+      created_at: "2026-12-27T10:00:05Z",
+    });
+    vi.mocked(agentApi.listSessions).mockResolvedValue(makePage([session], 20));
+    vi.mocked(agentApi.getSession).mockResolvedValue(session);
+    vi.mocked(agentApi.listMessages).mockResolvedValue(makePage([userMessage, agentMessage], 200));
+    vi.mocked(agentApi.listToolCalls).mockResolvedValue(makePage([searchToolCall()], 50));
+
+    const { wrapper } = await mountPage();
+    await wrapper.find("button.session-item").trigger("click");
+    await flushPromises();
+
+    const createObjectUrl = vi.fn<typeof URL.createObjectURL>().mockReturnValue("blob:mock");
+    const revokeObjectUrl = vi.fn<typeof URL.revokeObjectURL>();
+    const originalCreateDescriptor = Object.getOwnPropertyDescriptor(URL, "createObjectURL");
+    const originalRevokeDescriptor = Object.getOwnPropertyDescriptor(URL, "revokeObjectURL");
+    Object.defineProperty(URL, "createObjectURL", { configurable: true, writable: true, value: createObjectUrl });
+    Object.defineProperty(URL, "revokeObjectURL", { configurable: true, writable: true, value: revokeObjectUrl });
+    let downloadedName = "";
+    let downloadedHref = "";
+    const clickSpy = vi.spyOn(HTMLAnchorElement.prototype, "click").mockImplementation(function (
+      this: HTMLAnchorElement,
+    ) {
+      downloadedName = this.download;
+      downloadedHref = this.href;
+    });
+    const businessCallsBefore = {
+      createSession: vi.mocked(agentApi.createSession).mock.calls.length,
+      sendMessage: vi.mocked(agentApi.sendMessage).mock.calls.length,
+      listSessions: vi.mocked(agentApi.listSessions).mock.calls.length,
+      getSession: vi.mocked(agentApi.getSession).mock.calls.length,
+      listMessages: vi.mocked(agentApi.listMessages).mock.calls.length,
+      listToolCalls: vi.mocked(agentApi.listToolCalls).mock.calls.length,
+    };
+    try {
+      const exportButton = wrapper.find("button.export-chat-btn");
+      expect(exportButton.exists()).toBe(true);
+      expect(exportButton.text()).toBe("导出问答");
+      expect(exportButton.attributes("disabled")).toBeUndefined();
+      await exportButton.trigger("click");
+      await flushPromises();
+
+      expect(createObjectUrl).toHaveBeenCalledTimes(1);
+      expect(revokeObjectUrl).toHaveBeenCalledTimes(1);
+      expect(revokeObjectUrl).toHaveBeenCalledWith("blob:mock");
+      expect(clickSpy).toHaveBeenCalledTimes(1);
+      expect(downloadedHref).toBe("blob:mock");
+      expect(downloadedName).toBe("青花瓷-粉彩瓷-工艺.md");
+      const blob = createObjectUrl.mock.calls[0][0] as Blob;
+      expect(blob.type).toBe("text/markdown;charset=utf-8");
+      const text = await blob.text();
+      expect(text).toContain("# 青花瓷/粉彩瓷:工艺");
+      expect(text).toContain("## 提问");
+      expect(text).toContain("## 回答");
+      expect(text).toContain("- 《青花瓷传统烧制技艺》");
+      expect(vi.mocked(agentApi.createSession).mock.calls.length).toBe(businessCallsBefore.createSession);
+      expect(vi.mocked(agentApi.sendMessage).mock.calls.length).toBe(businessCallsBefore.sendMessage);
+      expect(vi.mocked(agentApi.listSessions).mock.calls.length).toBe(businessCallsBefore.listSessions);
+      expect(vi.mocked(agentApi.getSession).mock.calls.length).toBe(businessCallsBefore.getSession);
+      expect(vi.mocked(agentApi.listMessages).mock.calls.length).toBe(businessCallsBefore.listMessages);
+      expect(vi.mocked(agentApi.listToolCalls).mock.calls.length).toBe(businessCallsBefore.listToolCalls);
+    } finally {
+      clickSpy.mockRestore();
+      if (originalCreateDescriptor) {
+        Object.defineProperty(URL, "createObjectURL", originalCreateDescriptor);
+      } else {
+        delete (URL as unknown as Record<string, unknown>).createObjectURL;
+      }
+      if (originalRevokeDescriptor) {
+        Object.defineProperty(URL, "revokeObjectURL", originalRevokeDescriptor);
+      } else {
+        delete (URL as unknown as Record<string, unknown>).revokeObjectURL;
+      }
+    }
+  });
+
+  it("disables the export button when the selected session has no messages", async () => {
+    const session = makeSession({ session_id: 10, status: "completed", title: "空会话" });
+    vi.mocked(agentApi.listSessions).mockResolvedValue(makePage([session], 20));
+    vi.mocked(agentApi.getSession).mockResolvedValue(session);
+    vi.mocked(agentApi.listMessages).mockResolvedValue(makePage([], 200));
+
+    const { wrapper } = await mountPage();
+    await wrapper.find("button.session-item").trigger("click");
+    await flushPromises();
+
+    const button = wrapper.find("button.export-chat-btn");
+    expect(button.exists()).toBe(true);
+    expect(button.attributes("disabled")).toBeDefined();
+    await button.trigger("click");
+    await flushPromises();
+    expect(agentApi.sendMessage).not.toHaveBeenCalled();
   });
 });

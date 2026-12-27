@@ -402,6 +402,7 @@ export interface AgentSession {
   current_step: string | null;
   progress: number;
   last_message_preview: string | null;
+  title?: string | null;
   total_tokens: number;
   total_latency: number;
   created_at: string;

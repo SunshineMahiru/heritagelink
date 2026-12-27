@@ -2,7 +2,11 @@ import { describe, expect, it } from "vitest";
 
 import type { AgentMessage, AgentSession, AgentToolCall } from "../api/types";
 import {
+  buildSessionMarkdownExport,
   canOpenWorkReport,
+  cleanSessionCustomTitle,
+  deriveSessionSummaryTitle,
+  displaySessionTitle,
   extractWorkDetail,
   extractWorkListItems,
   extractWorkListTotal,
@@ -326,5 +330,59 @@ describe("chat pure functions", () => {
         .map((segment) => segment.text)
         .join(""),
     ).toBe("未闭合 *斜体 与 `代码");
+  });
+
+  it("derives readable session titles by stripping up to three prefix layers and trailing punctuation", () => {
+    expect(deriveSessionSummaryTitle("  请问一下，帮我介绍苏绣的历史渊源。  ")).toBe("苏绣的历史渊源");
+    expect(deriveSessionSummaryTitle("您好，请问一下，帮我介绍一下青花瓷与粉彩瓷！")).toBe("青花瓷与粉彩瓷");
+    expect(deriveSessionSummaryTitle("请对比青花瓷与粉彩瓷在原料呈色机理工序与烧成气氛方面的差异", 8)).toBe(
+      "请对比青花瓷与粉…",
+    );
+    expect(deriveSessionSummaryTitle("请问一下，帮我介绍")).toBe("请问一下，帮我介绍");
+    expect(deriveSessionSummaryTitle("帮我介绍。", 4)).toBe("帮我介绍…");
+    expect(deriveSessionSummaryTitle("   ")).toBe("");
+  });
+
+  it("cleans custom session titles and falls back safely when displaying sidebar titles", () => {
+    expect(cleanSessionCustomTitle("  青花\n 粉彩   专题  ")).toBe("青花 粉彩 专题");
+    expect(cleanSessionCustomTitle("长".repeat(50)).length).toBe(40);
+    expect(cleanSessionCustomTitle("  A\nB  ", 2)).toBe("A");
+
+    expect(displaySessionTitle(makeSession({ title: "服务端标题", last_message_preview: "旧预览" }))).toBe(
+      "服务端标题",
+    );
+    expect(
+      displaySessionTitle(makeSession({ title: null, last_message_preview: "请问一下，帮我介绍苏绣的历史渊源" })),
+    ).toBe("苏绣的历史渊源");
+    expect(displaySessionTitle(makeSession({ title: "   ", last_message_preview: "" }))).toBe("新对话");
+  });
+
+  it("builds session Markdown exports with ordered turns and deduplicated citation titles", () => {
+    const markdown = buildSessionMarkdownExport({
+      sessionTitle: "青花粉彩专题对谈",
+      messages: [
+        { sender: "agent", content: "回答正文", sequence: 2 },
+        { sender: "system", content: "预算提示", sequence: 3 },
+        { sender: "user", content: "问题正文", sequence: 1 },
+      ],
+      citationTitles: ["青花瓷传统烧制技艺", " 釉下彩与釉上彩 ", "青花瓷传统烧制技艺", "   "],
+    });
+
+    expect(markdown).toBe(
+      "# 青花粉彩专题对谈\n\n" +
+        "> 遗脉 · AI 助手会话记录导出\n\n" +
+        "## 提问\n\n问题正文\n\n" +
+        "## 回答\n\n回答正文\n\n" +
+        "> 系统提示：预算提示\n\n" +
+        "## 引用来源汇总\n\n" +
+        "- 《青花瓷传统烧制技艺》\n" +
+        "- 《釉下彩与釉上彩》\n",
+    );
+    const withoutCitations = buildSessionMarkdownExport({
+      sessionTitle: "无出处",
+      messages: [{ sender: "user", content: "只有问题" }],
+    });
+    expect(withoutCitations).not.toContain("## 引用来源汇总");
+    expect(withoutCitations).toContain("## 提问\n\n只有问题\n\n");
   });
 });
