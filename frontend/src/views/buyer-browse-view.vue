@@ -105,15 +105,15 @@ onMounted(() => {
 </script>
 
 <template>
-  <div class="page-container" data-testid="buyer-browse-root">
-    <div class="page-header">
+  <div class="page-container buyer-browse-page" data-testid="buyer-browse-root">
+    <div class="page-header page-head">
       <div>
         <h1 class="page-title">作品浏览与搜索</h1>
-        <p class="page-desc">仅展示已发布（published）作品；支持关键词、工艺、子类、风格、价格区间筛选与排序。</p>
+        <p class="page-desc">发现已发布的非遗工艺作品，支持工艺、风格、价格区间筛选与排序</p>
       </div>
     </div>
 
-    <section class="card">
+    <section class="card filter-card">
       <div class="filter-row">
         <el-input
           v-model="filters.keyword"
@@ -175,7 +175,8 @@ onMounted(() => {
 
       <div v-else class="work-grid">
         <article v-for="item in works" :key="item.id" class="work-card" @click="goDetail(item)">
-          <div class="cover">
+          <div class="cover" :class="item.craft_type === 'embroidery' ? 'cover--embroidery' : 'cover--ceramic'">
+            <span class="art-tag">{{ getCraftLabel(item.craft_type) }}</span>
             <el-image
               v-if="item.primary_image"
               :src="item.primary_image.thumbnail_url || item.primary_image.original_url"
@@ -183,29 +184,62 @@ onMounted(() => {
               class="cover-img"
             >
               <template #error>
-                <div class="cover-fallback">暂无图片</div>
+                <div class="cover-fallback">
+                  <svg
+                    class="fallback-icon"
+                    viewBox="0 0 24 24"
+                    fill="none"
+                    stroke="currentColor"
+                    stroke-width="1.6"
+                    stroke-linecap="round"
+                    stroke-linejoin="round"
+                    aria-hidden="true"
+                  >
+                    <rect x="3" y="3" width="18" height="18" rx="2" />
+                    <circle cx="8.5" cy="8.5" r="1.5" />
+                    <path d="m21 15-5-5L5 21" />
+                  </svg>
+                  <span>暂无图片</span>
+                </div>
               </template>
             </el-image>
-            <div v-else class="cover-fallback">暂无图片</div>
+            <div v-else class="cover-fallback">
+              <svg
+                class="fallback-icon"
+                viewBox="0 0 24 24"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.6"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <rect x="3" y="3" width="18" height="18" rx="2" />
+                <circle cx="8.5" cy="8.5" r="1.5" />
+                <path d="m21 15-5-5L5 21" />
+              </svg>
+              <span>暂无图片</span>
+            </div>
           </div>
           <div class="work-body">
-            <h3 class="work-title">{{ item.title }}</h3>
-            <p class="small muted">{{ getCraftLabel(item.craft_type) }} / {{ getSubTypeLabel(item.sub_type) }}</p>
+            <h3 class="work-title" :title="item.title">{{ item.title }}</h3>
+            <p class="small work-meta">{{ getCraftLabel(item.craft_type) }} / {{ getSubTypeLabel(item.sub_type) }}</p>
             <div class="tag-wrap mt-8">
               <el-tag v-for="tag in item.style_tags" :key="tag" size="small" type="info">
                 {{ getStyleLabel(tag) }}
               </el-tag>
+              <span v-if="!item.style_tags?.length" class="muted small">—</span>
             </div>
             <div class="flex-between mt-12">
-              <strong class="price">{{ formatPriceRange(item.price_min, item.price_max) }}</strong>
+              <strong class="price tabular-nums">{{ formatPriceRange(item.price_min, item.price_max) }}</strong>
               <el-tag size="small" type="success">已发布</el-tag>
             </div>
-            <div class="flex-between mt-8 small muted">
-              <span>
+            <div class="flex-between meta-row mt-8 small">
+              <span class="inheritor-line">
                 {{ item.inheritor.display_name }}
                 <el-tag v-if="item.inheritor.is_certified" size="small" type="success">已认证</el-tag>
               </span>
-              <span>浏览 {{ item.view_count }} · 点赞 {{ item.like_count }}</span>
+              <span class="stats tabular-nums">浏览 {{ item.view_count }} · 点赞 {{ item.like_count }}</span>
             </div>
           </div>
         </article>
@@ -225,6 +259,20 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.buyer-browse-page {
+  max-width: 1380px;
+  padding: 24px 36px 28px;
+}
+
+.page-head {
+  align-items: flex-end;
+  margin-bottom: 18px;
+}
+
+.filter-card {
+  padding: 12px 16px;
+}
+
 .filter-row {
   display: flex;
   flex-wrap: wrap;
@@ -247,57 +295,114 @@ onMounted(() => {
 
 .work-grid {
   display: grid;
-  grid-template-columns: repeat(4, minmax(0, 1fr));
-  gap: 16px;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 20px;
 }
 
 .work-card {
+  display: flex;
+  flex-direction: column;
   overflow: hidden;
-  background: #fff;
+  background: var(--hl-card-bg);
   border: 1px solid var(--hl-border);
-  border-radius: 10px;
+  border-radius: 12px;
+  box-shadow: 0 2px 8px rgba(32, 38, 34, 0.03);
   cursor: pointer;
-  transition: box-shadow 0.2s ease;
+  transition:
+    box-shadow 0.2s ease,
+    border-color 0.2s ease;
 }
 
 .work-card:hover {
-  box-shadow: 0 6px 20px rgb(31 60 102 / 10%);
+  border-color: var(--hl-line-strong);
+  box-shadow: 0 10px 24px rgba(32, 38, 34, 0.08);
 }
 
 .cover {
+  position: relative;
+  display: flex;
   height: 170px;
-  background: #f5f7fa;
+  align-items: center;
+  justify-content: center;
+  overflow: hidden;
+  background: radial-gradient(circle at 50% 35%, #f8f7f2, #e8e1d5);
+}
+
+.cover--ceramic {
+  background: radial-gradient(circle at 50% 35%, #f8f9f7, #dce6ec);
+}
+
+.cover--embroidery {
+  background: radial-gradient(circle at 50% 35%, #edf2ee, #d2e0d8);
+}
+
+.art-tag {
+  position: absolute;
+  z-index: 1;
+  top: 12px;
+  left: 12px;
+  padding: 3px 8px;
+  color: var(--hl-primary);
+  background: rgba(253, 252, 249, 0.9);
+  border: 1px solid rgba(31, 61, 92, 0.12);
+  border-radius: 4px;
+  font-size: 11px;
+  font-weight: 600;
 }
 
 .cover-img {
+  display: block;
   width: 100%;
   height: 100%;
+}
+
+.cover-img :deep(img) {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
 }
 
 .cover-fallback {
   display: flex;
   width: 100%;
   height: 100%;
+  flex-direction: column;
   align-items: center;
   justify-content: center;
+  gap: 6px;
   color: var(--hl-muted);
-  font-size: 13px;
+  font-size: 12px;
+}
+
+.fallback-icon {
+  width: 34px;
+  height: 34px;
+  color: var(--hl-line-strong);
 }
 
 .work-body {
-  padding: 12px 14px 14px;
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  padding: 14px 16px 12px;
 }
 
 .work-title {
   margin: 0;
   overflow: hidden;
-  font-size: 15px;
+  color: var(--hl-text);
+  font-family: var(--font-serif);
+  font-size: 17px;
+  font-weight: 700;
+  letter-spacing: 0.03em;
+  line-height: 1.4;
   text-overflow: ellipsis;
   white-space: nowrap;
 }
 
-.work-body p {
-  margin: 4px 0 0;
+.work-meta {
+  margin: 6px 0 0;
+  color: var(--hl-muted);
 }
 
 .tag-wrap {
@@ -308,12 +413,33 @@ onMounted(() => {
 }
 
 .price {
-  color: #b45f06;
+  color: var(--hl-primary);
+  font-size: 15px;
+  font-weight: 700;
+}
+
+.meta-row {
+  align-items: center;
+  padding-top: 10px;
+  border-top: 1px solid var(--hl-border);
+}
+
+.inheritor-line {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  color: var(--hl-text-secondary);
+}
+
+.stats {
+  color: var(--hl-muted);
+  font-size: 11.5px;
+  white-space: nowrap;
 }
 
 .pagination-row {
   display: flex;
   justify-content: flex-end;
-  margin-top: 16px;
+  margin-top: 18px;
 }
 </style>

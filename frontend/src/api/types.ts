@@ -185,18 +185,32 @@ export interface VlReviewRaw {
   [key: string]: unknown;
 }
 
+export interface AnalysisModelVersion {
+  image?: string;
+  vl?: string;
+  text?: string;
+  [key: string]: unknown;
+}
+
+export interface AnalysisSuggestionReference {
+  doc_id?: number;
+  chunk_id?: number;
+  title?: string;
+  source?: string;
+}
+
 export interface AnalysisSuggestion {
   category?: string;
   priority?: string;
   title?: string;
   detail?: string;
-  reference?: string;
+  reference?: AnalysisSuggestionReference | string | null;
   [key: string]: unknown;
 }
 
 export interface AnalysisResult {
   work_id: number;
-  task_id: number;
+  task_id: number | null;
   craft_type_pred: string;
   craft_confidence: number;
   sub_type_pred: string;
@@ -207,7 +221,7 @@ export interface AnalysisResult {
   grad_cam_urls: string[];
   vl_review: VlReviewRaw | null;
   suggestions: AnalysisSuggestion[];
-  model_version: Record<string, unknown>;
+  model_version: AnalysisModelVersion;
   inference_time: number;
   created_at: string;
 }
@@ -376,6 +390,8 @@ export interface PublishRecord {
   published_at: string | null;
 }
 
+export type AgentSessionType = "analysis" | "market_match" | "copywriting" | "chat";
+
 export interface AgentSession {
   session_id: number;
   session_type: string;
@@ -390,6 +406,102 @@ export interface AgentSession {
   total_latency: number;
   created_at: string;
   updated_at: string;
+}
+
+export interface AgentSessionCreateRequest {
+  session_type: AgentSessionType;
+  message?: string | null;
+  work_id?: number | null;
+}
+
+export interface AgentSessionListQuery {
+  session_type?: AgentSessionType | string;
+  status?: string;
+  work_id?: number;
+  sort?: "updated_at_desc" | "created_at_desc" | "created_at_asc";
+  page?: number;
+  page_size?: number;
+}
+
+export interface AgentMessageCreateRequest {
+  message: string;
+  expected_phase?: string | null;
+}
+
+export interface AgentMessage {
+  message_id: number;
+  session_id: number;
+  sender: string;
+  content: string;
+  content_type: string;
+  sequence: number;
+  created_at: string;
+}
+
+export interface AgentMessageSendResponse {
+  message: AgentMessage;
+  session: AgentSession;
+}
+
+export type AgentToolCallStatus = "success" | "error" | "timeout";
+
+export interface AgentToolCall {
+  id: number;
+  session_id: number;
+  tool_name: string;
+  tool_input: Record<string, unknown> | null;
+  tool_output: Record<string, unknown> | null;
+  status: AgentToolCallStatus | string;
+  error_message: string | null;
+  latency: number;
+  tokens_used: number;
+  created_at: string;
+}
+
+export interface AgentMessageListQuery {
+  after_sequence?: number;
+  page?: number;
+  page_size?: number;
+}
+
+export interface AgentToolCallListQuery {
+  tool_name?: string;
+  status?: string;
+  page?: number;
+  page_size?: number;
+}
+
+export interface KnowledgeDocDetail {
+  doc_id: number;
+  parent_doc_id: number | null;
+  title: string;
+  content: string;
+  craft_type: string | null;
+  sub_type: string | null;
+  doc_type: string | null;
+  source: string | null;
+  source_url: string | null;
+  collected_at: string | null;
+  chunk_index: number | null;
+}
+
+export interface KnowledgeCitationItem {
+  docId: number | null;
+  chunkId: number | null;
+  chunkIndex: number | null;
+  title: string;
+  snippet: string;
+  source: string;
+  similarity: number | null;
+  searchMode: string;
+}
+
+export interface SearchKnowledgeSummary {
+  total: number;
+  degraded: boolean;
+  searchMode: string;
+  queryVersion: string | null;
+  items: KnowledgeCitationItem[];
 }
 
 export interface IntentionCreateRequest {

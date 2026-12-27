@@ -1,12 +1,14 @@
 <script setup lang="ts">
-import { computed, onMounted, ref, watch } from "vue";
+import { computed, onBeforeUnmount, onMounted, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 
+import { agentApi } from "../api/agent";
 import { worksApi } from "../api/works";
-import type { AnalysisResult, WorkDetail } from "../api/types";
+import type { AnalysisResult, AnalysisSuggestion, AnalysisSuggestionReference, WorkDetail } from "../api/types";
 import { ElMessage } from "element-plus";
 
 import GradCamViewer from "../components/gradcam-viewer.vue";
+import KnowledgeDocDrawer from "../components/knowledge-doc-drawer.vue";
 import VlRadarChart from "../components/vl-radar-chart.vue";
 import { useTaskProgress } from "../composables/useTaskProgress";
 import { getSuggestionPriorityMeta, isVlDegraded } from "../utils/analysis";
@@ -161,6 +163,299 @@ function retryTask() {
   void pollOnce();
 }
 
+interface ModelVersionEntry {
+  key: string;
+  label: string;
+  value: string;
+}
+
+const MODEL_VERSION_LABELS: Record<string, string> = {
+  image: "图像分类模型",
+  vl: "视觉评价模型（VL）",
+  text: "文本生成模型",
+};
+
+const MODEL_VERSION_CANONICAL_KEYS = new Set(["image", "classifier", "vl", "text"]);
+
+function formatModelVersionScalar(value: unknown): string {
+  if (typeof value === "string") {
+    return value;
+  }
+  if (typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  return "";
+}
+
+function formatModelVersionItem(value: unknown): string {
+  if (value === null || value === undefined) {
+    return "";
+  }
+  if (typeof value === "string" || typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  if (Array.isArray(value)) {
+    return value
+      .map((item) => formatModelVersionScalar(item))
+      .filter((item) => item !== "")
+      .join("、");
+  }
+  if (typeof value === "object") {
+    return Object.entries(value as Record<string, unknown>)
+      .map(([key, item]) => {
+        const formatted = formatModelVersionScalar(item);
+        return formatted ? `${key}：${formatted}` : "";
+      })
+      .filter((item) => item !== "")
+      .join("；");
+  }
+  return "";
+}
+
+function formatModelVersionValue(value: unknown): string {
+  if (value === null || value === undefined) {
+    return "—";
+  }
+  if (typeof value === "string") {
+    return value.trim() ? value : "—";
+  }
+  if (typeof value === "number" || typeof value === "boolean") {
+    return String(value);
+  }
+  if (Array.isArray(value)) {
+    const parts = value.map((item) => formatModelVersionItem(item)).filter((item) => item !== "");
+    return parts.length > 0 ? parts.join("、") : "—";
+  }
+  if (typeof value === "object") {
+    const parts = Object.entries(value as Record<string, unknown>)
+      .map(([key, item]) => {
+        const formatted = formatModelVersionItem(item);
+        return formatted ? `${key}：${formatted}` : "";
+      })
+      .filter((item) => item !== "");
+    return parts.length > 0 ? parts.join("；") : "—";
+  }
+  return "—";
+}
+
+function formatInferenceTime(value: number | null | undefined): string {
+  if (typeof value !== "number" || !Number.isFinite(value)) {
+    return "—";
+  }
+  return `${value.toFixed(2)} s`;
+}
+
+const modelVersionEntries = computed<ModelVersionEntry[]>(() => {
+  const raw = result.value?.model_version;
+  if (!raw || typeof raw !== "object" || Array.isArray(raw)) {
+    return [];
+  }
+  const entries: ModelVersionEntry[] = [];
+  const imageKey = raw.image != null ? "image" : raw.classifier != null ? "classifier" : null;
+  if (imageKey) {
+    entries.push({
+      key: imageKey,
+      label: MODEL_VERSION_LABELS.image,
+      value: formatModelVersionValue(raw[imageKey]),
+    });
+  }
+  if (raw.vl != null) {
+    entries.push({
+      key: "vl",
+      label: MODEL_VERSION_LABELS.vl,
+      value: formatModelVersionValue(raw.vl),
+    });
+  }
+  if (raw.text != null) {
+    entries.push({
+      key: "text",
+      label: MODEL_VERSION_LABELS.text,
+      value: formatModelVersionValue(raw.text),
+    });
+  }
+  for (const [key, value] of Object.entries(raw)) {
+    if (MODEL_VERSION_CANONICAL_KEYS.has(key)) {
+      continue;
+    }
+    entries.push({ key, label: key, value: formatModelVersionValue(value) });
+  }
+  return entries;
+});
+
+interface SessionTokenMetrics {
+  totalTokens: number;
+  totalLatency: number;
+}
+
+const tokenMetrics = ref<SessionTokenMetrics | null>(null);
+const tokenMetricsLoading = ref(false);
+let tokenMetricsSeq = 0;
+
+async function loadSessionTokenMetrics(taskId: number | null): Promise<void> {
+  const seq = ++tokenMetricsSeq;
+  tokenMetrics.value = null;
+  if (typeof taskId !== "number" || !Number.isInteger(taskId) || taskId <= 0) {
+    tokenMetricsLoading.value = false;
+    return;
+  }
+  tokenMetricsLoading.value = true;
+  try {
+    const task = await worksApi.getAnalysisTask(taskId);
+    if (seq !== tokenMetricsSeq) {
+      return;
+    }
+    const sessionId = task.session_id;
+    if (typeof sessionId !== "number" || !Number.isInteger(sessionId) || sessionId <= 0) {
+      tokenMetrics.value = null;
+      return;
+    }
+    const session = await agentApi.getSession(sessionId);
+    if (seq !== tokenMetricsSeq) {
+      return;
+    }
+    const tokens = session.total_tokens;
+    const latency = session.total_latency;
+    if (
+      typeof tokens !== "number" ||
+      !Number.isFinite(tokens) ||
+      typeof latency !== "number" ||
+      !Number.isFinite(latency)
+    ) {
+      tokenMetrics.value = null;
+      return;
+    }
+    tokenMetrics.value = { totalTokens: tokens, totalLatency: latency };
+  } catch {
+    if (seq === tokenMetricsSeq) {
+      tokenMetrics.value = null;
+    }
+  } finally {
+    if (seq === tokenMetricsSeq) {
+      tokenMetricsLoading.value = false;
+    }
+  }
+}
+
+watch(
+  () => result.value?.task_id ?? null,
+  (taskId) => {
+    void loadSessionTokenMetrics(taskId);
+  },
+  { immediate: true },
+);
+
+onBeforeUnmount(() => {
+  tokenMetricsSeq += 1;
+});
+
+function asReferenceObject(reference: AnalysisSuggestion["reference"]): AnalysisSuggestionReference | null {
+  if (reference && typeof reference === "object" && !Array.isArray(reference)) {
+    return reference;
+  }
+  return null;
+}
+
+function isStringReference(reference: AnalysisSuggestion["reference"]): boolean {
+  return typeof reference === "string";
+}
+
+function referencePositiveInt(value: unknown): number | null {
+  return typeof value === "number" && Number.isInteger(value) && value > 0 ? value : null;
+}
+
+function referenceDocId(reference: AnalysisSuggestion["reference"]): number | null {
+  const object = asReferenceObject(reference);
+  return object ? referencePositiveInt(object.doc_id) : null;
+}
+
+function referenceChunkId(reference: AnalysisSuggestion["reference"]): number | null {
+  const object = asReferenceObject(reference);
+  return object ? referencePositiveInt(object.chunk_id) : null;
+}
+
+function referenceOpenChunkId(reference: AnalysisSuggestion["reference"]): number | null {
+  return referenceChunkId(reference) ?? referenceDocId(reference);
+}
+
+function referenceTitle(reference: AnalysisSuggestion["reference"]): string {
+  if (typeof reference === "string" && reference.trim()) {
+    return reference.trim();
+  }
+  const object = asReferenceObject(reference);
+  if (!object) {
+    return "";
+  }
+  if (typeof object.title === "string" && object.title.trim()) {
+    return object.title.trim();
+  }
+  const docId = referenceDocId(object);
+  if (docId !== null) {
+    return `知识条目 #${docId}`;
+  }
+  const chunkId = referenceChunkId(object);
+  if (chunkId !== null) {
+    return `知识分块 #${chunkId}`;
+  }
+  return "";
+}
+
+function referenceSource(reference: AnalysisSuggestion["reference"]): string {
+  const object = asReferenceObject(reference);
+  return object && typeof object.source === "string" ? object.source.trim() : "";
+}
+
+function hasReferenceContent(reference: AnalysisSuggestion["reference"]): boolean {
+  if (typeof reference === "string") {
+    return reference.trim().length > 0;
+  }
+  const object = asReferenceObject(reference);
+  if (!object) {
+    return false;
+  }
+  return Boolean(
+    (typeof object.title === "string" && object.title.trim()) ||
+    (typeof object.source === "string" && object.source.trim()) ||
+    referenceDocId(object) !== null ||
+    referenceChunkId(object) !== null,
+  );
+}
+
+const referenceOverview = computed(() => {
+  const items = result.value?.suggestions ?? [];
+  const valid = items.filter((item) => hasReferenceContent(item.reference));
+  const titleSet = new Set<string>();
+  const sourceSet = new Set<string>();
+  for (const item of valid) {
+    const title = referenceTitle(item.reference);
+    const source = referenceSource(item.reference);
+    if (title) {
+      titleSet.add(title);
+    }
+    if (source) {
+      sourceSet.add(source);
+    }
+  }
+  return { count: valid.length, titles: [...titleSet], sources: [...sourceSet] };
+});
+
+const docDrawerVisible = ref(false);
+const drawerChunkId = ref<number | null>(null);
+
+function openDoc(chunkId: number): void {
+  if (!Number.isInteger(chunkId) || chunkId <= 0) {
+    return;
+  }
+  drawerChunkId.value = chunkId;
+  docDrawerVisible.value = true;
+}
+
+function openReferenceDoc(reference: AnalysisSuggestion["reference"]): void {
+  const chunkId = referenceOpenChunkId(reference);
+  if (chunkId !== null) {
+    openDoc(chunkId);
+  }
+}
+
 watch(
   () => route.query.taskId,
   () => {
@@ -247,9 +542,7 @@ onMounted(() => {
         <div class="flex-between">
           <div>
             <h2 class="card-title" style="margin: 0">分类与风格预测</h2>
-            <p class="card-subtitle">
-              分析完成时间：{{ formatDateTime(result.created_at) }} · 推理耗时 {{ result.inference_time }}s
-            </p>
+            <p class="card-subtitle">分析完成时间：{{ formatDateTime(result.created_at) }}</p>
           </div>
           <el-tag :type="confidenceMeta.tagType">{{ confidenceMeta.label }}</el-tag>
         </div>
@@ -322,6 +615,85 @@ onMounted(() => {
         </div>
       </section>
 
+      <section class="card ai-trust-panel mt-16" data-testid="ai-trust-panel">
+        <h2 class="card-title">AI 模型与可信信息</h2>
+        <h3 class="trust-subheading">模型版本</h3>
+        <div v-if="modelVersionEntries.length" class="trust-model-grid">
+          <div v-for="entry in modelVersionEntries" :key="entry.key" class="inset-box">
+            <div class="metric-label">{{ entry.label }}</div>
+            <div class="trust-value">{{ entry.value }}</div>
+          </div>
+        </div>
+        <p v-else class="small trust-note">暂未返回模型版本信息</p>
+
+        <h3 class="trust-subheading">推理与评价状态</h3>
+        <div class="grid-3">
+          <div class="inset-box">
+            <div class="metric-label">推理耗时</div>
+            <div class="metric-value">
+              <span class="tabular-nums">{{ formatInferenceTime(result.inference_time) }}</span>
+            </div>
+          </div>
+          <div class="inset-box">
+            <div class="metric-label">报告完成时间</div>
+            <div class="trust-value">
+              <span class="tabular-nums">{{ formatDateTime(result.created_at) }}</span>
+            </div>
+          </div>
+          <div class="inset-box">
+            <div class="metric-label">VL 视觉评价状态</div>
+            <div class="trust-value">
+              <el-tag :type="vlDegraded ? 'warning' : 'success'" size="small">
+                {{ vlDegraded ? "VL 评价已降级" : "VL 评价正常" }}
+              </el-tag>
+            </div>
+          </div>
+        </div>
+        <p class="trust-note mt-12">
+          {{
+            vlDegraded
+              ? "VL 视觉评价当前处于降级状态，页面仅展示接口实际返回的信息，不推断具体降级原因。"
+              : "VL 视觉评价未降级，五维评价来自当前模型实际返回结果。"
+          }}
+        </p>
+
+        <h3 class="trust-subheading">知识引用概览</h3>
+        <div v-if="referenceOverview.count > 0" class="trust-ref-overview">
+          <p class="trust-note">
+            本次改进建议共附带 <strong class="tabular-nums">{{ referenceOverview.count }}</strong> 条可核对引用。
+          </p>
+          <div v-if="referenceOverview.titles.length || referenceOverview.sources.length" class="trust-ref-tags">
+            <el-tag v-for="title in referenceOverview.titles" :key="`title-${title}`" size="small" type="info">
+              {{ title }}
+            </el-tag>
+            <el-tag v-for="source in referenceOverview.sources" :key="`source-${source}`" size="small" type="info">
+              {{ source }}
+            </el-tag>
+          </div>
+        </div>
+        <p v-else class="trust-note">本次建议未附带可核对的引用来源</p>
+
+        <h3 class="trust-subheading">会话统计</h3>
+        <div data-testid="session-token-metrics">
+          <div v-if="tokenMetricsLoading" class="trust-note">正在获取会话统计…</div>
+          <div v-else-if="tokenMetrics" class="trust-token-grid">
+            <div class="inset-box">
+              <div class="metric-label">累计 Tokens</div>
+              <div class="trust-value">
+                <span class="tabular-nums">{{ tokenMetrics.totalTokens }}</span>
+              </div>
+            </div>
+            <div class="inset-box">
+              <div class="metric-label">累计耗时</div>
+              <div class="trust-value">
+                <span class="tabular-nums">{{ tokenMetrics.totalLatency.toFixed(2) }} s</span>
+              </div>
+            </div>
+          </div>
+          <p v-else class="trust-note">未获取到会话统计</p>
+        </div>
+      </section>
+
       <div class="grid-2 mt-16">
         <section class="card">
           <h2 class="card-title">主图与 Grad-CAM</h2>
@@ -351,29 +723,48 @@ onMounted(() => {
               </el-tag>
             </div>
             <p class="mt-8">{{ item.detail || "—" }}</p>
-            <p v-if="item.reference" class="small muted">参考来源：{{ item.reference }}</p>
+            <div class="suggestion-reference">
+              <template v-if="isStringReference(item.reference)">
+                <p class="reference-line">
+                  <span class="reference-label">参考来源</span>
+                  <span>{{ item.reference }}</span>
+                </p>
+              </template>
+              <template v-else-if="asReferenceObject(item.reference)">
+                <div class="reference-card">
+                  <div class="reference-head">
+                    <span class="reference-label">参考来源</span>
+                    <strong class="reference-title">{{ referenceTitle(item.reference) }}</strong>
+                    <span v-if="referenceSource(item.reference)" class="reference-source">
+                      {{ referenceSource(item.reference) }}
+                    </span>
+                  </div>
+                  <div class="reference-ids">
+                    <span v-if="referenceDocId(item.reference) !== null" class="mono-id">
+                      知识条目 ID：{{ referenceDocId(item.reference) }}
+                    </span>
+                    <span v-if="referenceChunkId(item.reference) !== null" class="mono-id">
+                      分块 ID：{{ referenceChunkId(item.reference) }}
+                    </span>
+                  </div>
+                  <el-button
+                    v-if="referenceOpenChunkId(item.reference) !== null"
+                    link
+                    type="primary"
+                    size="small"
+                    class="reference-open-btn"
+                    @click="openReferenceDoc(item.reference)"
+                  >
+                    查看原文片段
+                  </el-button>
+                </div>
+              </template>
+              <p v-else class="reference-empty">未附带引用来源</p>
+            </div>
           </article>
         </div>
         <div v-else class="placeholder-box">
           <span>暂无改进建议（知识检索无结果时不生成带虚假引用的建议）</span>
-        </div>
-      </section>
-
-      <section class="card mt-16">
-        <h2 class="card-title">模型与版本信息</h2>
-        <div class="grid-3 small">
-          <div class="inset-box">
-            <div class="metric-label">模型版本</div>
-            <div>{{ JSON.stringify(result.model_version) }}</div>
-          </div>
-          <div class="inset-box">
-            <div class="metric-label">推理耗时（秒）</div>
-            <div>{{ result.inference_time }}</div>
-          </div>
-          <div class="inset-box">
-            <div class="metric-label">知识检索</div>
-            <div>引用见各条改进建议的参考来源；检索降级时界面将标注来源类型。</div>
-          </div>
         </div>
       </section>
     </template>
@@ -386,6 +777,12 @@ onMounted(() => {
         </div>
       </div>
     </section>
+
+    <KnowledgeDocDrawer
+      :model-value="docDrawerVisible"
+      :chunk-id="drawerChunkId"
+      @update:model-value="docDrawerVisible = $event"
+    />
   </div>
 </template>
 
@@ -393,7 +790,7 @@ onMounted(() => {
 .stream-box {
   min-height: 80px;
   padding: 12px 14px;
-  background: #f8fafc;
+  background: var(--hl-paper-soft);
   border: 1px solid var(--hl-border);
   border-radius: 8px;
 }
@@ -411,12 +808,167 @@ onMounted(() => {
 
 .suggestion-item {
   padding: 12px 14px;
-  background: #f8fafc;
+  background: var(--hl-paper-soft);
   border: 1px solid var(--hl-border);
   border-radius: 8px;
 }
 
 .suggestion-item p {
   margin: 0;
+}
+
+.ai-trust-panel {
+  background: var(--hl-card-bg);
+  border-color: var(--hl-border);
+  box-shadow: 0 2px 8px rgba(32, 38, 34, 0.03);
+}
+
+.ai-trust-panel .card-title {
+  color: var(--hl-text);
+  font-family: var(--font-serif);
+  letter-spacing: 0.04em;
+}
+
+.ai-trust-panel .metric-label {
+  color: var(--hl-muted-strong);
+}
+
+.ai-trust-panel .trust-subheading {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  margin: 16px 0 8px;
+  color: var(--hl-primary);
+  font-family: var(--font-serif);
+  font-size: 14px;
+  font-weight: 600;
+  line-height: 1.4;
+  text-wrap: balance;
+}
+
+.ai-trust-panel .trust-subheading::before {
+  content: "";
+  width: 14px;
+  height: 1.5px;
+  flex: 0 0 auto;
+  background: var(--hl-vermilion);
+}
+
+.ai-trust-panel .trust-subheading:first-of-type {
+  margin-top: 4px;
+}
+
+.ai-trust-panel .trust-model-grid {
+  display: grid;
+  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  gap: 12px;
+}
+
+.ai-trust-panel .trust-value {
+  color: var(--hl-text);
+  font-size: 14px;
+  font-weight: 500;
+  overflow-wrap: anywhere;
+}
+
+.ai-trust-panel .trust-note {
+  margin: 0;
+  color: var(--hl-muted-strong);
+  font-size: 12px;
+  line-height: 1.6;
+}
+
+.ai-trust-panel .inset-box {
+  background: var(--hl-paper-soft);
+  border-color: var(--hl-border);
+}
+
+.ai-trust-panel .trust-ref-overview {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.ai-trust-panel .trust-ref-tags {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.ai-trust-panel .trust-token-grid {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 12px;
+}
+
+.suggestion-reference {
+  margin-top: 10px;
+}
+
+.reference-line {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px;
+  margin: 0;
+  color: var(--hl-text-secondary);
+  font-size: 12.5px;
+  line-height: 1.6;
+}
+
+.reference-label {
+  color: var(--hl-muted-strong);
+  font-size: 11.5px;
+  font-weight: 600;
+  letter-spacing: 0.04em;
+}
+
+.reference-card {
+  display: flex;
+  flex-direction: column;
+  gap: 5px;
+  padding: 10px 12px;
+  background: var(--hl-card-bg);
+  border: 1px solid var(--hl-border);
+  border-radius: 8px;
+}
+
+.reference-head {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: baseline;
+  gap: 6px 8px;
+}
+
+.reference-title {
+  color: var(--hl-text);
+  font-size: 13px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.reference-source {
+  color: var(--hl-text-secondary);
+  font-size: 12px;
+}
+
+.reference-ids {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px 10px;
+}
+
+.reference-open-btn {
+  align-self: flex-start;
+  height: auto;
+  padding: 0;
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.reference-empty {
+  margin: 0;
+  color: var(--hl-muted-strong);
+  font-size: 12px;
 }
 </style>
