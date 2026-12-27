@@ -13,8 +13,8 @@
   --hl-danger: #b23a2c;
   --hl-text: #202622;
   --hl-text-secondary: #4b534d;
-  --hl-muted: #7a8078;
-  --hl-muted-strong: #5a6270;
+  --hl-muted: #646b63;
+  --hl-muted-strong: #4d545d;
   --hl-border: #e3ddd1;
   --hl-line-strong: #cfc7b8;
   --hl-sand: #ede8dd;
@@ -25,6 +25,12 @@
   --font-serif: "SimSun", "NSimSun", "Songti SC", serif;
   --font-kai: "KaiTi", "STKaiti", "SimSun", serif;
   --el-color-primary: #1f3d5c;
+  --el-color-primary-light-3: #62778d;
+  --el-color-primary-light-5: #8f9eae;
+  --el-color-primary-light-7: #bcc5ce;
+  --el-color-primary-light-8: #d2d8de;
+  --el-color-primary-light-9: #e9ecef;
+  --el-color-primary-dark-2: #19314a;
 }
 
 * {
@@ -39,7 +45,7 @@ body,
 }
 
 body {
-  min-width: 1280px;
+  min-width: 1240px;
   background: var(--hl-bg);
   color: var(--hl-text);
   font-family:

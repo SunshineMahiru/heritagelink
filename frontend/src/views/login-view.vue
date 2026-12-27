@@ -611,11 +611,16 @@ async function handleRegister() {
   display: grid;
   grid-template-columns: 46% 54%;
   min-height: 100vh;
+  align-items: stretch;
 }
 
 .auth-hero {
-  position: relative;
+  position: sticky;
+  top: 0;
   display: flex;
+  align-self: flex-start;
+  height: 100vh;
+  min-height: 640px;
   flex-direction: column;
   justify-content: space-between;
   overflow: hidden;
@@ -684,7 +689,7 @@ async function handleRegister() {
   position: relative;
   z-index: 2;
   width: 100%;
-  max-width: 350px;
+  max-width: 368px;
   margin-top: 48px;
 }
 
@@ -710,6 +715,7 @@ async function handleRegister() {
   color: rgba(244, 239, 229, 0.78);
   font-size: 14px;
   line-height: 1.9;
+  text-wrap: pretty;
 }
 
 .hero-points {
@@ -767,16 +773,16 @@ async function handleRegister() {
 
 .auth-panel {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   justify-content: center;
-  padding: 40px 60px;
+  padding: 48px 60px 64px;
   background: var(--hl-card-bg);
 }
 
 .auth-card {
   width: 400px;
-  max-height: calc(100vh - 80px);
-  overflow-y: auto;
+  max-height: none;
+  overflow: visible;
   padding: 4px;
 }
 

@@ -255,4 +255,18 @@ describe("analysis-report-view", () => {
     expect(agentApi.getSession).not.toHaveBeenCalled();
     expect(metrics.text()).not.toContain("4560");
   });
+
+  it("renders disabled placeholder controls when confidence requires manual confirmation", async () => {
+    vi.mocked(worksApi.getAnalysisTask).mockResolvedValue(makeTask());
+    vi.mocked(agentApi.getSession).mockResolvedValue(makeAgentSession());
+    vi.mocked(worksApi.getAnalysisResult).mockResolvedValue(makeResult({ sub_confidence: 0.5 }));
+
+    const wrapper = await mountReport();
+    const confirmButton = wrapper.findAll("button").find((button) => button.text().includes("人工确认暂未开放"));
+
+    expect(confirmButton).toBeDefined();
+    expect(confirmButton?.attributes("disabled")).toBeDefined();
+    expect(wrapper.text()).toContain("当前识别置信度偏低，人工确认提交功能将在后续版本开放。");
+    expect(wrapper.text()).not.toContain("确认子类");
+  });
 });

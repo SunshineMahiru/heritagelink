@@ -13,7 +13,7 @@ import VlRadarChart from "../components/vl-radar-chart.vue";
 import { useTaskProgress } from "../composables/useTaskProgress";
 import { getSuggestionPriorityMeta, isVlDegraded } from "../utils/analysis";
 import { toUserMessage } from "../utils/error";
-import { formatDateTime, formatPercent } from "../utils/format";
+import { formatDateTime, formatDuration, formatPercent } from "../utils/format";
 import { getConfidenceMeta, getTaskPhaseLabel, getTaskStatusMeta, getWorkStatusMeta } from "../utils/status";
 import {
   getCraftLabel,
@@ -239,10 +239,7 @@ function formatModelVersionValue(value: unknown): string {
 }
 
 function formatInferenceTime(value: number | null | undefined): string {
-  if (typeof value !== "number" || !Number.isFinite(value)) {
-    return "—";
-  }
-  return `${value.toFixed(2)} s`;
+  return formatDuration(value);
 }
 
 const modelVersionEntries = computed<ModelVersionEntry[]>(() => {
@@ -555,7 +552,7 @@ onMounted(() => {
         >
           <template v-if="confidenceMeta.tier === 'confirm'" #default>
             <div class="flex-row mt-8">
-              <el-select v-model="confirmedSubType" style="width: 180px" placeholder="选择确认的子类">
+              <el-select v-model="confirmedSubType" style="width: 180px" placeholder="选择确认的子类" disabled>
                 <el-option
                   v-for="item in confirmSubTypeOptions"
                   :key="item.value"
@@ -563,8 +560,10 @@ onMounted(() => {
                   :value="item.value"
                 />
               </el-select>
-              <el-button type="primary" size="small" @click="handleConfirmCraft">确认子类</el-button>
-              <span class="small muted">人工确认提交功能尚未开放，本页仅记录您的选择，不会提交至服务端。</span>
+              <el-button size="small" disabled type="primary" plain @click="handleConfirmCraft">
+                人工确认暂未开放
+              </el-button>
+              <span class="small muted">当前识别置信度偏低，人工确认提交功能将在后续版本开放。</span>
             </div>
           </template>
         </el-alert>
@@ -619,12 +618,36 @@ onMounted(() => {
         <h2 class="card-title">AI 模型与可信信息</h2>
         <h3 class="trust-subheading">模型版本</h3>
         <div v-if="modelVersionEntries.length" class="trust-model-grid">
-          <div v-for="entry in modelVersionEntries" :key="entry.key" class="inset-box">
+          <div
+            v-for="entry in modelVersionEntries.filter((item) =>
+              ['image', 'classifier', 'vl', 'text'].includes(item.key),
+            )"
+            :key="entry.key"
+            class="inset-box"
+          >
             <div class="metric-label">{{ entry.label }}</div>
             <div class="trust-value">{{ entry.value }}</div>
           </div>
         </div>
-        <p v-else class="small trust-note">暂未获取到模型版本信息</p>
+        <div
+          v-if="modelVersionEntries.some((entry) => !['image', 'classifier', 'vl', 'text'].includes(entry.key))"
+          class="trust-extra"
+        >
+          <div class="metric-label trust-extra-title">扩展版本信息</div>
+          <dl class="trust-extra-list">
+            <div
+              v-for="entry in modelVersionEntries.filter(
+                (item) => !['image', 'classifier', 'vl', 'text'].includes(item.key),
+              )"
+              :key="`extra-${entry.key}`"
+              class="trust-extra-item"
+            >
+              <dt class="mono-id">{{ entry.label }}</dt>
+              <dd class="trust-value">{{ entry.value }}</dd>
+            </div>
+          </dl>
+        </div>
+        <p v-if="!modelVersionEntries.length" class="small trust-note">暂未获取到模型版本信息</p>
 
         <h3 class="trust-subheading">推理与评价状态</h3>
         <div class="grid-3">
@@ -662,14 +685,18 @@ onMounted(() => {
           <p class="trust-note">
             本次改进建议共附带 <strong class="tabular-nums">{{ referenceOverview.count }}</strong> 条可核对引用。
           </p>
-          <div v-if="referenceOverview.titles.length || referenceOverview.sources.length" class="trust-ref-tags">
-            <el-tag v-for="title in referenceOverview.titles" :key="`title-${title}`" size="small" type="info">
-              {{ title }}
-            </el-tag>
-            <el-tag v-for="source in referenceOverview.sources" :key="`source-${source}`" size="small" type="info">
-              {{ source }}
-            </el-tag>
-          </div>
+          <ul v-if="referenceOverview.titles.length || referenceOverview.sources.length" class="trust-ref-list">
+            <li
+              v-for="(item, index) in result.suggestions.filter((entry) => hasReferenceContent(entry.reference))"
+              :key="`trust-ref-${index}`"
+              class="trust-ref-row"
+            >
+              <span class="trust-ref-title">{{ referenceTitle(item.reference) }}</span>
+              <span v-if="referenceSource(item.reference)" class="trust-ref-source">{{
+                referenceSource(item.reference)
+              }}</span>
+            </li>
+          </ul>
         </div>
         <p v-else class="trust-note">本次建议未附带可核对的引用来源</p>
 
@@ -686,7 +713,7 @@ onMounted(() => {
             <div class="inset-box">
               <div class="metric-label">累计耗时</div>
               <div class="trust-value">
-                <span class="tabular-nums">{{ tokenMetrics.totalLatency.toFixed(2) }} s</span>
+                <span class="tabular-nums">{{ formatDuration(tokenMetrics.totalLatency) }}</span>
               </div>
             </div>
           </div>
@@ -733,8 +760,10 @@ onMounted(() => {
               <template v-else-if="asReferenceObject(item.reference)">
                 <div class="reference-card">
                   <div class="reference-head">
-                    <span class="reference-label">参考来源</span>
-                    <strong class="reference-title">{{ referenceTitle(item.reference) }}</strong>
+                    <div class="reference-heading-row">
+                      <span class="reference-label">参考来源</span>
+                      <strong class="reference-title">{{ referenceTitle(item.reference) }}</strong>
+                    </div>
                     <span v-if="referenceSource(item.reference)" class="reference-source">
                       {{ referenceSource(item.reference) }}
                     </span>
@@ -805,14 +834,24 @@ onMounted(() => {
 .suggestion-list {
   display: flex;
   flex-direction: column;
-  gap: 12px;
+  gap: 0;
 }
 
 .suggestion-item {
-  padding: 12px 14px;
-  background: var(--hl-paper-soft);
-  border: 1px solid var(--hl-border);
-  border-radius: 8px;
+  padding: 14px 0;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--hl-border);
+  border-radius: 0;
+}
+
+.suggestion-item:first-child {
+  padding-top: 0;
+  border-top: 0;
+}
+
+.suggestion-item:last-child {
+  padding-bottom: 0;
 }
 
 .suggestion-item p {
@@ -862,8 +901,36 @@ onMounted(() => {
 
 .ai-trust-panel .trust-model-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+  grid-template-columns: repeat(3, minmax(0, 1fr));
   gap: 12px;
+}
+
+.ai-trust-panel .trust-extra {
+  margin-top: 12px;
+}
+
+.ai-trust-panel .trust-extra-title {
+  margin-bottom: 6px;
+}
+
+.ai-trust-panel .trust-extra-list {
+  display: grid;
+  grid-template-columns: repeat(2, minmax(0, 1fr));
+  gap: 8px 16px;
+  margin: 0;
+}
+
+.ai-trust-panel .trust-extra-item {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 2px;
+  padding: 8px 10px;
+  border-left: 2px solid var(--hl-border);
+}
+
+.ai-trust-panel .trust-extra-item dd {
+  margin: 0;
 }
 
 .ai-trust-panel .trust-value {
@@ -891,10 +958,38 @@ onMounted(() => {
   gap: 8px;
 }
 
-.ai-trust-panel .trust-ref-tags {
+.ai-trust-panel .trust-ref-list {
   display: flex;
-  flex-wrap: wrap;
-  gap: 6px;
+  flex-direction: column;
+  gap: 0;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.ai-trust-panel .trust-ref-row {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  padding: 7px 0 7px 10px;
+  border-left: 2px solid var(--hl-border);
+}
+
+.ai-trust-panel .trust-ref-row + .trust-ref-row {
+  margin-top: 4px;
+}
+
+.ai-trust-panel .trust-ref-title {
+  color: var(--hl-text);
+  font-size: 12.5px;
+  font-weight: 600;
+  line-height: 1.5;
+}
+
+.ai-trust-panel .trust-ref-source {
+  color: var(--hl-muted-strong);
+  font-size: 11.5px;
+  line-height: 1.5;
 }
 
 .ai-trust-panel .trust-token-grid {
@@ -928,14 +1023,22 @@ onMounted(() => {
 .reference-card {
   display: flex;
   flex-direction: column;
-  gap: 5px;
-  padding: 10px 12px;
-  background: var(--hl-card-bg);
-  border: 1px solid var(--hl-border);
-  border-radius: 8px;
+  gap: 6px;
+  padding: 4px 0 4px 12px;
+  background: transparent;
+  border: 0;
+  border-left: 2px solid var(--hl-line-strong);
+  border-radius: 0;
 }
 
 .reference-head {
+  display: flex;
+  flex-direction: column;
+  align-items: flex-start;
+  gap: 4px;
+}
+
+.reference-heading-row {
   display: flex;
   flex-wrap: wrap;
   align-items: baseline;
@@ -944,7 +1047,7 @@ onMounted(() => {
 
 .reference-title {
   color: var(--hl-text);
-  font-size: 13px;
+  font-size: 14px;
   font-weight: 600;
   line-height: 1.5;
 }
@@ -952,6 +1055,7 @@ onMounted(() => {
 .reference-source {
   color: var(--hl-text-secondary);
   font-size: 12px;
+  line-height: 1.5;
 }
 
 .reference-ids {

@@ -809,4 +809,47 @@ describe("ai-assistant-view", () => {
       }
     }
   });
+
+  it("shows the similarity disclaimer once for a tool call with multiple citations", async () => {
+    const session = makeSession({ session_id: 10, status: "completed" });
+    const userMessage = makeMessage({ message_id: 1, sequence: 1, sender: "user", content: "青花分水？" });
+    const agentMessage = makeMessage({
+      message_id: 2,
+      sequence: 2,
+      sender: "agent",
+      content: "青花分水需结合料水比例与运笔节奏。",
+      created_at: "2026-12-27T10:00:05Z",
+    });
+    const items = [0.86, 0.79, 0.61].map((similarity, index) => ({
+      doc_id: 100 + index,
+      chunk_id: 200 + index,
+      title: `引用片段 ${index + 1}`,
+      source: `来源 ${index + 1}`,
+      snippet: `摘要 ${index + 1}`,
+      similarity,
+      search_mode: "vector",
+    }));
+    const toolCall = searchToolCall({
+      tool_output: {
+        total: 3,
+        degraded: false,
+        search_mode: "vector",
+        items,
+        results: items,
+      },
+    });
+    vi.mocked(agentApi.listSessions).mockResolvedValue(makePage([session], 20));
+    vi.mocked(agentApi.getSession).mockResolvedValue(session);
+    vi.mocked(agentApi.listMessages).mockResolvedValue(makePage([userMessage, agentMessage], 200));
+    vi.mocked(agentApi.listToolCalls).mockResolvedValue(makePage([toolCall], 50));
+
+    const { wrapper } = await mountPage();
+    await wrapper.find("button.session-item").trigger("click");
+    await flushPromises();
+
+    expect(wrapper.findAll(".knowledge-citation-item")).toHaveLength(3);
+    expect(wrapper.findAll(".ref-score-note--global")).toHaveLength(1);
+    expect(wrapper.findAll(".ref-score-note")).toHaveLength(1);
+    expect(wrapper.text().split("相似度分值仅反映文本相关程度，不代表回答准确性的保证。").length - 1).toBe(1);
+  });
 });

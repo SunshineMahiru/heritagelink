@@ -6,7 +6,7 @@ import { knowledgeApi } from "../api/knowledge";
 import type { KnowledgeDocDetail } from "../api/types";
 import { isApiError, toUserMessage } from "../utils/error";
 import { formatDateTime } from "../utils/format";
-import { getCraftLabel, getSubTypeLabel } from "../utils/taxonomy";
+import { getCraftLabel, getDocTypeLabel, getSubTypeLabel } from "../utils/taxonomy";
 import AppIcon from "./app-icon.vue";
 
 const props = defineProps<{
@@ -159,7 +159,7 @@ onBeforeUnmount(() => {
           <div class="doc-tags">
             <ElTag v-if="doc.craft_type" size="small" type="info">{{ getCraftLabel(doc.craft_type) }}</ElTag>
             <ElTag v-if="doc.sub_type" size="small" type="info">{{ getSubTypeLabel(doc.sub_type) }}</ElTag>
-            <ElTag v-if="doc.doc_type" size="small" type="info">{{ doc.doc_type }}</ElTag>
+            <ElTag v-if="doc.doc_type" size="small" type="info">{{ getDocTypeLabel(doc.doc_type) }}</ElTag>
           </div>
         </header>
 
@@ -286,6 +286,10 @@ onBeforeUnmount(() => {
   flex-direction: column;
   gap: 2px;
   min-width: 0;
+}
+
+.doc-meta-item:first-child {
+  grid-column: 1 / -1;
 }
 
 .doc-meta-item dt {

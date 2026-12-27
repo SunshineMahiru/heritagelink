@@ -133,12 +133,24 @@ onMounted(() => {
 
     <section class="card">
       <div class="filter-row">
-        <el-select v-model="readFilter" style="width: 140px" @change="handleFilterChange">
+        <el-select
+          v-model="readFilter"
+          placeholder="阅读状态"
+          aria-label="阅读状态"
+          style="width: 160px"
+          @change="handleFilterChange"
+        >
           <el-option label="全部" value="" />
           <el-option label="未读" value="false" />
           <el-option label="已读" value="true" />
         </el-select>
-        <el-select v-model="typeFilter" style="width: 150px" @change="handleFilterChange">
+        <el-select
+          v-model="typeFilter"
+          placeholder="通知类型"
+          aria-label="通知类型"
+          style="width: 170px"
+          @change="handleFilterChange"
+        >
           <el-option label="全部类型" value="" />
           <el-option label="系统通知" value="system" />
           <el-option label="对接通知" value="match" />
@@ -198,7 +210,7 @@ onMounted(() => {
           </template>
         </el-table-column>
       </el-table>
-      <div class="pagination-row">
+      <div v-if="total > 0" class="pagination-row">
         <el-pagination
           v-model:current-page="page"
           :page-size="pageSize"
