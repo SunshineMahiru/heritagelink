@@ -5,8 +5,11 @@
 
 from __future__ import annotations
 
+from dataclasses import replace
+from decimal import Decimal
+
 import pytest
-from api_support import ApiEnv, auth_header, default_seeds
+from api_support import ApiEnv, auth_header, default_seeds, demo_buyers, demo_matches
 from fastapi.testclient import TestClient
 
 REMOVE = object()
@@ -141,7 +144,9 @@ def test_market_trends_empty_sample_no_conclusion(env_factory) -> None:
 # ---------------------------------------------------------------------------
 # 匹配买家
 # ---------------------------------------------------------------------------
-def test_market_matches_ok_and_filters(env: ApiEnv) -> None:
+def test_market_matches_ok_and_filters(env_factory) -> None:
+    # 分页/筛选语义专用：显式 opt-in 预置带 viewed 状态的历史匹配记录，不依赖服务自动生成。
+    env = env_factory(matches=demo_matches())
     _, token = env.register_inheritor(1)
     response = env.client.get("/api/v1/market/matches/1", headers=auth_header(token))
     assert response.status_code == 200
@@ -158,6 +163,55 @@ def test_market_matches_ok_and_filters(env: ApiEnv) -> None:
     assert len(paged.json()["data"]["items"]) == 1 and paged.json()["data"]["total_pages"] == 2
     high = env.client.get("/api/v1/market/matches/1", params={"min_score": "0.95"}, headers=auth_header(token))
     assert high.json()["data"]["total"] == 0
+
+
+def test_market_matches_generated_for_enabled_buyers_without_preinsert(env_factory) -> None:
+    """回归 A-BE-01 / B-QA-02：不预插 match 行，由真实服务依据启用买家档案生成并幂等落库。"""
+
+    env = env_factory(buyers=demo_buyers())
+    env.market_store.work = replace(
+        env.market_store.work, price_min=Decimal("500"), price_max=Decimal("600")
+    )
+    _, token = env.register_inheritor(1)
+    assert env.market_store.matches == []
+
+    first = env.client.get("/api/v1/market/matches/1", headers=auth_header(token))
+    assert first.status_code == 200, first.text
+    data = first.json()["data"]
+    assert data["total"] == 3 and len(data["items"]) == 3
+    scores = {item["buyer"]["buyer_id"]: item["match_score"] for item in data["items"]}
+    # 真实权重：工艺 0.7 + 预算交集 0.2 + 买家类型亲和度 0.1（collector=1.0 / brand=0.8 / platform=0.8）
+    assert scores == pytest.approx({10: 1.0, 11: 0.78, 12: 0.28}, abs=1e-4)
+    for item in data["items"]:
+        assert item["match_id"] > 0
+        assert 0 < item["match_score"] <= 1
+        assert item["buyer"]["buyer_id"] in {10, 11, 12}
+        assert item["match_reason"]
+    assert [item["match_score"] for item in data["items"]] == sorted(
+        (item["match_score"] for item in data["items"]), reverse=True
+    )
+
+    # 再次查询幂等：不重复插行、match_id 与分数保持稳定
+    second = env.client.get("/api/v1/market/matches/1", headers=auth_header(token))
+    assert second.status_code == 200
+    replay = second.json()["data"]
+    assert replay["total"] == 3
+    assert [(item["match_id"], item["buyer"]["buyer_id"]) for item in replay["items"]] == [
+        (item["match_id"], item["buyer"]["buyer_id"]) for item in data["items"]
+    ]
+    assert len(env.market_store.matches) == 3
+
+
+def test_market_matches_returns_empty_without_enabled_buyers(env: ApiEnv) -> None:
+    """无启用买家时返回真实空态，而不是靠测试夹具预插假记录。"""
+
+    _, token = env.register_inheritor(1)
+    assert env.market_store.matches == []
+    response = env.client.get("/api/v1/market/matches/1", headers=auth_header(token))
+    assert response.status_code == 200
+    data = response.json()["data"]
+    assert data["total"] == 0 and data["items"] == [] and data["total_pages"] == 0
+    assert env.market_store.matches == []
 
 
 def test_market_matches_requires_auth(env: ApiEnv) -> None:

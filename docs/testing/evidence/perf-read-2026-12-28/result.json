@@ -1,0 +1,101 @@
+{
+  "generated_at": "2026-12-28T05:58:15+00:00",
+  "base_url": "https://8.166.120.59",
+  "samples_per_endpoint": 12,
+  "thresholds": {
+    "p95_ms_max": 500,
+    "error_rate_max": 0.005
+  },
+  "endpoints": [
+    {
+      "name": "knowledge_search_blue_and_white",
+      "path": "/api/v1/knowledge/search",
+      "samples": 12,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 258.016,
+      "p95_ms": 289.163,
+      "p99_ms": 289.163,
+      "avg_ms": 259.634,
+      "max_ms": 289.163,
+      "statuses": {
+        "200": 12
+      },
+      "p95_pass_500ms": true,
+      "error_rate_pass": true
+    },
+    {
+      "name": "knowledge_search_su_xiu",
+      "path": "/api/v1/knowledge/search",
+      "samples": 12,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 252.765,
+      "p95_ms": 287.851,
+      "p99_ms": 287.851,
+      "avg_ms": 258.467,
+      "max_ms": 287.851,
+      "statuses": {
+        "200": 12
+      },
+      "p95_pass_500ms": true,
+      "error_rate_pass": true
+    },
+    {
+      "name": "market_trends_ceramic",
+      "path": "/api/v1/market/trends",
+      "samples": 12,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 106.752,
+      "p95_ms": 153.299,
+      "p99_ms": 153.299,
+      "avg_ms": 108.045,
+      "max_ms": 153.299,
+      "statuses": {
+        "200": 12
+      },
+      "p95_pass_500ms": true,
+      "error_rate_pass": true
+    },
+    {
+      "name": "works_mine",
+      "path": "/api/v1/works/mine",
+      "samples": 12,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 108.158,
+      "p95_ms": 174.298,
+      "p99_ms": 174.298,
+      "avg_ms": 117.855,
+      "max_ms": 174.298,
+      "statuses": {
+        "200": 12
+      },
+      "p95_pass_500ms": true,
+      "error_rate_pass": true
+    },
+    {
+      "name": "works_public_list",
+      "path": "/api/v1/works",
+      "samples": 12,
+      "errors": 0,
+      "error_rate": 0.0,
+      "p50_ms": 117.219,
+      "p95_ms": 226.436,
+      "p99_ms": 226.436,
+      "avg_ms": 131.211,
+      "max_ms": 226.436,
+      "statuses": {
+        "200": 12
+      },
+      "p95_pass_500ms": true,
+      "error_rate_pass": true
+    }
+  ],
+  "all_p95_pass": true,
+  "all_error_rate_pass": true,
+  "max_p95_ms": 289.163,
+  "total_errors": 0,
+  "note": "只读基准；未携带任何 Token/口令到结果文件；只读接口不写业务数据。"
+}

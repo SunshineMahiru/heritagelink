@@ -1,0 +1,938 @@
+{
+  "generated_at": "2026-12-28T05:50:50+00:00",
+  "target_date": "2026-12-28",
+  "total_docs": 50,
+  "existing_docs_before": 31,
+  "expected_total_after_import": 81,
+  "by_sub_type": {
+    "blue_and_white": 14,
+    "famille_rose": 13,
+    "su_xiu": 12,
+    "xiang_xiu": 11
+  },
+  "by_craft_type": {
+    "ceramic": 27,
+    "embroidery": 23
+  },
+  "by_doc_type": {
+    "case": 7,
+    "history": 42,
+    "technique": 1
+  },
+  "by_source_type": {
+    "museum_collection": 27,
+    "web_article": 23
+  },
+  "sub_type_completeness": 1.0,
+  "skipped": [
+    {
+      "stage": "cleveland",
+      "id": "1917.1021",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "1940.943",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "1944.209.a",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "1944.209.b",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "1957.359",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "1957.42",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "1962.154",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "1964.210",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "1964.211",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "1964.211.a",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "1964.213.1",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "1964.505",
+      "reason": "非中国馆藏或非 CC0"
+    },
+    {
+      "stage": "cleveland",
+      "id": "1964.511",
+      "reason": "非中国馆藏或非 CC0"
+    },
+    {
+      "stage": "cleveland",
+      "id": "1972.189",
+      "reason": "非中国馆藏或非 CC0"
+    },
+    {
+      "stage": "cleveland",
+      "id": "1980.185.b",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "1989.291",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "1998.281",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "1998.281.a",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "1998.281.b",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "1998.282",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "1998.283",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "2003.88",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "2013.354",
+      "reason": "非中国馆藏或非 CC0"
+    },
+    {
+      "stage": "cleveland",
+      "id": "2020.173",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "2020.173.1",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "2020.173.1.a",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "2020.173.1.b",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "2020.173.2",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "2020.173.2.a",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "2020.173.2.b",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "2022.149.a",
+      "reason": "非中国馆藏或非 CC0"
+    },
+    {
+      "stage": "cleveland",
+      "id": "2022.199",
+      "reason": "非中国馆藏或非 CC0"
+    },
+    {
+      "stage": "cleveland",
+      "id": "2022.237",
+      "reason": "非中国馆藏或非 CC0"
+    },
+    {
+      "stage": "cleveland",
+      "id": "1930.639",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "1942.693",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "1942.719",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "1944.174",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "1944.174.1",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "1944.174.2",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "1944.174.3",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "1944.174.4",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "1964.199",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "1964.200",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "1964.201",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "1964.208",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "cleveland",
+      "id": "1964.215",
+      "reason": "主题词不匹配或描述过短"
+    },
+    {
+      "stage": "su_xiu",
+      "url": "https://jwxjy.usts.edu.cn/info/1064/2385.htm",
+      "reason": "正文过短/质量不足(253<500)"
+    },
+    {
+      "stage": "xiang_xiu",
+      "url": "https://www.kepuchina.cn/article/articleinfo?ar_id=696411&business_type=100&classify=0",
+      "reason": "正文过短/质量不足(190<500)"
+    },
+    {
+      "stage": "xiang_xiu",
+      "url": "https://k.sina.com.cn/article_1486489760_m589a08a0033022817.html",
+      "reason": "正文过短/质量不足(450<500)"
+    },
+    {
+      "stage": "xiang_xiu",
+      "url": "http://www.csx.gov.cn/zwgk/bmxxgkml/xwgj/ggfw/lyfw/cymj/tcms/201705/t20170525_7643515.html",
+      "reason": "正文过短/质量不足(438<500)"
+    },
+    {
+      "stage": "xiang_xiu",
+      "url": "https://news.qq.com/rain/a/20261206V0B20M00",
+      "reason": "正文过短/质量不足(31<500)"
+    }
+  ],
+  "processed_file": "knowledge_docs_expansion_2026-12-28.jsonl",
+  "processed_sha256": "a45c33ec7662e076c5d67ab3b68244a91f41ea7be553cbfdccc6c6c00db76b66",
+  "docs": [
+    {
+      "doc_id": "cleveland-1940.694.1",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "doc_type": "history",
+      "title": "[克利夫兰馆藏] Blue Bottle Vase",
+      "source": "克利夫兰艺术博物馆 Open Access（CC0 1.0）",
+      "source_url": "https://clevelandart.org/art/1940.694.1",
+      "collected_at": "2026-12-28T05:50:12+00:00",
+      "char_count": 962,
+      "content_sha256": "0685831f3c3457eed226cf9d9bab3c8c9bd017df1a238269e903d4f6ee8530fa",
+      "license": "CC0 1.0 Universal (Cleveland Museum of Art Open Access)"
+    },
+    {
+      "doc_id": "cleveland-1940.694.2",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "doc_type": "history",
+      "title": "[克利夫兰馆藏] Blue Bottle Vase",
+      "source": "克利夫兰艺术博物馆 Open Access（CC0 1.0）",
+      "source_url": "https://clevelandart.org/art/1940.694.2",
+      "collected_at": "2026-12-28T05:50:12+00:00",
+      "char_count": 962,
+      "content_sha256": "745a004279c962e1527edff67dbdd47bbeff9f667a29d5e7f8725c7082ce343b",
+      "license": "CC0 1.0 Universal (Cleveland Museum of Art Open Access)"
+    },
+    {
+      "doc_id": "cleveland-1956.709",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "doc_type": "history",
+      "title": "[克利夫兰馆藏] Plate with Isle of the Immortals",
+      "source": "克利夫兰艺术博物馆 Open Access（CC0 1.0）",
+      "source_url": "https://clevelandart.org/art/1956.709",
+      "collected_at": "2026-12-28T05:50:12+00:00",
+      "char_count": 1267,
+      "content_sha256": "91ce906a20295b471216f02c99ec64e9218806f81d1e843ecffb72575b6b92cd",
+      "license": "CC0 1.0 Universal (Cleveland Museum of Art Open Access)"
+    },
+    {
+      "doc_id": "cleveland-1957.61",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "doc_type": "history",
+      "title": "[克利夫兰馆藏] Wine Cup with Children at Play",
+      "source": "克利夫兰艺术博物馆 Open Access（CC0 1.0）",
+      "source_url": "https://clevelandart.org/art/1957.61",
+      "collected_at": "2026-12-28T05:50:12+00:00",
+      "char_count": 1376,
+      "content_sha256": "9bedf0b3c024b694d1b44a9b9a3d192d7b679b0d824bbd9209245581bc0c0456",
+      "license": "CC0 1.0 Universal (Cleveland Museum of Art Open Access)"
+    },
+    {
+      "doc_id": "cleveland-1964.226",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "doc_type": "history",
+      "title": "[克利夫兰馆藏] Gourd Flask with Floral Scrolls",
+      "source": "克利夫兰艺术博物馆 Open Access（CC0 1.0）",
+      "source_url": "https://clevelandart.org/art/1964.226",
+      "collected_at": "2026-12-28T05:50:12+00:00",
+      "char_count": 1121,
+      "content_sha256": "4cbc2341a4e681e4d5af067180abbc34bfe278cc8e66a975400d2d5b50776983",
+      "license": "CC0 1.0 Universal (Cleveland Museum of Art Open Access)"
+    },
+    {
+      "doc_id": "cleveland-1973.14",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "doc_type": "history",
+      "title": "[克利夫兰馆藏] Potter Seated with Double Gourd Vase",
+      "source": "克利夫兰艺术博物馆 Open Access（CC0 1.0）",
+      "source_url": "https://clevelandart.org/art/1973.14",
+      "collected_at": "2026-12-28T05:50:12+00:00",
+      "char_count": 1091,
+      "content_sha256": "eac0fcbd75a24002eeec22b06bfa7ad3e08b1ac191d3231969ca7d7c17f2abfe",
+      "license": "CC0 1.0 Universal (Cleveland Museum of Art Open Access)"
+    },
+    {
+      "doc_id": "cleveland-1980.185",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "doc_type": "history",
+      "title": "[克利夫兰馆藏] Cup and Stand",
+      "source": "克利夫兰艺术博物馆 Open Access（CC0 1.0）",
+      "source_url": "https://clevelandart.org/art/1980.185",
+      "collected_at": "2026-12-28T05:50:12+00:00",
+      "char_count": 1229,
+      "content_sha256": "b140b8ea02ef7b1e9227838fc6c947bf78ff70570472858b70bc45d20d36bdc8",
+      "license": "CC0 1.0 Universal (Cleveland Museum of Art Open Access)"
+    },
+    {
+      "doc_id": "cleveland-1980.185.a",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "doc_type": "history",
+      "title": "[克利夫兰馆藏] Cup and Stand (Cup)",
+      "source": "克利夫兰艺术博物馆 Open Access（CC0 1.0）",
+      "source_url": "https://clevelandart.org/art/1980.185.a",
+      "collected_at": "2026-12-28T05:50:12+00:00",
+      "char_count": 1190,
+      "content_sha256": "c93a8bd8decbbd8b2c0be3df13b017f64eb709a06991ef5b6ea85bf260955a37",
+      "license": "CC0 1.0 Universal (Cleveland Museum of Art Open Access)"
+    },
+    {
+      "doc_id": "cleveland-1989.278",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "doc_type": "history",
+      "title": "[克利夫兰馆藏] Buffalo with Rider",
+      "source": "克利夫兰艺术博物馆 Open Access（CC0 1.0）",
+      "source_url": "https://clevelandart.org/art/1989.278",
+      "collected_at": "2026-12-28T05:50:12+00:00",
+      "char_count": 804,
+      "content_sha256": "035c5561660a8c48595ca355186bc0e4f974b43373b9d4c211bdd61ab8633659",
+      "license": "CC0 1.0 Universal (Cleveland Museum of Art Open Access)"
+    },
+    {
+      "doc_id": "cleveland-2017.19",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "doc_type": "history",
+      "title": "[克利夫兰馆藏] Conical Bowl with Carved Babies and Floral Motif",
+      "source": "克利夫兰艺术博物馆 Open Access（CC0 1.0）",
+      "source_url": "https://clevelandart.org/art/2017.19",
+      "collected_at": "2026-12-28T05:50:12+00:00",
+      "char_count": 1039,
+      "content_sha256": "22e2d06e44d69a0049f0a88e136e096025cfc2219f271fb21ee9acb9ffe2c85a",
+      "license": "CC0 1.0 Universal (Cleveland Museum of Art Open Access)"
+    },
+    {
+      "doc_id": "cleveland-2017.20",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "doc_type": "history",
+      "title": "[克利夫兰馆藏] Meiping Vase with Carved Floral Sprays",
+      "source": "克利夫兰艺术博物馆 Open Access（CC0 1.0）",
+      "source_url": "https://clevelandart.org/art/2017.20",
+      "collected_at": "2026-12-28T05:50:12+00:00",
+      "char_count": 1136,
+      "content_sha256": "d1f1a4623be325ea3b409ac026c36cbc52d53e452334c9befded52c52b71c7f7",
+      "license": "CC0 1.0 Universal (Cleveland Museum of Art Open Access)"
+    },
+    {
+      "doc_id": "cleveland-2018.293",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "doc_type": "history",
+      "title": "[克利夫兰馆藏] Transitional Blue-and-White Square Bottle",
+      "source": "克利夫兰艺术博物馆 Open Access（CC0 1.0）",
+      "source_url": "https://clevelandart.org/art/2018.293",
+      "collected_at": "2026-12-28T05:50:12+00:00",
+      "char_count": 1284,
+      "content_sha256": "0994ede8fc3d78aa1e3eef0eeec3361c14a1224112f4d08d91a63db6b72a5ceb",
+      "license": "CC0 1.0 Universal (Cleveland Museum of Art Open Access)"
+    },
+    {
+      "doc_id": "cleveland-2019.176",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "doc_type": "history",
+      "title": "[克利夫兰馆藏] Dish with Landscape and Inscription",
+      "source": "克利夫兰艺术博物馆 Open Access（CC0 1.0）",
+      "source_url": "https://clevelandart.org/art/2019.176",
+      "collected_at": "2026-12-28T05:50:12+00:00",
+      "char_count": 1235,
+      "content_sha256": "a9f0ad0dda71a071424574a179c0a50a788fef2c930307af828b1de0facc5aff",
+      "license": "CC0 1.0 Universal (Cleveland Museum of Art Open Access)"
+    },
+    {
+      "doc_id": "cleveland-2020.174",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "doc_type": "history",
+      "title": "[克利夫兰馆藏] Lobed vase with underglaze cobalt blue decoration",
+      "source": "克利夫兰艺术博物馆 Open Access（CC0 1.0）",
+      "source_url": "https://clevelandart.org/art/2020.174",
+      "collected_at": "2026-12-28T05:50:12+00:00",
+      "char_count": 1352,
+      "content_sha256": "353a49c6221b06e387a8383a2c1fcdc33562a9e1971c844d8c18db4fd6daca05",
+      "license": "CC0 1.0 Universal (Cleveland Museum of Art Open Access)"
+    },
+    {
+      "doc_id": "cleveland-1944.184",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "doc_type": "history",
+      "title": "[克利夫兰馆藏] Pair of Vases",
+      "source": "克利夫兰艺术博物馆 Open Access（CC0 1.0）",
+      "source_url": "https://clevelandart.org/art/1944.184",
+      "collected_at": "2026-12-28T05:50:13+00:00",
+      "char_count": 1118,
+      "content_sha256": "17e96028b991a90fa61054daab3a76079563699313db056665420004befad540",
+      "license": "CC0 1.0 Universal (Cleveland Museum of Art Open Access)"
+    },
+    {
+      "doc_id": "cleveland-1944.184.1",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "doc_type": "history",
+      "title": "[克利夫兰馆藏] Vase with Peaches",
+      "source": "克利夫兰艺术博物馆 Open Access（CC0 1.0）",
+      "source_url": "https://clevelandart.org/art/1944.184.1",
+      "collected_at": "2026-12-28T05:50:13+00:00",
+      "char_count": 1130,
+      "content_sha256": "81e7ea7d34cafa9cd8582d50e8b17bcde1194633c98e9ed2d87ed632221777bc",
+      "license": "CC0 1.0 Universal (Cleveland Museum of Art Open Access)"
+    },
+    {
+      "doc_id": "cleveland-1944.184.2",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "doc_type": "history",
+      "title": "[克利夫兰馆藏] Bottle-shaped Vase",
+      "source": "克利夫兰艺术博物馆 Open Access（CC0 1.0）",
+      "source_url": "https://clevelandart.org/art/1944.184.2",
+      "collected_at": "2026-12-28T05:50:13+00:00",
+      "char_count": 1140,
+      "content_sha256": "6b6e44f60ca2ff4c48f6768e3b50586e6debae2c4073d2913c4002a930e1f102",
+      "license": "CC0 1.0 Universal (Cleveland Museum of Art Open Access)"
+    },
+    {
+      "doc_id": "cleveland-1964.204",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "doc_type": "history",
+      "title": "[克利夫兰馆藏] Pair of Bowls with Peony Sprays on Diaper Ground (exterior); Chrysanthemum Sprays (interior)",
+      "source": "克利夫兰艺术博物馆 Open Access（CC0 1.0）",
+      "source_url": "https://clevelandart.org/art/1964.204",
+      "collected_at": "2026-12-28T05:50:13+00:00",
+      "char_count": 1219,
+      "content_sha256": "2a3163b9b58df89c6bec6df60d8c227d87fcd960a9fc299beacb07f262d43e4c",
+      "license": "CC0 1.0 Universal (Cleveland Museum of Art Open Access)"
+    },
+    {
+      "doc_id": "cleveland-1964.204.1",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "doc_type": "history",
+      "title": "[克利夫兰馆藏] Bowl with Peony Sprays on Diaper Ground (exterior); Chrysanthemum Sprays (interior)",
+      "source": "克利夫兰艺术博物馆 Open Access（CC0 1.0）",
+      "source_url": "https://clevelandart.org/art/1964.204.1",
+      "collected_at": "2026-12-28T05:50:13+00:00",
+      "char_count": 1205,
+      "content_sha256": "59dd50ff7e6bf923a8b48f2d6fc677022c8ae080d363b4419c229d62e0a946e1",
+      "license": "CC0 1.0 Universal (Cleveland Museum of Art Open Access)"
+    },
+    {
+      "doc_id": "cleveland-1964.204.2",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "doc_type": "history",
+      "title": "[克利夫兰馆藏] Bowl with Peony Sprays on Diaper Ground (exterior); Chrysanthemum Sprays (interior)",
+      "source": "克利夫兰艺术博物馆 Open Access（CC0 1.0）",
+      "source_url": "https://clevelandart.org/art/1964.204.2",
+      "collected_at": "2026-12-28T05:50:13+00:00",
+      "char_count": 1205,
+      "content_sha256": "71ae17f8256376ef5dcbb88405f6c4d7d8791077b24a4d2c8a61c61898509c24",
+      "license": "CC0 1.0 Universal (Cleveland Museum of Art Open Access)"
+    },
+    {
+      "doc_id": "cleveland-1964.206",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "doc_type": "history",
+      "title": "[克利夫兰馆藏] Pair of Miniature Vases with Birds and Chrysanthemums",
+      "source": "克利夫兰艺术博物馆 Open Access（CC0 1.0）",
+      "source_url": "https://clevelandart.org/art/1964.206",
+      "collected_at": "2026-12-28T05:50:13+00:00",
+      "char_count": 1327,
+      "content_sha256": "6502e94e8ee29ebda1f5b4ef16352f09639cb50b464838d3ad4f359cffbdcc99",
+      "license": "CC0 1.0 Universal (Cleveland Museum of Art Open Access)"
+    },
+    {
+      "doc_id": "cleveland-1964.206.1",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "doc_type": "history",
+      "title": "[克利夫兰馆藏] Miniature Vase with Birds and Chrysanthemums",
+      "source": "克利夫兰艺术博物馆 Open Access（CC0 1.0）",
+      "source_url": "https://clevelandart.org/art/1964.206.1",
+      "collected_at": "2026-12-28T05:50:13+00:00",
+      "char_count": 1315,
+      "content_sha256": "e3d89c0e3d3e8db9da559287d6e3de2206fcc4edbd3c3bb4f8f4f7f038c9272e",
+      "license": "CC0 1.0 Universal (Cleveland Museum of Art Open Access)"
+    },
+    {
+      "doc_id": "cleveland-1964.206.2",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "doc_type": "history",
+      "title": "[克利夫兰馆藏] Miniature Vase with Birds and Chrysanthemums",
+      "source": "克利夫兰艺术博物馆 Open Access（CC0 1.0）",
+      "source_url": "https://clevelandart.org/art/1964.206.2",
+      "collected_at": "2026-12-28T05:50:13+00:00",
+      "char_count": 1310,
+      "content_sha256": "4f0ca84c1dbdd143856d8be62cae6c5cc9058e22281c00c98da73569c416b1cc",
+      "license": "CC0 1.0 Universal (Cleveland Museum of Art Open Access)"
+    },
+    {
+      "doc_id": "cleveland-1989.309",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "doc_type": "history",
+      "title": "[克利夫兰馆藏] Square Covered Box with Hundred Antiquities",
+      "source": "克利夫兰艺术博物馆 Open Access（CC0 1.0）",
+      "source_url": "https://clevelandart.org/art/1989.309",
+      "collected_at": "2026-12-28T05:50:13+00:00",
+      "char_count": 1125,
+      "content_sha256": "58e92d27467a2e6e6e7eef66b521a6c0598358796c8f0f09f2c20451e091c26b",
+      "license": "CC0 1.0 Universal (Cleveland Museum of Art Open Access)"
+    },
+    {
+      "doc_id": "cleveland-1989.309.a",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "doc_type": "history",
+      "title": "[克利夫兰馆藏] Square Covered Box with Hundred Antiquities",
+      "source": "克利夫兰艺术博物馆 Open Access（CC0 1.0）",
+      "source_url": "https://clevelandart.org/art/1989.309.a",
+      "collected_at": "2026-12-28T05:50:13+00:00",
+      "char_count": 1150,
+      "content_sha256": "06bcede3bbc427c54246b7d1f692743e3e0dfe4cefeb50376c5d30acdae36538",
+      "license": "CC0 1.0 Universal (Cleveland Museum of Art Open Access)"
+    },
+    {
+      "doc_id": "cleveland-1989.309.b",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "doc_type": "history",
+      "title": "[克利夫兰馆藏] Square Covered Box with Hundred Antiquities (lid)",
+      "source": "克利夫兰艺术博物馆 Open Access（CC0 1.0）",
+      "source_url": "https://clevelandart.org/art/1989.309.b",
+      "collected_at": "2026-12-28T05:50:13+00:00",
+      "char_count": 1085,
+      "content_sha256": "c584c23d751ebf26f0caa064490b2ba7da813f8c3b08f5b0d6e996761e0e9b43",
+      "license": "CC0 1.0 Universal (Cleveland Museum of Art Open Access)"
+    },
+    {
+      "doc_id": "cleveland-2021.146",
+      "craft_type": "ceramic",
+      "sub_type": "famille_rose",
+      "doc_type": "history",
+      "title": "[克利夫兰馆藏] Fishermen Plate",
+      "source": "克利夫兰艺术博物馆 Open Access（CC0 1.0）",
+      "source_url": "https://clevelandart.org/art/2021.146",
+      "collected_at": "2026-12-28T05:50:13+00:00",
+      "char_count": 1081,
+      "content_sha256": "807938553aa3d21fb9456d15d4891cf58668e40b85828ad33ef32a2226d47964",
+      "license": "CC0 1.0 Universal (Cleveland Museum of Art Open Access)"
+    },
+    {
+      "doc_id": "kb-su_xiu-29e01fb407",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "doc_type": "history",
+      "title": "苏绣 - 中国非物质文化遗产网",
+      "source": "中国非物质文化遗产网（公开网页）",
+      "source_url": "https://www.ihchina.cn/project_details/13978/",
+      "collected_at": "2026-12-28T05:50:13+00:00",
+      "char_count": 1016,
+      "content_sha256": "fe793dc47fcd20ae6829fa2343a7cb079a28a87e14260f6ebc93a6fa3cea27bc",
+      "license": "公开网页文章，仅用于课程实验内部知识库检索与学习，不对外分发；版权归原作者及原发布平台"
+    },
+    {
+      "doc_id": "kb-su_xiu-037ca62991",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "doc_type": "history",
+      "title": "苏绣（无锡精微绣）",
+      "source": "中国非物质文化遗产网（公开网页）",
+      "source_url": "https://www.ihchina.cn/project_details/13979",
+      "collected_at": "2026-12-28T05:50:14+00:00",
+      "char_count": 933,
+      "content_sha256": "c60a121b3fbcd8ece89543e3bd78486bf249fbb7ef2cb3551fdc87c146d6ba8a",
+      "license": "公开网页文章，仅用于课程实验内部知识库检索与学习，不对外分发；版权归原作者及原发布平台"
+    },
+    {
+      "doc_id": "kb-su_xiu-9962533d6b",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "doc_type": "history",
+      "title": "苏绣（常州乱针绣）",
+      "source": "中国非物质文化遗产网（公开网页）",
+      "source_url": "https://www.ihchina.cn/project_details/23716/",
+      "collected_at": "2026-12-28T05:50:15+00:00",
+      "char_count": 1066,
+      "content_sha256": "a383ca066b20e86258f983e2a392757cc65d5cf40aedae0b9ca97c5bdb049aa8",
+      "license": "公开网页文章，仅用于课程实验内部知识库检索与学习，不对外分发；版权归原作者及原发布平台"
+    },
+    {
+      "doc_id": "kb-su_xiu-e1f3185efa",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "doc_type": "history",
+      "title": "中国非物质文化遗产——苏绣",
+      "source": "搜狐号公开文章（公开网页）",
+      "source_url": "https://www.sohu.com/a/433593553_660552",
+      "collected_at": "2026-12-28T05:50:16+00:00",
+      "char_count": 2151,
+      "content_sha256": "10fb95a2b2783e9c05cff923b0fd249614635cf7fbe00127b868db785191b82a",
+      "license": "公开网页文章，仅用于课程实验内部知识库检索与学习，不对外分发；版权归原作者及原发布平台"
+    },
+    {
+      "doc_id": "kb-su_xiu-cd759a7afa",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "doc_type": "history",
+      "title": "文化之旅 | 苏绣的发展及其历史",
+      "source": "搜狐号公开文章（公开网页）",
+      "source_url": "https://www.sohu.com/a/130700523_618259",
+      "collected_at": "2026-12-28T05:50:16+00:00",
+      "char_count": 1891,
+      "content_sha256": "ced1899b9c79a5f27b5a78651fa46b692a28d4d0678aae6dba0ce230536f0c59",
+      "license": "公开网页文章，仅用于课程实验内部知识库检索与学习，不对外分发；版权归原作者及原发布平台"
+    },
+    {
+      "doc_id": "kb-su_xiu-3ceff62e01",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "doc_type": "history",
+      "title": "苏绣历史沿革和工艺",
+      "source": "搜狐历史公开文章（公开网页）",
+      "source_url": "https://history.sohu.com/a/822785495_121119385",
+      "collected_at": "2026-12-28T05:50:17+00:00",
+      "char_count": 6374,
+      "content_sha256": "42223016dad333d68f1252d59ab228ec8615a930c00f17dd498dc7cb58bb39ea",
+      "license": "公开网页文章，仅用于课程实验内部知识库检索与学习，不对外分发；版权归原作者及原发布平台"
+    },
+    {
+      "doc_id": "kb-su_xiu-c1b1744062",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "doc_type": "history",
+      "title": "苏绣的发展历史，历经两千余年",
+      "source": "收藏快讯（公开网页）",
+      "source_url": "https://www.sctx.com/sckx/36510.html",
+      "collected_at": "2026-12-28T05:50:17+00:00",
+      "char_count": 825,
+      "content_sha256": "5bb862ad37f9501d64580780c84bdd661fbb4a10b41a01bad931c0344001d0a1",
+      "license": "公开网页文章，仅用于课程实验内部知识库检索与学习，不对外分发；版权归原作者及原发布平台"
+    },
+    {
+      "doc_id": "kb-su_xiu-385c78d0ac",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "doc_type": "history",
+      "title": "苏绣的特点是什么：针法精细、色彩雅致",
+      "source": "中华工艺美术网（公开网页）",
+      "source_url": "https://www.zhyw.net/a/wenrenzatan/2020/12/31/178707.html",
+      "collected_at": "2026-12-28T05:50:42+00:00",
+      "char_count": 2145,
+      "content_sha256": "ff1c911b596bf3f8e80678d329993509e251608b6adcfabc7acc7d17963b2b4d",
+      "license": "公开网页文章，仅用于课程实验内部知识库检索与学习，不对外分发；版权归原作者及原发布平台"
+    },
+    {
+      "doc_id": "kb-su_xiu-17b77e2152",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "doc_type": "history",
+      "title": "苏绣 针法 介绍",
+      "source": "刺绣行业知识站（公开网页）",
+      "source_url": "https://www.6xiu.com/e/wap/show.php?bclassid=208&cid=15&classid=15&cpage=0&id=1310&style=0",
+      "collected_at": "2026-12-28T05:50:42+00:00",
+      "char_count": 7835,
+      "content_sha256": "8935cf5e50995c515a6ea28953d822a67818d5b6300bca8ff6b6e41885d00202",
+      "license": "公开网页文章，仅用于课程实验内部知识库检索与学习，不对外分发；版权归原作者及原发布平台"
+    },
+    {
+      "doc_id": "kb-su_xiu-8628a14090",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "doc_type": "case",
+      "title": "苏绣大师，作品一出，惊艳了无数人，真是颠覆认知，谁也没想到...",
+      "source": "网易公开文章（公开网页）",
+      "source_url": "https://www.163.com/dy/article/GO2CF1S20538PAUF.html",
+      "collected_at": "2026-12-28T05:50:43+00:00",
+      "char_count": 4441,
+      "content_sha256": "12ceeef37a2676f351fee7083d30fbf8f7db058c5e2abb54a00d4be751ec1499",
+      "license": "公开网页文章，仅用于课程实验内部知识库检索与学习，不对外分发；版权归原作者及原发布平台"
+    },
+    {
+      "doc_id": "kb-su_xiu-ca5655778b",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "doc_type": "history",
+      "title": "【古吴绣皇】大师来了 ---苏绣大师珍藏作品展",
+      "source": "搜狐号公开文章（公开网页）",
+      "source_url": "https://www.sohu.com/a/280684556_355231",
+      "collected_at": "2026-12-28T05:50:43+00:00",
+      "char_count": 1719,
+      "content_sha256": "ac639477b8d6cc69cff30a1d0f54891af308e685877519638b2518b6088311ee",
+      "license": "公开网页文章，仅用于课程实验内部知识库检索与学习，不对外分发；版权归原作者及原发布平台"
+    },
+    {
+      "doc_id": "kb-su_xiu-0f79d73fd3",
+      "craft_type": "embroidery",
+      "sub_type": "su_xiu",
+      "doc_type": "case",
+      "title": "苏州刺绣艺术节开幕，发布一批苏绣传承体验新场景",
+      "source": "央视网（公开网页）",
+      "source_url": "https://arts.cctv.com/2026/12/10/ARTIgp7fo5LDLtg1mO9maGMw261210.shtml",
+      "collected_at": "2026-12-28T05:50:43+00:00",
+      "char_count": 1766,
+      "content_sha256": "b65a9f083375a0841e7f7c9625e3718a96b650d08c310534dcd9560771c09a8d",
+      "license": "公开网页文章，仅用于课程实验内部知识库检索与学习，不对外分发；版权归原作者及原发布平台"
+    },
+    {
+      "doc_id": "kb-xiang_xiu-09153380f8",
+      "craft_type": "embroidery",
+      "sub_type": "xiang_xiu",
+      "doc_type": "history",
+      "title": "湘绣 - 中国非物质文化遗产网",
+      "source": "中国非物质文化遗产网（公开网页）",
+      "source_url": "https://www.ihchina.cn/project_details/13982.html",
+      "collected_at": "2026-12-28T05:50:44+00:00",
+      "char_count": 1523,
+      "content_sha256": "401bd14cc77fc8be903610909a1dded4c766e2e8ac6fc3bb932200068337a72c",
+      "license": "公开网页文章，仅用于课程实验内部知识库检索与学习，不对外分发；版权归原作者及原发布平台"
+    },
+    {
+      "doc_id": "kb-xiang_xiu-58ba529e86",
+      "craft_type": "embroidery",
+      "sub_type": "xiang_xiu",
+      "doc_type": "history",
+      "title": "中国四大名绣之湘绣欣赏，已被列入世界非物质文化遗产",
+      "source": "搜狐号公开文章（公开网页）",
+      "source_url": "https://www.sohu.com/a/228479457_100131711",
+      "collected_at": "2026-12-28T05:50:45+00:00",
+      "char_count": 923,
+      "content_sha256": "6e5d7d1549b391f36cb86e61eca5e938b39254a0373790137bd97bd9602870c7",
+      "license": "公开网页文章，仅用于课程实验内部知识库检索与学习，不对外分发；版权归原作者及原发布平台"
+    },
+    {
+      "doc_id": "kb-xiang_xiu-835750904c",
+      "craft_type": "embroidery",
+      "sub_type": "xiang_xiu",
+      "doc_type": "history",
+      "title": "品绣者湘绣：湘绣的历史和发展",
+      "source": "搜狐号公开文章（公开网页）",
+      "source_url": "https://www.sohu.com/a/292093034_100281390",
+      "collected_at": "2026-12-28T05:50:45+00:00",
+      "char_count": 1554,
+      "content_sha256": "745cd08c8078a253e530f9d9a3a944c3e5a37bb88e922f1305cf37ff12eed894",
+      "license": "公开网页文章，仅用于课程实验内部知识库检索与学习，不对外分发；版权归原作者及原发布平台"
+    },
+    {
+      "doc_id": "kb-xiang_xiu-27119f4d38",
+      "craft_type": "embroidery",
+      "sub_type": "xiang_xiu",
+      "doc_type": "case",
+      "title": "湖南湘绣博物馆十大宝藏 | 湘绣“鬅毛针”有多厉害？一根丝线里，藏着一只“猛虎下山”",
+      "source": "星辰在线（长沙新闻网）（公开网页）",
+      "source_url": "https://news.changsha.cn/xctt/html/110187/20260326/220586.shtml",
+      "collected_at": "2026-12-28T05:50:46+00:00",
+      "char_count": 1645,
+      "content_sha256": "23139d788d690fabb994943ef215607af9ab8b4ba7d8374882001ebd9f854286",
+      "license": "公开网页文章，仅用于课程实验内部知识库检索与学习，不对外分发；版权归原作者及原发布平台"
+    },
+    {
+      "doc_id": "kb-xiang_xiu-8b3069a72b",
+      "craft_type": "embroidery",
+      "sub_type": "xiang_xiu",
+      "doc_type": "case",
+      "title": "【四季的味道V】湘绣鬅毛针：针尖“绘”虎 彩线传神",
+      "source": "新浪财经（公开网页）",
+      "source_url": "https://cj.sina.com.cn/articles/view/2810373291/a782e4ab020029s6a",
+      "collected_at": "2026-12-28T05:50:46+00:00",
+      "char_count": 1183,
+      "content_sha256": "cd4f4bd2ec69ce6701c57890c3cb06711860b749165760f8ea2d5585f9593976",
+      "license": "公开网页文章，仅用于课程实验内部知识库检索与学习，不对外分发；版权归原作者及原发布平台"
+    },
+    {
+      "doc_id": "kb-xiang_xiu-f2931f5124",
+      "craft_type": "embroidery",
+      "sub_type": "xiang_xiu",
+      "doc_type": "technique",
+      "title": "湘绣以绣什么着名：绣狮绣虎更逼真",
+      "source": "搜狐号公开文章（公开网页）",
+      "source_url": "https://www.sohu.com/a/246141657_100131711",
+      "collected_at": "2026-12-28T05:50:47+00:00",
+      "char_count": 1205,
+      "content_sha256": "7d9be2f20ab7550f88a6f31b4f924763c4b5d9713012cb6d88137ace4ba317de",
+      "license": "公开网页文章，仅用于课程实验内部知识库检索与学习，不对外分发；版权归原作者及原发布平台"
+    },
+    {
+      "doc_id": "kb-xiang_xiu-ae123f59e5",
+      "craft_type": "embroidery",
+      "sub_type": "xiang_xiu",
+      "doc_type": "case",
+      "title": "惊艳！湘绣大师李艳作品《张家界》亮相央视非遗晚会",
+      "source": "星辰在线（长沙新闻网）（公开网页）",
+      "source_url": "https://news.changsha.cn/xctt/html/110187/20260225/218831.shtml",
+      "collected_at": "2026-12-28T05:50:48+00:00",
+      "char_count": 807,
+      "content_sha256": "96a913ca27fa127f2995fc8837f94eb1d88fbd4b434549eb6814ab2bcbce493c",
+      "license": "公开网页文章，仅用于课程实验内部知识库检索与学习，不对外分发；版权归原作者及原发布平台"
+    },
+    {
+      "doc_id": "kb-xiang_xiu-361f1f2caf",
+      "craft_type": "embroidery",
+      "sub_type": "xiang_xiu",
+      "doc_type": "case",
+      "title": "品绣者湘绣：湘绣大师刘爱云",
+      "source": "搜狐号公开文章（公开网页）",
+      "source_url": "https://www.sohu.com/a/308477196_100281390",
+      "collected_at": "2026-12-28T05:50:48+00:00",
+      "char_count": 860,
+      "content_sha256": "02e71edb00eeba7be2af6e2fa9e4c45d7faffcfbbb9ec1224739165a40357aea",
+      "license": "公开网页文章，仅用于课程实验内部知识库检索与学习，不对外分发；版权归原作者及原发布平台"
+    },
+    {
+      "doc_id": "kb-xiang_xiu-3ca077eba8",
+      "craft_type": "embroidery",
+      "sub_type": "xiang_xiu",
+      "doc_type": "history",
+      "title": "创新湘绣传承保护的新模式",
+      "source": "新湖南（公开网页）",
+      "source_url": "https://www.hunantoday.cn/news/xhn/202306/18223970.html",
+      "collected_at": "2026-12-28T05:50:49+00:00",
+      "char_count": 686,
+      "content_sha256": "61add0d84aedf723679cfb16dd84fbe6df6481dec0f9aa3bc402599c4871754c",
+      "license": "公开网页文章，仅用于课程实验内部知识库检索与学习，不对外分发；版权归原作者及原发布平台"
+    },
+    {
+      "doc_id": "kb-xiang_xiu-08f4972780",
+      "craft_type": "embroidery",
+      "sub_type": "xiang_xiu",
+      "doc_type": "history",
+      "title": "欧洲华媒代表探访“中国湘绣之乡” 一针一线感受湘绣传承与创新",
+      "source": "搜狐号公开文章（公开网页）",
+      "source_url": "https://www.sohu.com/a/1094467705_123753",
+      "collected_at": "2026-12-28T05:50:49+00:00",
+      "char_count": 911,
+      "content_sha256": "829d798d073f2593d593b93275e8a43fe942f817bb6a79e51fda043b9f18210f",
+      "license": "公开网页文章，仅用于课程实验内部知识库检索与学习，不对外分发；版权归原作者及原发布平台"
+    },
+    {
+      "doc_id": "kb-xiang_xiu-2b341cd8ed",
+      "craft_type": "embroidery",
+      "sub_type": "xiang_xiu",
+      "doc_type": "case",
+      "title": "沙坪——湘绣之乡",
+      "source": "美篇公开文章（公开网页）",
+      "source_url": "https://www.meipian.cn/2uxv9whl",
+      "collected_at": "2026-12-28T05:50:50+00:00",
+      "char_count": 2699,
+      "content_sha256": "db4f462ce058b11d7f9b636017705e30c87703bece10a5a5a5c9d08940201332",
+      "license": "公开网页文章，仅用于课程实验内部知识库检索与学习，不对外分发；版权归原作者及原发布平台"
+    }
+  ]
+}
