@@ -26,7 +26,7 @@ const filters = reactive({
   status: "",
   craftType: "",
   page: 1,
-  pageSize: 10,
+  pageSize: 12,
 });
 
 const isBuyer = computed(() => auth.user?.role === "buyer");
@@ -39,12 +39,20 @@ const pageDescription = computed(() =>
 
 const STATUS_OPTIONS = [
   { value: "", label: "全部状态" },
-  { value: "draft", label: "草稿" },
+  { value: "draft", label: "未分析" },
   { value: "analyzing", label: "分析中" },
   { value: "analyzed", label: "已分析" },
   { value: "matched", label: "已定价" },
   { value: "published", label: "已发布" },
   { value: "archived", label: "已下架" },
+];
+
+const QUICK_STATUS_TABS = [
+  { value: "", label: "全部作品" },
+  { value: "draft", label: "未分析" },
+  { value: "analyzing", label: "分析中" },
+  { value: "analyzed", label: "已分析" },
+  { value: "matched", label: "已定价" },
 ];
 
 async function loadWorks() {
@@ -82,6 +90,24 @@ function handleSearch() {
 function handlePageChange(page: number) {
   filters.page = page;
   void loadWorks();
+}
+
+function handleSizeChange(size: number) {
+  filters.pageSize = size;
+  filters.page = 1;
+  void loadWorks();
+}
+
+function handleStatusTab(status: string) {
+  if (filters.status === status) {
+    return;
+  }
+  filters.status = status;
+  handleSearch();
+}
+
+function workStatusLabel(status: string): string {
+  return status === "draft" ? "未分析" : getWorkStatusMeta(status).label;
 }
 
 function goUpload() {
@@ -204,6 +230,20 @@ onMounted(() => {
 
     <template v-else>
       <section class="card filter-card">
+        <div v-if="!isAdmin" class="status-tabs" role="tablist" aria-label="作品状态快捷筛选">
+          <button
+            v-for="tab in QUICK_STATUS_TABS"
+            :key="tab.value"
+            type="button"
+            class="status-tab"
+            :class="{ 'is-active': filters.status === tab.value }"
+            :aria-selected="filters.status === tab.value"
+            role="tab"
+            @click="handleStatusTab(tab.value)"
+          >
+            {{ tab.label }}
+          </button>
+        </div>
         <div class="filter-row">
           <el-input
             v-model="filters.keyword"
@@ -212,10 +252,10 @@ onMounted(() => {
             style="width: 240px"
             @keyup.enter="handleSearch"
           />
-          <el-select v-model="filters.status" style="width: 140px" placeholder="作品状态">
+          <el-select v-model="filters.status" style="width: 140px" placeholder="作品状态" @change="handleSearch">
             <el-option v-for="item in STATUS_OPTIONS" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>
-          <el-select v-model="filters.craftType" style="width: 140px" placeholder="工艺类型">
+          <el-select v-model="filters.craftType" style="width: 140px" placeholder="工艺类型" @change="handleSearch">
             <el-option label="全部工艺" value="" />
             <el-option v-for="item in CRAFT_TYPE_OPTIONS" :key="item.value" :label="item.label" :value="item.value" />
           </el-select>
@@ -312,7 +352,7 @@ onMounted(() => {
               <div class="work-foot">
                 <div class="work-foot-left">
                   <el-tag :type="getWorkStatusMeta(row.status).tagType" size="small">
-                    {{ getWorkStatusMeta(row.status).label }}
+                    {{ workStatusLabel(row.status) }}
                   </el-tag>
                   <span class="work-updated tabular-nums">{{ formatDateTime(row.updated_at) }}</span>
                 </div>
@@ -374,12 +414,15 @@ onMounted(() => {
           </div>
         </div>
 
-        <div class="pagination-row">
+        <div v-if="total > 0" class="pagination-row">
           <el-pagination
             v-model:current-page="filters.page"
             :page-size="filters.pageSize"
+            :page-sizes="[12, 24, 36]"
             :total="total"
-            layout="total, prev, pager, next"
+            background
+            layout="total, sizes, prev, pager, next, jumper"
+            @size-change="handleSizeChange"
             @current-change="handlePageChange"
           />
         </div>
@@ -461,6 +504,41 @@ onMounted(() => {
 
 .filter-card {
   padding: 14px 16px;
+}
+
+.status-tabs {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-bottom: 12px;
+  padding-bottom: 12px;
+  border-bottom: 1px solid var(--hl-border);
+}
+
+.status-tab {
+  height: 30px;
+  padding: 0 14px;
+  color: var(--hl-muted);
+  background: transparent;
+  border: 1px solid var(--hl-border);
+  border-radius: 999px;
+  font-size: 12.5px;
+  cursor: pointer;
+  transition:
+    color 160ms ease,
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+
+.status-tab:hover {
+  color: var(--hl-primary);
+  border-color: var(--hl-primary);
+}
+
+.status-tab.is-active {
+  color: #fff;
+  background: var(--hl-primary);
+  border-color: var(--hl-primary);
 }
 
 .filter-row {
@@ -693,7 +771,9 @@ onMounted(() => {
 
 .pagination-row {
   display: flex;
-  justify-content: flex-end;
-  margin-top: 18px;
+  flex-wrap: wrap;
+  justify-content: center;
+  margin-top: 20px;
+  padding: 12px 0 4px;
 }
 </style>
