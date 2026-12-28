@@ -7,6 +7,7 @@ import { worksApi } from "../api/works";
 import type { AnalysisResult, AnalysisSuggestion, AnalysisSuggestionReference, WorkDetail } from "../api/types";
 import { ElMessage } from "element-plus";
 
+import AiEvidencePanel from "../components/ai-evidence-panel.vue";
 import GradCamViewer from "../components/gradcam-viewer.vue";
 import KnowledgeDocDrawer from "../components/knowledge-doc-drawer.vue";
 import VlRadarChart from "../components/vl-radar-chart.vue";
@@ -34,6 +35,8 @@ const workLoading = ref(false);
 const resultLoading = ref(false);
 const errorMessage = ref("");
 const confirmedSubType = ref("");
+const highlightedCitationKey = ref("");
+let citationHighlightTimer: ReturnType<typeof setTimeout> | null = null;
 let initializeSeq = 0;
 let resultRequestSeq = 0;
 let trackedTaskId: number | null = null;
@@ -208,6 +211,27 @@ function retryTask() {
     return;
   }
   void initialize();
+}
+
+function scrollToEvidencePanel(): void {
+  if (typeof document === "undefined") {
+    return;
+  }
+  const target = document.getElementById("evidence-panel-anchor");
+  if (target && typeof target.scrollIntoView === "function") {
+    target.scrollIntoView({ behavior: "smooth", block: "start" });
+  }
+}
+
+function handleEvidenceCitationFocus(key: string): void {
+  highlightedCitationKey.value = key;
+  if (citationHighlightTimer !== null) {
+    clearTimeout(citationHighlightTimer);
+  }
+  citationHighlightTimer = setTimeout(() => {
+    highlightedCitationKey.value = "";
+    citationHighlightTimer = null;
+  }, 2200);
 }
 
 interface ModelVersionEntry {
@@ -398,6 +422,10 @@ watch(
 
 onBeforeUnmount(() => {
   tokenMetricsSeq += 1;
+  if (citationHighlightTimer !== null) {
+    clearTimeout(citationHighlightTimer);
+    citationHighlightTimer = null;
+  }
 });
 
 function asReferenceObject(reference: AnalysisSuggestion["reference"]): AnalysisSuggestionReference | null {
@@ -472,6 +500,19 @@ function hasReferenceContent(reference: AnalysisSuggestion["reference"]): boolea
   );
 }
 
+function citationAnchorKey(reference: AnalysisSuggestion["reference"]): string {
+  const chunkId = referenceChunkId(reference);
+  if (chunkId !== null) {
+    return `chunk-${chunkId}`;
+  }
+  const docId = referenceDocId(reference);
+  if (docId !== null) {
+    return `doc-${docId}`;
+  }
+  const title = referenceTitle(reference);
+  return title ? `title-${title}` : "";
+}
+
 const referenceOverview = computed(() => {
   const items = result.value?.suggestions ?? [];
   const valid = items.filter((item) => hasReferenceContent(item.reference));
@@ -535,6 +576,15 @@ onMounted(() => {
         </p>
       </div>
       <div class="flex-row">
+        <a
+          v-if="result"
+          href="#evidence-panel-anchor"
+          class="evidence-jump-link"
+          data-testid="evidence-jump-link"
+          @click.prevent="scrollToEvidencePanel"
+        >
+          三证依据
+        </a>
         <el-button
           v-if="result && work && ['analyzed', 'matched', 'published', 'archived'].includes(work.status)"
           type="primary"
@@ -592,6 +642,16 @@ onMounted(() => {
     </section>
 
     <template v-if="result">
+      <AiEvidencePanel
+        :result="result"
+        :work="work"
+        :original-image-url="originalImageUrl"
+        :heatmap-url="heatmapUrl"
+        :degraded-reasons="taskState.degradedReason ? [taskState.degradedReason] : []"
+        :vl-degraded="vlDegraded"
+        @focus-citation="handleEvidenceCitationFocus"
+      />
+
       <section class="card">
         <div class="flex-between">
           <div>
@@ -788,7 +848,7 @@ onMounted(() => {
         </div>
       </section>
 
-      <div class="grid-2 mt-16 analysis-media-grid">
+      <div id="report-media-anchor" class="grid-2 mt-16 analysis-media-grid">
         <section class="card media-panel-card">
           <h2 class="card-title">主图与 Grad-CAM</h2>
           <p class="card-subtitle gradcam-source-note">
@@ -836,7 +896,16 @@ onMounted(() => {
         <h2 class="card-title">LLM 文本生成与文献参考建议</h2>
         <p class="card-subtitle suggestion-source-note">来源：大语言模型（LLM）结合知识库文献检索生成的改进建议</p>
         <div v-if="result.suggestions?.length" class="suggestion-list">
-          <article v-for="(item, index) in result.suggestions" :key="index" class="suggestion-item">
+          <article
+            v-for="(item, index) in result.suggestions"
+            :key="index"
+            class="suggestion-item"
+            :class="{
+              'is-evidence-highlighted':
+                highlightedCitationKey && highlightedCitationKey === citationAnchorKey(item.reference),
+            }"
+            :data-citation-key="citationAnchorKey(item.reference) || undefined"
+          >
             <div class="flex-between">
               <strong>{{ item.title || "改进建议" }}</strong>
               <el-tag :type="getSuggestionPriorityMeta(item.priority).tagType" size="small">
@@ -1092,6 +1161,20 @@ onMounted(() => {
   border: 0;
   border-top: 1px solid var(--hl-border);
   border-radius: 0;
+  scroll-margin-top: 96px;
+  transition:
+    background-color 220ms ease,
+    box-shadow 220ms ease;
+}
+
+.suggestion-item.is-evidence-highlighted {
+  background: var(--hl-primary-soft);
+  box-shadow: inset 3px 0 0 var(--hl-vermilion);
+  border-radius: 6px;
+}
+
+.analysis-media-grid {
+  scroll-margin-top: 96px;
 }
 
 .suggestion-item:first-child {
@@ -1325,5 +1408,29 @@ onMounted(() => {
   margin: 0;
   color: var(--hl-muted-strong);
   font-size: 12px;
+}
+
+.evidence-jump-link {
+  display: inline-flex;
+  height: 32px;
+  align-items: center;
+  padding: 0 12px;
+  color: var(--hl-primary);
+  background: var(--hl-paper-soft);
+  border: 1px solid var(--hl-border);
+  border-radius: 8px;
+  font-size: 12.5px;
+  font-weight: 600;
+  text-decoration: none;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+
+.evidence-jump-link:hover,
+.evidence-jump-link:focus-visible {
+  background: var(--hl-primary-soft);
+  border-color: var(--hl-primary);
+  outline: none;
 }
 </style>

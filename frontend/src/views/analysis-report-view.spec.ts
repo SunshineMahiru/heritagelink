@@ -1,6 +1,6 @@
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { ElAlert, ElButton, ElOption, ElSelect, ElTag } from "element-plus";
-import { h } from "vue";
+import { h, nextTick } from "vue";
 import { createMemoryHistory, createRouter, type RouteRecordRaw, type Router } from "vue-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
@@ -536,5 +536,34 @@ describe("analysis-report-view", () => {
 
     expect(vi.mocked(worksApi.getWork).mock.calls.length).toBeGreaterThan(getWorkCallsBeforeRetry);
     expect(wrapper.text()).toContain("青花山水纹梅瓶");
+  });
+
+  it("mounts the evidence panel with anchor links and highlights the matching citation card", async () => {
+    vi.mocked(worksApi.getAnalysisTask).mockResolvedValue(makeTask());
+    vi.mocked(agentApi.getSession).mockResolvedValue(makeAgentSession());
+
+    const wrapper = await mountReport();
+    const panel = wrapper.find('[data-testid="ai-evidence-panel"]');
+    expect(panel.exists()).toBe(true);
+    expect(panel.attributes("id")).toBe("evidence-panel-anchor");
+    expect(wrapper.find('[data-testid="evidence-jump-link"]').attributes("href")).toBe("#evidence-panel-anchor");
+    expect(wrapper.find('[data-testid="evidence-jump-link"]').text()).toBe("三证依据");
+    expect(wrapper.find("#report-media-anchor").exists()).toBe(true);
+
+    const suggestionItem = wrapper.find('.suggestion-item[data-citation-key="chunk-17"]');
+    expect(suggestionItem.exists()).toBe(true);
+    expect(panel.text()).toContain("青花瓷烧制规范");
+    expect(panel.text()).toContain("知识条目编号：101");
+    expect(panel.text()).toContain("分块编号：17");
+
+    const scrollSpy = vi.fn();
+    suggestionItem.element.scrollIntoView = scrollSpy;
+    const jumpButton = panel.find('[data-testid="evidence-citation-jump"]');
+    expect(jumpButton.exists()).toBe(true);
+    await jumpButton.trigger("click");
+    await nextTick();
+
+    expect(scrollSpy).toHaveBeenCalledWith({ behavior: "smooth", block: "center" });
+    expect(suggestionItem.classes()).toContain("is-evidence-highlighted");
   });
 });
