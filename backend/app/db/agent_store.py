@@ -6,6 +6,7 @@
 
 from __future__ import annotations
 
+import decimal
 import json
 from collections.abc import Mapping
 from datetime import datetime
@@ -334,6 +335,52 @@ class SqlAlchemyAgentStore:
         async with self._database.session_factory() as session:
             row = (await session.execute(query, {"work_id": work_id})).mappings().one_or_none()
         return _session_from_row(row) if row else None
+
+    async def get_user_preferences(self, user_id: int) -> dict[str, Any] | None:
+        """聚合当前用户最近文案语气、定价成本与作品品类作为只读跨会话偏好（不跨用户）。"""
+
+        query = text("""
+            SELECT
+              (SELECT cd.tone FROM copy_drafts cd
+                 JOIN works w ON w.id = cd.work_id
+                 JOIN inheritor_profiles ip ON ip.id = w.inheritor_id
+                WHERE ip.user_id = :user_id AND cd.tone IS NOT NULL
+                ORDER BY cd.created_at DESC, cd.id DESC LIMIT 1) AS copy_tone,
+              (SELECT ps.material_cost FROM pricing_suggestions ps
+                WHERE ps.requested_by = :user_id
+                ORDER BY ps.created_at DESC, ps.id DESC LIMIT 1) AS material_cost,
+              (SELECT ps.hours_spent FROM pricing_suggestions ps
+                WHERE ps.requested_by = :user_id
+                ORDER BY ps.created_at DESC, ps.id DESC LIMIT 1) AS hours_spent,
+              (SELECT ps.hourly_rate FROM pricing_suggestions ps
+                WHERE ps.requested_by = :user_id
+                ORDER BY ps.created_at DESC, ps.id DESC LIMIT 1) AS hourly_rate,
+              (SELECT w.craft_type FROM works w
+                 JOIN inheritor_profiles ip ON ip.id = w.inheritor_id
+                WHERE ip.user_id = :user_id AND w.deleted_at IS NULL
+                ORDER BY w.created_at DESC, w.id DESC LIMIT 1) AS craft_type,
+              (SELECT w.sub_type FROM works w
+                 JOIN inheritor_profiles ip ON ip.id = w.inheritor_id
+                WHERE ip.user_id = :user_id AND w.deleted_at IS NULL
+                ORDER BY w.created_at DESC, w.id DESC LIMIT 1) AS sub_type,
+              (SELECT w.style_tags FROM works w
+                 JOIN inheritor_profiles ip ON ip.id = w.inheritor_id
+                WHERE ip.user_id = :user_id AND w.deleted_at IS NULL
+                ORDER BY w.created_at DESC, w.id DESC LIMIT 1) AS style_tags
+            """)
+        async with self._database.session_factory() as session:
+            row = (await session.execute(query, {"user_id": user_id})).mappings().one_or_none()
+        if row is None:
+            return None
+        preferences: dict[str, Any] = {}
+        for key in ("copy_tone", "material_cost", "hours_spent", "hourly_rate", "craft_type", "sub_type"):
+            value = row.get(key)
+            if value is not None:
+                preferences[key] = format(value, "f") if isinstance(value, decimal.Decimal) else value
+        style_tags = row.get("style_tags")
+        if style_tags:
+            preferences["style_tags"] = [str(item) for item in style_tags]
+        return preferences or None
 
     # ------------------------------------------------------------------ 会话
     async def create_session(

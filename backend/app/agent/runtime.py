@@ -122,6 +122,7 @@ class AgentRuntime:
         clock: Callable[[], datetime] | None = None,
         retry_backoff_seconds: float = 0.0,
         task_store: Any | None = None,
+        preference_memory_enabled: bool = True,
     ) -> None:
         self._store = store
         self._registry = registry
@@ -132,6 +133,7 @@ class AgentRuntime:
         self._clock = clock or (lambda: datetime.now(UTC))
         self._retry_backoff = retry_backoff_seconds
         self._task_store = task_store
+        self._preference_memory_enabled = bool(preference_memory_enabled)
 
     # ------------------------------------------------------------------ 入口
     async def run(self, session_id: int, *, input_data: dict[str, Any] | None = None) -> dict[str, Any] | None:
@@ -1296,6 +1298,48 @@ class AgentRuntime:
 
     # ------------------------------------------------------------------ 通用对话
     @staticmethod
+    def _format_preferences(preferences: dict[str, Any]) -> str:
+        """把聚合偏好格式化为可解释的短提示；空字典返回空串，不向提示词注入空段落。"""
+
+        parts: list[str] = []
+        tone = preferences.get("copy_tone")
+        if tone:
+            parts.append(f"常用文案语气={tone}")
+        if preferences.get("material_cost") is not None:
+            parts.append(f"最近定价材料成本=¥{preferences['material_cost']}")
+        if preferences.get("hours_spent") is not None:
+            parts.append(f"最近定价工时={preferences['hours_spent']}小时")
+        if preferences.get("hourly_rate") is not None:
+            parts.append(f"最近小时费率=¥{preferences['hourly_rate']}")
+        craft = preferences.get("craft_type")
+        sub_type = preferences.get("sub_type")
+        if craft:
+            parts.append(f"近期作品品类={craft}{('/' + str(sub_type)) if sub_type else ''}")
+        style_tags = preferences.get("style_tags")
+        if isinstance(style_tags, list) and style_tags:
+            parts.append(f"近期风格标签={'、'.join(str(item) for item in style_tags[:5])}")
+        if not parts:
+            return ""
+        return (
+            "以下是当前用户本人的历史偏好（来自其最近文案、定价与作品记录，仅本人可见，可关闭；"
+            "仅作参考，本轮用户明确要求时以本轮为准）：" + "；".join(parts) + "。"
+        )
+
+    async def _load_preference_memory(self, user_id: int) -> str:
+        if not self._preference_memory_enabled:
+            return ""
+        getter = getattr(self._store, "get_user_preferences", None)
+        if not callable(getter):
+            return ""
+        try:
+            preferences = await getter(user_id)
+        except Exception:  # noqa: BLE001 - 偏好读取失败不阻断对话
+            return ""
+        if not isinstance(preferences, dict):
+            return ""
+        return self._format_preferences(preferences)
+
+    @staticmethod
     def _chat_plan(message: str) -> dict[str, Any]:
         """显式规划路由：意图判断 → 工具清单 + 本轮取证指令（纯确定性、可单测）。"""
 
@@ -1392,6 +1436,9 @@ class AgentRuntime:
         prompt = get_prompt("chat")
         plan = self._chat_plan(message)
         system_content = prompt.content + "\n\n## 本轮规划路由\n" + plan["directive"]
+        preference_note = await self._load_preference_memory(session.user_id)
+        if preference_note:
+            system_content += "\n\n## 用户历史偏好\n" + preference_note
         if isinstance(session.work_id, int):
             system_content += (
                 f"\n当前会话已绑定作品 work_id={session.work_id}，涉及作品详情、定价或匹配工具时默认使用该 work_id。"

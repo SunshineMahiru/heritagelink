@@ -53,6 +53,10 @@ class Settings(BaseSettings):
     llm_user_daily_cost_limit: str = "1.00"
     llm_global_daily_cost_limit: str = "100.00"
 
+    # 跨会话偏好记忆（90+）：从本人最近文案/定价/作品记录聚合只读偏好注入通用对话；
+    # 仅当前用户可见，设为 false 可整体关闭。
+    agent_preference_memory_enabled: bool = True
+
     # 模型推理服务（P3-26）：Worker/智能体调用内部推理服务，只返回结构化预测。
     inference_base_url: str | None = None
     inference_timeout_seconds: float = 25.0
