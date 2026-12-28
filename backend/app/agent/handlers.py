@@ -322,26 +322,43 @@ class AgentToolHandlers:
         images = await self._works.images_for_work(work.id)
         if not images:
             raise ToolError("INVALID_IMAGE", "作品缺少有效图片，请上传后重新提交")
-        signed_images: list[dict[str, Any]] = []
-        for image in images:
-            url = image.original_url
-            if self._url_signer is not None and url.startswith("/api/v1/files/"):
-                url = self._url_signer(url) or url
-            signed_images.append(
-                {
-                    "image_id": image.id,
-                    "url": url,
-                    "is_primary": bool(image.is_primary),
-                    "sha256": image.sha256,
-                }
-            )
+
+        def _sign_images() -> list[dict[str, Any]]:
+            signed: list[dict[str, Any]] = []
+            for image in images:
+                url = image.original_url
+                if self._url_signer is not None and url.startswith("/api/v1/files/"):
+                    url = self._url_signer(url) or url
+                signed.append(
+                    {
+                        "image_id": image.id,
+                        "url": url,
+                        "is_primary": bool(image.is_primary),
+                        "sha256": image.sha256,
+                    }
+                )
+            return signed
+
+        signed_images = _sign_images()
         vl_limit = int(arguments.get("vl_image_limit", 1))
         try:
             prediction = await self._inference.predict(
                 work_id=work.id, images=signed_images, vl_image_limit=max(1, min(vl_limit, len(signed_images)))
             )
         except InferenceError as exc:
-            raise ToolError(exc.code, exc.message, retryable=exc.retryable) from exc
+            if exc.code == "IMAGE_FETCH_FAILED" and self._url_signer is not None:
+                # 预签名 URL 可能过期：重新签发一次新地址再重试，仍失败才终止，避免无效盲重试。
+                signed_images = _sign_images()
+                try:
+                    prediction = await self._inference.predict(
+                        work_id=work.id,
+                        images=signed_images,
+                        vl_image_limit=max(1, min(vl_limit, len(signed_images))),
+                    )
+                except InferenceError as retry_exc:
+                    raise ToolError(retry_exc.code, retry_exc.message, retryable=retry_exc.retryable) from retry_exc
+            else:
+                raise ToolError(exc.code, exc.message, retryable=exc.retryable) from exc
         except Exception as exc:  # noqa: BLE001 - 推理调用异常按可重试服务不可用处理
             raise ToolError("MODEL_UNAVAILABLE", "模型推理服务暂不可用", retryable=True) from exc
 
@@ -442,7 +459,6 @@ class AgentToolHandlers:
             token_usage = context.usage.tokens
 
         return {
-            "analysis_id": 0,
             "analysis_version": prediction.analysis_version,
             "image_count": len(images),
             "craft_type": prediction.craft_type,
@@ -451,7 +467,6 @@ class AgentToolHandlers:
             "sub_confidence": prediction.sub_confidence,
             "style_tags": prediction.style_tags,
             "style_vector": prediction.style_vector,
-            "style_vector_ref": "work_analysis:pending" if prediction.style_vector else None,
             "style_embedding_model": prediction.style_embedding_model,
             "style_embedding_version": prediction.style_embedding_version,
             "style_description": style_description,
@@ -543,7 +558,7 @@ class AgentToolHandlers:
             return [], True
         knowledge = [
             {
-                "doc_id": item["doc_id"],
+                "doc_id": item.get("parent_doc_id") or item["doc_id"],
                 "chunk_id": item.get("chunk_id") or item["doc_id"],
                 "title": item["title"],
                 "snippet": item["snippet"],
@@ -560,7 +575,8 @@ class AgentToolHandlers:
         raw_items = parsed.get("suggestions")
         if not isinstance(raw_items, list) or not 1 <= len(raw_items) <= 5:
             raise LLMOutputInvalid("建议数量须为 1~5 条")
-        by_doc = {item["doc_id"]: item for item in knowledge}
+        # 引用池使用复合键 (parent_doc_id, chunk_id)：模型返回的父文档与分块必须同时命中同一检索条目。
+        by_ref = {(item["doc_id"], item["chunk_id"]): item for item in knowledge}
         validated: list[dict[str, Any]] = []
         for raw in raw_items:
             if not isinstance(raw, dict) or set(raw) != {"category", "priority", "title", "detail", "reference"}:
@@ -578,12 +594,21 @@ class AgentToolHandlers:
                 raise LLMOutputInvalid("建议标题长度须为 1~100 字符")
             if not isinstance(detail, str) or not 1 <= len(detail.strip()) <= 1000:
                 raise LLMOutputInvalid("建议内容长度须为 1~1000 字符")
-            if not isinstance(reference, dict) or "doc_id" not in reference:
+            if not isinstance(reference, dict) or "doc_id" not in reference or "chunk_id" not in reference:
                 raise LLMOutputInvalid("建议缺少知识库引用")
             doc_id = reference.get("doc_id")
-            if isinstance(doc_id, bool) or not isinstance(doc_id, int) or doc_id not in by_doc:
-                raise LLMOutputInvalid("建议引用不在检索结果中")
-            source = by_doc[doc_id]
+            chunk_id = reference.get("chunk_id")
+            if (
+                isinstance(doc_id, bool)
+                or not isinstance(doc_id, int)
+                or isinstance(chunk_id, bool)
+                or not isinstance(chunk_id, int)
+            ):
+                raise LLMOutputInvalid("建议引用字段类型不合法")
+            source = by_ref.get((doc_id, chunk_id))
+            if source is None:
+                # 父文档与分块跨文档错配或分块不在检索池中均视为无效引用，绝不静默覆盖模型字段。
+                raise LLMOutputInvalid("建议引用与检索结果不一致")
             validated.append(
                 {
                     "category": category.strip(),
@@ -592,7 +617,7 @@ class AgentToolHandlers:
                     "detail": detail.strip(),
                     "reference": {
                         "doc_id": doc_id,
-                        "chunk_id": source["chunk_id"],
+                        "chunk_id": chunk_id,
                         "title": source["title"],
                         "source": source.get("source") or "",
                     },
@@ -724,8 +749,19 @@ class AgentToolHandlers:
         price_range = response.get("price_range", {})
         hot_styles = response.get("hot_styles") or []
         data_source = [item.get("source_url") for item in response.get("sources", []) if item.get("source_url")]
+        sample_count = int(response.get("sample_count", 0) or 0)
+        demand_level = response.get("demand_level")
+        # 样本不足（<5 条）时趋势服务返回 demand_level=null，这里如实标记降级而不是伪造 unknown/False。
+        degraded = sample_count < 5 or demand_level is None
+        limitations: list[str] = []
+        if response.get("disclaimer"):
+            limitations.append(str(response["disclaimer"]))
+        if degraded:
+            limitations.append("当前筛选条件下市场样本不足，仅展示静态样本价格区间，不判断需求热度")
         return {
-            "trend_id": 0,
+            "trend_key": (
+                f"{arguments['craft_type']}:{arguments.get('sub_type') or '*'}:" f"{arguments.get('time_range', '6m')}"
+            ),
             "trend_summary": response["trend_summary"],
             "price_range": {
                 "min": _finite(price_range.get("min")),
@@ -737,27 +773,32 @@ class AgentToolHandlers:
             },
             "hot_styles": [item["code"] if isinstance(item, dict) else str(item) for item in hot_styles],
             "hot_style_samples": hot_styles,
-            "demand_level": response.get("demand_level") or "unknown",
-            "sample_count": response.get("sample_count", 0),
+            "demand_level": demand_level,
+            "sample_count": sample_count,
             "data_source": data_source,
             "time_range": response.get("time_range", arguments.get("time_range", "6m")),
             "as_of": response.get("data_deadline"),
             "data_deadline": response.get("data_deadline"),
             "disclaimer": response.get("disclaimer"),
-            "degraded": False,
-            "limitations": [response.get("disclaimer")] if response.get("disclaimer") else [],
+            "degraded": degraded,
+            "limitations": limitations,
         }
 
     # ------------------------------------------------------------------ 工具 5
     async def match_buyers(self, context: ToolContext, arguments: dict[str, Any]) -> dict[str, Any]:
         work = await self._owned_work(context, arguments["work_id"])
         limit = int(arguments.get("limit", 5))
+        computed: dict[str, Any] = {}
         try:
+            compute = getattr(self._market, "compute_and_save_matches", None)
+            if callable(compute):
+                computed = await compute(work.id)
             response = await self._market.list_matches(_principal(context), work_id=work.id, page=1, page_size=limit)
         except ApiError as exc:
             raise ToolError("MATCH_SERVICE_TIMEOUT", exc.message, retryable=exc.code == 50301) from exc
         matches = [
             {
+                "match_id": item.get("match_id"),
                 "buyer_id": item["buyer"]["buyer_id"],
                 "buyer_display_name": item["buyer"]["display_name"],
                 "buyer_type": item["buyer"]["buyer_type"],
@@ -780,23 +821,32 @@ class AgentToolHandlers:
             {
                 "channel_name": channel_names.get(buyer_type, "其他渠道"),
                 "channel_type": buyer_type,
-                "suitability": round(max(scores), 4),
+                # 渠道适配度取该类买家的平均匹配度，不再用单个最高分冒充整体适配度。
+                "suitability": round(sum(scores) / len(scores), 4),
                 "notes": f"匹配到 {len(scores)} 位该类买家",
             }
             for buyer_type, scores in grouped.items()
         ]
-        limitations = [] if matches else ["暂无匹配买家，仅保留空匹配结果"]
+        match_set_id = int(computed.get("match_set_id") or 0)
+        if match_set_id <= 0 and matches:
+            match_set_id = max(int(item.get("match_id") or 0) for item in matches)
+        limitations: list[str] = []
+        degraded = False
+        if not matches:
+            degraded = True
+            limitations.append("暂无启用买家档案或未生成有效匹配记录")
         analysis = await self._agent_data.get_work_analysis(work.id)
+        has_confirmed_price = work.price_min is not None and work.price_max is not None
         return {
-            "match_set_id": 0,
+            "match_set_id": match_set_id,
             "work_id": work.id,
             "matches": matches,
             "channels": channels,
             "input_versions": {
                 "analysis_version": analysis.analysis_version if analysis else None,
-                "pricing_version": None,
+                "pricing_version": "pricing-v1" if has_confirmed_price else None,
             },
-            "degraded": False,
+            "degraded": degraded,
             "limitations": limitations,
         }
 
@@ -824,26 +874,29 @@ class AgentToolHandlers:
         hours = Decimal(str(response["hours_spent"]))
         rate = Decimal(str(response["hourly_rate"]))
         cost_floor = material + hours * rate
-        return {
-            "pricing_id": response["pricing_id"],
-            "work_id": response["work_id"],
-            "pricing_version": "pricing-v1",
-            "formula_version": "pricing-v1",
-            "currency": response["currency"],
-            "input_snapshot": {
+        # 直接透传定价服务真实落库的 input_snapshot / cost_target / formula_version，不在工具层重拼。
+        snapshot = response.get("input_snapshot")
+        if not isinstance(snapshot, dict):
+            snapshot = {
                 "material_cost": response["material_cost"],
-                "hours_spent": float(hours),
+                "hours_spent": format(hours, "f"),
                 "hourly_rate": response["hourly_rate"],
                 "hourly_rate_source": "user" if arguments.get("hourly_rate") is not None else "platform_default",
                 "complexity_score": arguments.get("complexity_score"),
-                "market_median": None,
-                "market_trend_id": None,
-            },
+                "formula_version": response.get("formula_version", "pricing-v1"),
+            }
+        return {
+            "pricing_id": response["pricing_id"],
+            "work_id": response["work_id"],
+            "pricing_version": response.get("pricing_version") or response.get("formula_version") or "pricing-v1",
+            "formula_version": response.get("formula_version") or "pricing-v1",
+            "currency": response["currency"],
+            "input_snapshot": snapshot,
             "material_cost": response["material_cost"],
             "hours_spent": float(hours),
             "hourly_rate": response["hourly_rate"],
             "cost_floor": format(cost_floor.quantize(Decimal("0.01")), "f"),
-            "cost_target": None,
+            "cost_target": response.get("cost_target"),
             "suggested_min": response["suggested_min"],
             "suggested_max": response["suggested_max"],
             "suggested_price": response["suggested_price"],
@@ -1177,11 +1230,28 @@ class AgentToolHandlers:
                     "style_description": analysis.style_description,
                     "suggestion_count": len(analysis.suggestions),
                 }
-        if work.price_min is not None or work.price_max is not None:
+        confirmation_getter = getattr(self._agent_data, "get_latest_pricing_confirmation", None)
+        confirmation = await confirmation_getter(work.id) if callable(confirmation_getter) else None
+        if confirmation is not None:
+
+            def _field(name: str) -> Any:
+                if isinstance(confirmation, dict):
+                    return confirmation.get(name)
+                return getattr(confirmation, name, None)
+
+            price_min = _field("price_min")
+            price_max = _field("price_max")
+            confirmed_at = _field("confirmed_at")
             result["confirmed_pricing"] = {
+                "pricing_id": _field("pricing_id"),
+                "confirmation_id": (
+                    _field("id") if isinstance(confirmation, dict) else getattr(confirmation, "id", None)
+                ),
                 "pricing_version": "pricing-v1",
-                "suggested_price": float(work.price_min if work.price_min is not None else work.price_max),
-                "confirmed_at": format_time(work.updated_at),
+                "price_min": float(price_min) if price_min is not None else None,
+                "price_max": float(price_max) if price_max is not None else None,
+                "suggested_price": float(price_min) if price_min is not None else None,
+                "confirmed_at": format_time(confirmed_at) if confirmed_at is not None else None,
             }
         if arguments.get("include_copies"):
             drafts, _ = await self._publish_data.list_drafts(

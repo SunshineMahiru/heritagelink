@@ -14,11 +14,13 @@ from app.core.errors import ApiError
 from app.schemas.market import ConfirmPricingRequest, PricingRequest
 from app.services.market import (
     INSUFFICIENT_LIMITATION,
+    BuyerProfileRecord,
     MarketMatchRecord,
     MarketService,
     PricingConfirmationRecord,
     PricingSuggestionRecord,
     SeedRecord,
+    compute_match_score,
     summarize_samples,
 )
 from app.services.works import WorkRecord
@@ -74,10 +76,12 @@ class InMemoryMarketStore:
         self.has_analysis = has_analysis
         self.complexity = complexity
         self.matches: list[MarketMatchRecord] = []
+        self.buyers: list[BuyerProfileRecord] = []
         self.pricings: dict[int, PricingSuggestionRecord] = {}
         self.confirmations: dict[int, PricingConfirmationRecord] = {}
         self._next_pricing = 1
         self._next_confirmation = 1
+        self._next_match = 1
 
     async def seed_records(self, *, craft_type, sub_type, style_tag, since):
         result = [item for item in self.seeds if item.craft_type == craft_type]
@@ -107,6 +111,48 @@ class InMemoryMarketStore:
         items.sort(key=lambda item: (item.match_score, item.match_id), reverse=True)
         start = (page - 1) * page_size
         return items[start : start + page_size], len(items)
+
+    async def list_buyers(self):
+        return list(self.buyers)
+
+    async def upsert_matches(self, *, work_id, entries, algorithm_version, data_deadline):
+        ids: list[int] = []
+        for entry in entries:
+            existing = next((m for m in self.matches if m.work_id == work_id and m.buyer_id == entry["buyer_id"]), None)
+            buyer = next(b for b in self.buyers if b.buyer_id == entry["buyer_id"])
+            if existing is None:
+                record = MarketMatchRecord(
+                    match_id=self._next_match,
+                    work_id=work_id,
+                    buyer_id=buyer.buyer_id,
+                    display_name=buyer.company_name or f"买家{buyer.buyer_id}",
+                    buyer_type=buyer.buyer_type,
+                    company_name=buyer.company_name,
+                    interested_crafts=list(buyer.interested_crafts),
+                    match_score=Decimal(str(entry["match_score"])),
+                    match_reason=entry["match_reason"],
+                    status="pending",
+                    created_at=NOW,
+                    updated_at=NOW,
+                    data_deadline=data_deadline,
+                )
+                self._next_match += 1
+                self.matches.append(record)
+            else:
+                record = replace(
+                    existing,
+                    match_score=Decimal(str(entry["match_score"])),
+                    match_reason=entry["match_reason"],
+                    updated_at=NOW,
+                    data_deadline=data_deadline,
+                )
+                self.matches[self.matches.index(existing)] = record
+            ids.append(record.match_id)
+        return ids
+
+    async def latest_pricing_confirmation(self, work_id):
+        rows = [c for c in self.confirmations.values() if c.work_id == work_id]
+        return max(rows, key=lambda c: (c.confirmed_at, c.id)) if rows else None
 
     async def save_pricing(self, record):
         saved = replace(record, id=self._next_pricing, created_at=NOW)
@@ -327,54 +373,72 @@ def test_confirm_pricing_updates_work_and_rejects_wrong_status() -> None:
     asyncio.run(scenario())
 
 
-def test_matches_listing_ownership_and_pagination() -> None:
+def test_matches_generated_without_preinserted_rows() -> None:
     store = InMemoryMarketStore(seeds=_six_seeds())
-    store.matches = [
-        MarketMatchRecord(
-            match_id=2,
-            work_id=1,
+    store.buyers = [
+        BuyerProfileRecord(
             buyer_id=10,
-            display_name="收藏家甲",
             buyer_type="collector",
-            company_name=None,
+            company_name="收藏家甲",
             interested_crafts=["ceramic"],
-            match_score=Decimal("0.9000"),
-            match_reason="关注该工艺",
-            status="pending",
-            created_at=NOW,
-            updated_at=NOW,
-            data_deadline=date(2026, 12, 14),
+            budget_min=Decimal("100"),
+            budget_max=Decimal("1000"),
         ),
-        MarketMatchRecord(
-            match_id=1,
-            work_id=1,
+        BuyerProfileRecord(
             buyer_id=11,
-            display_name="品牌乙",
             buyer_type="brand",
-            company_name="青瓷研究所",
+            company_name="品牌乙",
             interested_crafts=["ceramic"],
-            match_score=Decimal("0.9000"),
-            match_reason="关注该工艺",
-            status="viewed",
-            created_at=NOW,
-            updated_at=NOW,
-            data_deadline=date(2026, 12, 14),
+            budget_min=Decimal("100"),
+            budget_max=Decimal("1000"),
         ),
     ]
+    assert store.matches == []
     service = MarketService(store, clock=lambda: NOW)
 
     async def scenario() -> None:
         page = await service.list_matches(_principal(), work_id=1)
         assert page["total"] == 2
-        assert [item["match_id"] for item in page["items"]] == [2, 1]
-        assert page["items"][0]["buyer"]["display_name"] == "收藏家甲"
-        assert "contact" not in page["items"][0]["buyer"]
+        assert all(item["match_id"] > 0 for item in page["items"])
+        assert all(0 < item["match_score"] <= 1 for item in page["items"])
+        assert len(store.matches) == 2
+        assert page["items"][0]["match_score"] >= page["items"][1]["match_score"]
+        # 重复调用幂等：不新增行数
+        again = await service.list_matches(_principal(), work_id=1)
+        assert again["total"] == 2 and len(store.matches) == 2
 
-        filtered = await service.list_matches(_principal(), work_id=1, status="viewed", min_score=Decimal("0.8"))
-        assert filtered["total"] == 1 and filtered["items"][0]["match_id"] == 1
+        filtered = await service.list_matches(_principal(), work_id=1, status="pending", min_score=Decimal("0.78"))
+        assert filtered["total"] == 2
+        high_only = await service.list_matches(_principal(), work_id=1, status="pending", min_score=Decimal("0.8"))
+        assert high_only["total"] == 1
 
         with pytest.raises(ApiError) as exc_info:
             await service.list_matches(_principal(user_id=9), work_id=1)
         assert exc_info.value.code == 40303
 
     asyncio.run(scenario())
+
+
+def test_compute_match_score_real_type_preference_and_budget() -> None:
+    score, reason = compute_match_score(
+        craft_type="ceramic",
+        interested_crafts=["ceramic"],
+        price_min=Decimal("300"),
+        price_max=Decimal("500"),
+        budget_min=Decimal("400"),
+        budget_max=Decimal("800"),
+        buyer_type="collector",
+    )
+    assert score == Decimal("1.00")
+    assert "买家类型" in reason
+    no_budget, reason2 = compute_match_score(
+        craft_type="ceramic",
+        interested_crafts=["ceramic"],
+        price_min=None,
+        price_max=None,
+        budget_min=Decimal("100"),
+        budget_max=Decimal("200"),
+        buyer_type="other",
+    )
+    assert no_budget == Decimal("0.74")
+    assert "预算项不计分" in reason2

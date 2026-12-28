@@ -312,6 +312,29 @@ class SqlAlchemyAgentStore:
             await session.commit()
         return _analysis_from_row(row)
 
+    async def get_latest_pricing_confirmation(self, work_id: int) -> dict[str, Any] | None:
+        query = text(
+            "SELECT id, pricing_id, work_id, price_min, price_max, currency, note, confirmed_by, confirmed_at "
+            "FROM pricing_confirmations WHERE work_id = :work_id ORDER BY confirmed_at DESC, id DESC LIMIT 1"
+        )
+        async with self._database.session_factory() as session:
+            row = (await session.execute(query, {"work_id": work_id})).mappings().one_or_none()
+        if row is None:
+            return None
+        data = dict(row)
+        data["price_min"] = str(data["price_min"]) if data.get("price_min") is not None else None
+        data["price_max"] = str(data["price_max"]) if data.get("price_max") is not None else None
+        return data
+
+    async def get_latest_analysis_session(self, work_id: int) -> AgentSessionRecord | None:
+        query = text(
+            f"SELECT {_SESSION_COLUMNS} FROM agent_sessions WHERE work_id = :work_id "
+            "AND session_type = 'analysis' ORDER BY id DESC LIMIT 1"
+        )
+        async with self._database.session_factory() as session:
+            row = (await session.execute(query, {"work_id": work_id})).mappings().one_or_none()
+        return _session_from_row(row) if row else None
+
     # ------------------------------------------------------------------ 会话
     async def create_session(
         self,
@@ -383,6 +406,46 @@ class SqlAlchemyAgentStore:
             if row is None:
                 await session.rollback()
                 raise ApiError(404, 40401, "会话不存在")
+            await session.commit()
+        return _session_from_row(row)
+
+    async def cas_update_session(
+        self,
+        session_id: int,
+        *,
+        expected_status: str,
+        expected_phase: str,
+        changes: dict[str, Any],
+        now: datetime,
+    ) -> AgentSessionRecord | None:
+        """条件更新会话（CAS）：仅当当前 status/phase 与期望一致时推进，返回 None 表示已被并发处理。"""
+
+        sets: list[str] = []
+        params: dict[str, Any] = {
+            "session_id": session_id,
+            "expected_status": expected_status,
+            "expected_phase": expected_phase,
+            "now": now,
+        }
+        for key, value in changes.items():
+            if key not in _SESSION_UPDATE_FIELDS:
+                raise ValueError(f"不支持更新的会话字段：{key}")
+            if key == "context":
+                sets.append("context = CAST(:context AS jsonb)")
+                params["context"] = json.dumps(value, ensure_ascii=False)
+            else:
+                sets.append(f"{key} = :{key}")
+                params[key] = value
+        sets.append("updated_at = :now")
+        query = text(
+            f"UPDATE agent_sessions SET {', '.join(sets)} WHERE id = :session_id "
+            f"AND status = :expected_status AND phase = :expected_phase RETURNING {_SESSION_COLUMNS}"
+        )
+        async with self._database.session_factory() as session:
+            row = (await session.execute(query, params)).mappings().one_or_none()
+            if row is None:
+                await session.rollback()
+                return None
             await session.commit()
         return _session_from_row(row)
 
@@ -469,6 +532,15 @@ class SqlAlchemyAgentStore:
             await session.commit()
         return _message_from_row(row)
 
+    async def list_recent_messages(self, *, session_id: int, limit: int = 20) -> list[AgentMessageRecord]:
+        query = text(
+            f"SELECT {_MESSAGE_COLUMNS} FROM agent_messages WHERE session_id = :session_id "
+            "ORDER BY sequence DESC, id DESC LIMIT :limit"
+        )
+        async with self._database.session_factory() as session:
+            rows = (await session.execute(query, {"session_id": session_id, "limit": limit})).mappings().all()
+        return [_message_from_row(row) for row in reversed(rows)]
+
     async def list_messages(
         self, *, session_id: int, after_sequence: int, page: int, page_size: int
     ) -> tuple[list[AgentMessageRecord], int]:
@@ -488,6 +560,15 @@ class SqlAlchemyAgentStore:
             total = int((await session.execute(count_query, params)).scalar_one())
             rows = (await session.execute(data_query, params)).mappings().all()
         return [_message_from_row(row) for row in rows], total
+
+    async def update_tool_call_output(self, tool_call_id: int, patch: dict[str, Any]) -> None:
+        query = text(
+            "UPDATE agent_tool_calls SET tool_output = COALESCE(tool_output, '{}'::jsonb) || CAST(:patch AS jsonb) "
+            "WHERE id = :tool_call_id"
+        )
+        async with self._database.session_factory() as session:
+            await session.execute(query, {"tool_call_id": tool_call_id, "patch": json.dumps(patch, ensure_ascii=False)})
+            await session.commit()
 
     async def add_tool_call(
         self,

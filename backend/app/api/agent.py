@@ -61,7 +61,11 @@ async def create_session(
     )
     if replay is not None:
         return _replay_response(replay)
-    data = await service.create_session(principal, payload)
+    try:
+        data = await service.create_session(principal, payload)
+    except Exception:
+        await idempotency.release(user_id=principal.user.id, method="POST", route=_CREATE_ROUTE, key=idempotency_key)
+        raise
     response = success_response(request, data, status_code=202)
     await idempotency.complete(
         user_id=principal.user.id,
@@ -143,7 +147,11 @@ async def send_message(
     )
     if replay is not None:
         return _replay_response(replay)
-    data = await service.send_message(principal, session_id, payload)
+    try:
+        data = await service.send_message(principal, session_id, payload)
+    except Exception:
+        await idempotency.release(user_id=principal.user.id, method="POST", route=route, key=idempotency_key)
+        raise
     response = success_response(request, data, status_code=202)
     await idempotency.complete(
         user_id=principal.user.id,
@@ -194,11 +202,39 @@ async def confirm_session(
     session_id: int,
     payload: AgentConfirmRequest,
     request: Request,
+    idempotency_key: Annotated[str | None, Header(alias="Idempotency-Key")] = None,
     principal: Annotated[Principal, Depends(get_current_principal)] = ...,
     service: Annotated[AgentService, Depends(get_agent_service)] = ...,
+    idempotency: Annotated[IdempotencyService, Depends(get_idempotency_service)] = ...,
 ) -> Response:
-    data = await service.confirm(principal, session_id, payload)
-    return success_response(request, data, status_code=202)
+    route = f"POST /api/v1/agent/sessions/{session_id}/confirm"
+    if idempotency_key is not None:
+        replay = await idempotency.begin(
+            user_id=principal.user.id,
+            method="POST",
+            route=route,
+            key=idempotency_key,
+            payload=payload.model_dump(mode="json"),
+        )
+        if replay is not None:
+            return _replay_response(replay)
+    try:
+        data = await service.confirm(principal, session_id, payload)
+    except Exception:
+        if idempotency_key is not None:
+            await idempotency.release(user_id=principal.user.id, method="POST", route=route, key=idempotency_key)
+        raise
+    response = success_response(request, data, status_code=202)
+    if idempotency_key is not None:
+        await idempotency.complete(
+            user_id=principal.user.id,
+            method="POST",
+            route=route,
+            key=idempotency_key,
+            status_code=202,
+            body=json.loads(response.body),
+        )
+    return response
 
 
 @router.post("/sessions/{session_id}/interrupt", status_code=200)
@@ -231,7 +267,11 @@ async def resume_session(
     )
     if replay is not None:
         return _replay_response(replay)
-    data = await service.resume(principal, session_id)
+    try:
+        data = await service.resume(principal, session_id)
+    except Exception:
+        await idempotency.release(user_id=principal.user.id, method="POST", route=route, key=idempotency_key)
+        raise
     response = success_response(request, data, status_code=202)
     await idempotency.complete(
         user_id=principal.user.id,

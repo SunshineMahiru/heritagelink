@@ -283,3 +283,25 @@ class SqlAlchemyWorksStore:
             total = int((await session.execute(count_query, params)).scalar_one())
             rows = (await session.execute(data_query, params)).mappings().all()
         return [_work_from_row(row) for row in rows], total
+
+    async def similar_style_works(self, *, owner_user_id: int, work_id: int, limit: int) -> list[dict[str, Any]]:
+        """读取 work_analysis.style_vector，按余弦距离返回同传承人的相似风格作品。"""
+
+        query = text(
+            "WITH source AS (SELECT style_vector FROM work_analysis "
+            "WHERE work_id = :work_id AND style_vector IS NOT NULL) "
+            "SELECT w.id AS work_id, w.title, w.craft_type, w.sub_type, w.status, "
+            "1 - (a.style_vector <=> (SELECT style_vector FROM source)) AS similarity "
+            "FROM work_analysis a JOIN works w ON w.id = a.work_id "
+            "JOIN inheritor_profiles ip ON ip.id = w.inheritor_id "
+            "WHERE a.style_vector IS NOT NULL AND w.id <> :work_id AND w.deleted_at IS NULL "
+            "AND ip.user_id = :owner_user_id AND EXISTS (SELECT 1 FROM source) "
+            "ORDER BY a.style_vector <=> (SELECT style_vector FROM source) ASC, w.id DESC LIMIT :limit"
+        )
+        async with self._database.session_factory() as session:
+            rows = (
+                (await session.execute(query, {"work_id": work_id, "owner_user_id": owner_user_id, "limit": limit}))
+                .mappings()
+                .all()
+            )
+        return [dict(row) for row in rows]

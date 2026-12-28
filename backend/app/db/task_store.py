@@ -91,7 +91,7 @@ class SqlAlchemyTaskStore:
         query = text(
             f"SELECT {_COLUMNS} FROM async_tasks WHERE task_type = :task_type "
             "AND resource_type = :resource_type AND resource_id = :resource_id "
-            "AND status IN ('queued', 'running') ORDER BY id DESC LIMIT 1"
+            "AND status IN ('queued', 'running', 'waiting') ORDER BY id DESC LIMIT 1"
         )
         async with self._database.session_factory() as session:
             row = (
@@ -261,6 +261,84 @@ class SqlAlchemyTaskStore:
         task = await self.get_task(task_id)
         assert task is not None
         return task
+
+    async def mark_waiting(self, task_id: int, worker_id: str, now: datetime, *, phase: str, reason: str) -> TaskRecord:
+        """任务进入挂起等待人工输入：释放租约与 Worker 占用，不标记成功也不消耗重试次数。"""
+
+        query = text(
+            "UPDATE async_tasks SET status = 'waiting', worker_id = NULL, lease_expires_at = NULL, "
+            "heartbeat_at = NULL, error_code = :reason, error_message = :phase, version = version + 1 "
+            "WHERE id = :task_id AND worker_id = :worker_id AND status = 'running' RETURNING id"
+        )
+        async with self._database.session_factory() as session:
+            updated = (
+                await session.execute(
+                    query,
+                    {"task_id": task_id, "worker_id": worker_id, "now": now, "phase": phase, "reason": reason},
+                )
+            ).scalar_one_or_none()
+            if updated is None:
+                await session.rollback()
+                raise RuntimeError("任务状态已变化，无法标记挂起")
+            await session.commit()
+        task = await self.get_task(task_id)
+        assert task is not None
+        return task
+
+    async def finalize_resumed_task(
+        self,
+        task_id: int,
+        now: datetime,
+        *,
+        succeeded: bool,
+        error_code: str | None = None,
+        error_message: str | None = None,
+    ) -> TaskRecord | None:
+        """人工确认恢复执行后的终态落账：仅处理处于 waiting 的同一任务。"""
+
+        if succeeded:
+            query = text(
+                "UPDATE async_tasks SET status = 'succeeded', finished_at = :now, error_code = NULL, "
+                "error_message = NULL, version = version + 1 "
+                "WHERE id = :task_id AND status = 'waiting' RETURNING id"
+            )
+        else:
+            query = text(
+                "UPDATE async_tasks SET status = 'failed', finished_at = :now, error_code = :error_code, "
+                "error_message = :error_message, version = version + 1 "
+                "WHERE id = :task_id AND status = 'waiting' RETURNING id"
+            )
+        async with self._database.session_factory() as session:
+            updated = (
+                await session.execute(
+                    query,
+                    {
+                        "task_id": task_id,
+                        "now": now,
+                        "error_code": error_code or "ANALYSIS_FAILED",
+                        "error_message": error_message or "作品分析失败",
+                    },
+                )
+            ).scalar_one_or_none()
+            if updated is None:
+                await session.rollback()
+                return None
+            await session.execute(
+                text(
+                    "UPDATE async_task_attempts SET status = :status, error_code = :error_code, "
+                    "error_message = :error_message, finished_at = :now "
+                    "WHERE task_id = :task_id AND status = 'running'"
+                ),
+                {
+                    "status": "succeeded" if succeeded else "failed",
+                    "error_code": None if succeeded else (error_code or "ANALYSIS_FAILED"),
+                    "error_message": None if succeeded else (error_message or "作品分析失败"),
+                    "task_id": task_id,
+                    "now": now,
+                },
+            )
+            await session.commit()
+        return await self.get_task(task_id)
 
     async def mark_attempt_failed(
         self,

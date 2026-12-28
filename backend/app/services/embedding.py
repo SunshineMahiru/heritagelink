@@ -44,6 +44,9 @@ class HttpEmbedder:
         self._internal_token = internal_token
         self._expected_dimension = expected_dimension
         self._transport = transport
+        # 最近一次 /embed 响应声明的模型标识，供知识检索校验库内向量模型空间一致。
+        self.model: str | None = None
+        self.model_version: str | None = None
 
     @property
     def base_url(self) -> str:
@@ -79,11 +82,16 @@ class HttpEmbedder:
             payload = response.json()
         except ValueError as exc:
             raise EmbeddingServiceError("Embedding 服务响应不是合法 JSON") from exc
-        return parse_embedding_response(
+        vectors = parse_embedding_response(
             payload,
             expected_count=len(texts),
             expected_dimension=self._expected_dimension,
         )
+        model = payload.get("model")
+        version = payload.get("model_version")
+        self.model = str(model).strip() if model else None
+        self.model_version = str(version).strip() if version else None
+        return vectors
 
     async def embed_query(self, text: str) -> list[float]:
         vectors = await self.embed_texts([text])

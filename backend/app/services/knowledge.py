@@ -7,6 +7,7 @@
 
 from __future__ import annotations
 
+import re
 from dataclasses import dataclass
 from datetime import UTC, datetime
 from typing import Any, Protocol
@@ -19,7 +20,11 @@ CRAFT_TYPES = ("ceramic", "embroidery", GENERAL_CRAFT)
 SUB_TYPES = {"ceramic": {"blue_and_white", "famille_rose"}, "embroidery": {"su_xiu", "xiang_xiu"}}
 DOC_TYPES = ("technique", "history", "market", "policy", "case")
 SIMILARITY_THRESHOLD = 0.1
+VECTOR_MIN_SIMILARITY = 0.35
+MAX_CHUNKS_PER_PARENT = 2
 SNIPPET_LIMIT = 500
+_CJK_RE = re.compile(r"[\u4e00-\u9fff]")
+_WORD_RE = re.compile(r"[a-z0-9_]+")
 # 检索版本随实际命中的检索通道变化：向量检索（pgvector 余弦，BGE 768）与关键词降级分开标识，
 # 不再统一写死为关键词版本，便于智能体回答与日志追溯“这次检索到底用了哪条通道/版本”。
 VECTOR_QUERY_VERSION = "vec-v1"
@@ -52,7 +57,14 @@ class KnowledgeStore(Protocol):
     ) -> list[KnowledgeChunk]: ...
 
     async def vector_search(
-        self, *, embedding: list[float], craft_type: str | None, sub_type: str | None, doc_type: str | None, top_k: int
+        self,
+        *,
+        embedding: list[float],
+        craft_type: str | None,
+        sub_type: str | None,
+        doc_type: str | None,
+        top_k: int,
+        min_similarity: float = 0.0,
     ) -> list[KnowledgeChunk]: ...
 
     async def get_doc(self, doc_id: int) -> KnowledgeChunk | None: ...
@@ -81,30 +93,58 @@ def validate_query(
     return cleaned
 
 
-def keyword_similarity(query: str, title: str, content: str) -> float:
-    """确定性关键词相似度（0~1）：标题命中 +0.7，正文出现每次 +0.1（上限 0.5），按词数归一。"""
+def _query_terms(query: str) -> list[str]:
+    """把查询拆成关键词项：英文/数字词 + 中文二元组（中文无空格也能召回）。"""
 
-    terms = [term for term in query.lower().split() if term]
+    lowered = query.lower()
+    terms: list[str] = list(_WORD_RE.findall(lowered))
+    cjk_chars = _CJK_RE.findall(lowered)
+    if len(cjk_chars) >= 2:
+        bigrams = [cjk_chars[index] + cjk_chars[index + 1] for index in range(len(cjk_chars) - 1)]
+        # 二元组去重且保持顺序；同时过滤纯虚词组合对结果影响有限，保留全部以保证召回。
+        seen: set[str] = set()
+        for gram in bigrams:
+            if gram not in seen:
+                seen.add(gram)
+                terms.append(gram)
+    elif len(cjk_chars) == 1:
+        terms.append(cjk_chars[0])
     if not terms:
-        terms = [query.lower()]
-    score = 0.0
+        terms = [lowered.strip()] if lowered.strip() else []
+    return [term for term in terms if term]
+
+
+def keyword_similarity(query: str, title: str, content: str) -> float:
+    """确定性关键词相似度（0~1）：按英文词 + 中文二元组召回，标题命中权重高于正文。"""
+
+    terms = _query_terms(query)
+    if not terms:
+        return 0.0
     title_lower = title.lower()
     content_lower = content.lower()
+    total = 0.0
     for term in terms:
+        term_score = 0.0
         if term in title_lower:
-            score += 0.7
-        hits = content_lower.count(term)
-        if hits:
-            score += min(0.5, 0.1 * hits)
-    return round(min(score / max(len(terms), 1), 1.0), 4)
+            term_score += 0.6
+        if term in content_lower:
+            term_score += 0.4 + min(0.2, 0.05 * max(content_lower.count(term) - 1, 0))
+        total += min(term_score, 1.0)
+    return round(min(total / len(terms), 1.0), 4)
 
 
 def build_snippet(content: str, query: str, limit: int = SNIPPET_LIMIT) -> str:
     cleaned = " ".join(content.split())
     if len(cleaned) <= limit:
         return cleaned
-    position = cleaned.lower().find(query.lower().split()[0]) if query.split() else -1
-    start = max(position - 100, 0) if position > 0 else 0
+    terms = _query_terms(query)
+    lowered = cleaned.lower()
+    position = -1
+    for term in terms:
+        position = lowered.find(term)
+        if position >= 0:
+            break
+    start = max(position - 100, 0) if position > 100 else 0
     return cleaned[start : start + limit]
 
 
@@ -130,25 +170,57 @@ class KnowledgeService:
         if self._embedder is not None:
             try:
                 embedding = await self._embedder.embed_query(normalized)
-                chunks = await self._store.vector_search(
-                    embedding=embedding, craft_type=craft_type, sub_type=sub_type, doc_type=doc_type, top_k=top_k
-                )
-                for chunk in chunks:
-                    chunk.similarity = max(0.0, min(float(chunk.similarity), 1.0))
+                await self._assert_embedding_consistency()
+                try:
+                    raw_chunks = await self._store.vector_search(
+                        embedding=embedding,
+                        craft_type=craft_type,
+                        sub_type=sub_type,
+                        doc_type=doc_type,
+                        top_k=max(top_k * 4, 20),
+                        min_similarity=VECTOR_MIN_SIMILARITY,
+                    )
+                except TypeError as exc:
+                    # 兼容未声明 min_similarity 参数的旧存储实现（阈值仍在服务层二次过滤）。
+                    if "min_similarity" not in str(exc):
+                        raise
+                    raw_chunks = await self._store.vector_search(
+                        embedding=embedding,
+                        craft_type=craft_type,
+                        sub_type=sub_type,
+                        doc_type=doc_type,
+                        top_k=max(top_k * 4, 20),
+                    )
+                chunks = self._filter_and_diversify(raw_chunks, top_k, min_similarity=VECTOR_MIN_SIMILARITY)
+            except ApiError:
+                raise
             except Exception:  # noqa: BLE001 - 向量服务异常降级关键词检索，不向用户暴露细节
                 degraded = True
                 chunks = []
         else:
             degraded = True
 
-        if not chunks and (degraded or not chunks):
+        if not chunks:
+            degraded = True
+            terms = _query_terms(normalized)
             try:
-                candidates = await self._store.list_chunks(
-                    craft_type=craft_type, sub_type=sub_type, doc_type=doc_type, limit=500
-                )
+                keyword_search = getattr(self._store, "keyword_search", None)
+                if callable(keyword_search):
+                    candidates = await keyword_search(
+                        query=normalized,
+                        terms=terms,
+                        craft_type=craft_type,
+                        sub_type=sub_type,
+                        doc_type=doc_type,
+                        limit=max(top_k * 30, 200),
+                    )
+                else:
+                    # 回退实现扫描全量候选（不再固定截断最新 500 块导致最旧子块永远检索不到）。
+                    candidates = await self._store.list_chunks(
+                        craft_type=craft_type, sub_type=sub_type, doc_type=doc_type, limit=100000
+                    )
             except Exception as exc:  # noqa: BLE001 - 关键词降级也不可用时返回 50301
                 raise ApiError(503, 50301, "知识库服务暂不可用") from exc
-            degraded = True
             scored: list[KnowledgeChunk] = []
             for chunk in candidates:
                 similarity = keyword_similarity(normalized, chunk.title, chunk.content)
@@ -156,13 +228,13 @@ class KnowledgeService:
                     chunk.similarity = similarity
                     scored.append(chunk)
             scored.sort(key=lambda item: (-item.similarity, -item.doc_id))
-            chunks = scored[:top_k]
+            chunks = self._filter_and_diversify(scored, top_k, min_similarity=SIMILARITY_THRESHOLD)
 
         items = [
             {
-                # doc_id 沿用接口规范 5.1 的“文档块 ID”（knowledge_docs 分块行主键）；
-                # parent_doc_id 为原文档 ID，chunk_id 为分块标识；三者同时返回，供智能体区分引用粒度。
-                "doc_id": chunk.doc_id,
+                # 统一语义契约：doc_id = parent_doc_id（父文档 ID，用于 get_doc/展示来源），
+                # chunk_id = 检索子块在 knowledge_docs 的自增主键（用于片段定位）。
+                "doc_id": chunk.parent_doc_id if chunk.parent_doc_id is not None else chunk.doc_id,
                 "chunk_id": chunk.doc_id,
                 "parent_doc_id": chunk.parent_doc_id if chunk.parent_doc_id is not None else chunk.doc_id,
                 "title": chunk.title,
@@ -184,6 +256,46 @@ class KnowledgeService:
             "search_mode": search_mode,
             "query_version": query_version,
         }
+
+    @staticmethod
+    def _filter_and_diversify(
+        candidates: list[KnowledgeChunk], top_k: int, *, min_similarity: float
+    ) -> list[KnowledgeChunk]:
+        """过滤低于阈值的候选并限制同一父文档最多保留 2 条，避免 Top-K 被同一篇文章占满。"""
+
+        filtered: list[KnowledgeChunk] = []
+        for chunk in candidates:
+            similarity = max(0.0, min(float(chunk.similarity), 1.0))
+            if similarity < min_similarity:
+                continue
+            chunk.similarity = similarity
+            filtered.append(chunk)
+        filtered.sort(key=lambda item: (-item.similarity, -item.doc_id))
+        selected: list[KnowledgeChunk] = []
+        per_parent: dict[int, int] = {}
+        for chunk in filtered:
+            parent = chunk.parent_doc_id if chunk.parent_doc_id is not None else chunk.doc_id
+            if per_parent.get(parent, 0) >= MAX_CHUNKS_PER_PARENT:
+                continue
+            selected.append(chunk)
+            per_parent[parent] = per_parent.get(parent, 0) + 1
+            if len(selected) >= top_k:
+                break
+        return selected
+
+    async def _assert_embedding_consistency(self) -> None:
+        """在线查询前校验 Embedding 模型与库内向量模型版本一致，防止不同模型空间混算余弦。"""
+
+        embed_model = getattr(self._embedder, "model", None)
+        embed_version = getattr(self._embedder, "model_version", None)
+        signature_getter = getattr(self._store, "embedding_signature", None)
+        if not embed_model or not embed_version or not callable(signature_getter):
+            return
+        stored = await signature_getter()
+        if stored is None:
+            return
+        if stored != (str(embed_model), str(embed_version)):
+            raise ApiError(500, 50003, "Embedding 模型版本与知识库已存向量不一致，请使用 --rebuild-all 全量重建索引")
 
     async def get_doc(self, principal: Any, doc_id: int) -> dict[str, Any]:
         doc = await self._store.get_doc(doc_id)

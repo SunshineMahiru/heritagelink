@@ -11,6 +11,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import uuid
 from collections.abc import Awaitable, Callable, Mapping
 from dataclasses import dataclass, field
@@ -19,7 +20,7 @@ from typing import Any, Protocol
 
 from app.core.errors import ApiError
 
-TASK_STATUSES = ("queued", "running", "succeeded", "failed")
+TASK_STATUSES = ("queued", "running", "waiting", "succeeded", "failed")
 LEASE_SECONDS = 60
 HEARTBEAT_SECONDS = 20
 RETRY_BASE_SECONDS = 5
@@ -71,6 +72,23 @@ class TaskPermanentError(Exception):
         self.message = message
 
 
+class TaskRetryableError(Exception):
+    """可重试的任务错误（模型超时/限流/网络与下游临时不可用），按 max_attempts 退避重试。"""
+
+    def __init__(self, code: str, message: str) -> None:
+        super().__init__(message)
+        self.code = code
+        self.message = message
+
+
+@dataclass(frozen=True)
+class TaskDeferred:
+    """任务等待人工输入（如工艺确认）时返回：任务转为 waiting 状态，不标记成功。"""
+
+    phase: str
+    wait_reason: str = "WAITING_CONFIRMATION"
+
+
 class TaskStore(Protocol):
     async def create_task(
         self,
@@ -105,6 +123,10 @@ class TaskStore(Protocol):
     ) -> TaskRecord: ...
 
     async def mark_succeeded(self, task_id: int, worker_id: str, now: datetime) -> TaskRecord: ...
+
+    async def mark_waiting(
+        self, task_id: int, worker_id: str, now: datetime, *, phase: str, reason: str
+    ) -> TaskRecord: ...
 
     async def mark_failed(
         self, task_id: int, worker_id: str, now: datetime, *, error_code: str, error_message: str
@@ -168,7 +190,7 @@ class TaskService:
         return await self._store.recover_expired(self._clock())
 
 
-TaskHandler = Callable[[TaskRecord], Awaitable[Mapping[str, Any] | None]]
+TaskHandler = Callable[[TaskRecord], Awaitable[Mapping[str, Any] | TaskDeferred | None]]
 
 
 class TaskWorker:
@@ -182,6 +204,7 @@ class TaskWorker:
         worker_id: str | None = None,
         lease_seconds: int = LEASE_SECONDS,
         retry_base_seconds: int = RETRY_BASE_SECONDS,
+        heartbeat_seconds: float = HEARTBEAT_SECONDS,
         clock: Callable[[], datetime] | None = None,
         on_progress: Callable[[str, TaskRecord], None] | None = None,
     ) -> None:
@@ -190,11 +213,29 @@ class TaskWorker:
         self.worker_id = worker_id or f"worker-{uuid.uuid4().hex[:8]}"
         self._lease_seconds = lease_seconds
         self._retry_base_seconds = retry_base_seconds
+        self._heartbeat_seconds = max(0.01, float(heartbeat_seconds))
         self._clock = clock or (lambda: datetime.now(UTC))
         self._on_progress = on_progress
 
     async def recover(self) -> int:
         return await self._store.recover_expired(self._clock())
+
+    async def _heartbeat_loop(self, task_id: int, lost: asyncio.Event, stop: asyncio.Event) -> None:
+        """任务执行期间每 heartbeat_seconds 续租；续租失败（任务被回收/抢占）时通知取消执行。"""
+
+        while not stop.is_set():
+            try:
+                await asyncio.wait_for(stop.wait(), timeout=self._heartbeat_seconds)
+                return
+            except TimeoutError:
+                pass
+            try:
+                ok = await self.heartbeat(task_id)
+            except Exception:  # noqa: BLE001 - 续租查询异常视为租约丢失，避免双跑
+                ok = False
+            if not ok:
+                lost.set()
+                return
 
     async def run_once(self) -> TaskRecord | None:
         now = self._clock()
@@ -205,12 +246,50 @@ class TaskWorker:
         handler = self._handlers.get(task.task_type)
         if handler is None:
             return await self._fail(task, "UNKNOWN_TASK_TYPE", f"未注册的任务类型：{task.task_type}", permanent=True)
+        stop = asyncio.Event()
+        lost = asyncio.Event()
+        heartbeat_task = asyncio.create_task(self._heartbeat_loop(task.id, lost, stop))
+        handler_task = asyncio.create_task(handler(task))
         try:
-            result = await handler(task)
+            spawn_waiter = asyncio.create_task(lost.wait())
+            done, _pending = await asyncio.wait({handler_task, spawn_waiter}, return_when=asyncio.FIRST_COMPLETED)
+            spawn_waiter.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await spawn_waiter
+            if lost.is_set() and not handler_task.done():
+                # 租约已被其他 Worker 接管：立即取消本地执行，禁止双跑与重复写状态。
+                handler_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await handler_task
+                return task
+            result = await handler_task
         except TaskPermanentError as exc:
             return await self._fail(task, exc.code, exc.message, permanent=True)
+        except TaskRetryableError as exc:
+            return await self._fail(task, exc.code, exc.message)
+        except asyncio.CancelledError:
+            if not handler_task.done():
+                handler_task.cancel()
+                with contextlib.suppress(asyncio.CancelledError):
+                    await handler_task
+            raise
         except Exception as exc:  # noqa: BLE001 - 任务执行失败统一转为重试/死信，不中断 Worker
             return await self._fail(task, type(exc).__name__, str(exc)[:500])
+        finally:
+            stop.set()
+            heartbeat_task.cancel()
+            with contextlib.suppress(asyncio.CancelledError):
+                await heartbeat_task
+        if isinstance(result, TaskDeferred):
+            waiting = await self._store.mark_waiting(
+                task.id,
+                self.worker_id,
+                self._clock(),
+                phase=result.phase,
+                reason=result.wait_reason,
+            )
+            self._notify("waiting", waiting)
+            return waiting
         if result is not None:
             task.payload = {**task.payload, "result": dict(result)}
         finished = await self._store.mark_succeeded(task.id, self.worker_id, self._clock())

@@ -139,8 +139,13 @@ class AnalysisService:
         )
         if active is not None:
             return await self._serialize_with_session(active)
+        quota_token = None
         if self._quota is not None:
-            await self._quota.check(principal.user.id)
+            reserve = getattr(self._quota, "reserve", None)
+            if callable(reserve):
+                quota_token = await reserve(principal.user.id)
+            else:
+                await self._quota.check(principal.user.id)
 
         now = self._clock()
         session = await self._store.create_session(
@@ -154,6 +159,7 @@ class AnalysisService:
                 "is_certified": True,
                 "knowledge_top_k": payload.knowledge_top_k,
                 "task_id": None,
+                "previous_work_status": work.status,
             },
             current_step="排队中",
             prompt_version=get_prompt("analysis").prompt_version,
@@ -190,12 +196,23 @@ class AnalysisService:
                 {"status": "failed", "phase": "failed", "current_step": "任务受理失败"},
                 now=self._clock(),
             )
+            if self._quota is not None and quota_token is not None:
+                release = getattr(self._quota, "release", None)
+                if callable(release):
+                    await release(quota_token)
             raise
         context = dict(session.context or {})
         context["task_id"] = task.id
         session = await self._store.update_session(session.id, {"context": context}, now=self._clock())
         if self._quota is not None:
-            await self._quota.record(principal.user.id)
+            if quota_token is not None:
+                commit = getattr(self._quota, "commit", None)
+                if callable(commit):
+                    await commit(quota_token)
+                else:
+                    await self._quota.record(principal.user.id)
+            else:
+                await self._quota.record(principal.user.id)
         if self._enqueue is not None:
             try:
                 await asyncio.wait_for(self._enqueue(task.id), timeout=2.0)
@@ -215,6 +232,16 @@ class AnalysisService:
             raise ApiError(404, 40401, "资源不存在")
         if principal.user.role != "admin":
             require_owner(principal, work.inheritor_user_id)
+        get_latest = getattr(self._store, "get_latest_analysis_session", None)
+        if callable(get_latest):
+            latest_session = await get_latest(work_id)
+            if (
+                latest_session is not None
+                and latest_session.status == "active"
+                and latest_session.phase not in {"completed", "failed"}
+            ):
+                # 分析尚未完成（含等待工艺确认），不暴露未生成完整建议的中间记录。
+                raise ApiError(409, 40903, "分析尚未完成，请等待任务结束后查看报告")
         record = await self._store.get_work_analysis(work_id)
         if record is None:
             raise ApiError(409, 40903, "尚无成功分析结果")

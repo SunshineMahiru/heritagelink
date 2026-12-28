@@ -75,15 +75,37 @@ def _style_tags_from_scores(
     craft_type: str,
     *,
     threshold: float = 0.5,
+    thresholds: dict[str, float] | None = None,
 ) -> list[dict[str, Any]]:
+    """按标签独立阈值判定风格多标签；未配置阈值的标签回退到全局默认阈值。"""
+
+    per_label = thresholds or {}
     tags: list[dict[str, Any]] = []
     for index, (craft, code) in enumerate(_style_pairs(style_labels)):
         if index >= len(scores):
             break
-        if craft == craft_type and float(scores[index]) >= threshold:
+        if craft != craft_type:
+            continue
+        label_threshold = per_label.get(f"{craft}:{code}", per_label.get(code, threshold))
+        if float(scores[index]) >= float(label_threshold):
             tags.append({"code": code, "confidence": round(float(scores[index]), 4)})
     tags.sort(key=lambda item: item["confidence"], reverse=True)
     return tags
+
+
+def _normalize_style_thresholds(manifest: dict[str, Any]) -> dict[str, float]:
+    raw = manifest.get("style_thresholds")
+    if not isinstance(raw, dict):
+        return {}
+    result: dict[str, float] = {}
+    for key, value in raw.items():
+        if isinstance(value, bool):
+            continue
+        try:
+            result[str(key)] = min(max(float(value), 0.0), 1.0)
+        except (TypeError, ValueError):
+            continue
+    return result
 
 
 def _optional_style_vector(
@@ -227,6 +249,7 @@ class TorchEfficientNetBackend:
                 "style_head_trained", manifest.get("style_head_trained", False)
             )
         )
+        self._style_thresholds = _normalize_style_thresholds(manifest)
         self.model_version = str(
             manifest.get("model_version") or checkpoint.get("model_version") or "v1"
         )
@@ -296,9 +319,13 @@ class TorchEfficientNetBackend:
         sub_index = int(subtype_probs.argmax())
         sub_type = self._subtype_by_craft[craft_type][sub_index]
         if self._style_head_trained:
-            tags = _style_tags_from_scores(style_probs, self._style_labels, craft_type)
-            if not tags:
-                _add_reason(reasons, "STYLE_MODEL_NOT_READY")
+            # 风格头已加载：无标签超过阈值是正常低置信输出，不视为模型未就绪、不置降级。
+            tags = _style_tags_from_scores(
+                style_probs,
+                self._style_labels,
+                craft_type,
+                thresholds=self._style_thresholds,
+            )
         else:
             # 风格头未经有效 style_tags 监督训练：不把随机/全零监督权重当真实风格标签输出
             tags = []
@@ -387,6 +414,7 @@ class OnnxEfficientNetBackend:
             craft: list(tags) for craft, tags in STYLE_TAGS.items()
         }
         self._style_head_trained = bool(manifest.get("style_head_trained", False))
+        self._style_thresholds = _normalize_style_thresholds(manifest)
         self.model_version = str(manifest.get("model_version") or "v1")
         self._extra = manifest
         self._ready_result: tuple[bool, str] | None = None
@@ -462,9 +490,12 @@ class OnnxEfficientNetBackend:
         tags: list[dict[str, Any]] = []
         if self._style_head_trained and style_output is not None:
             probs = _sigmoid(np.asarray(style_output).astype(np.float64)[0])
-            tags = _style_tags_from_scores(probs, self._style_labels, craft_type)
-            if not tags:
-                _add_reason(reasons, "STYLE_MODEL_NOT_READY")
+            tags = _style_tags_from_scores(
+                probs,
+                self._style_labels,
+                craft_type,
+                thresholds=self._style_thresholds,
+            )
         elif self._style_head_trained:
             _add_reason(reasons, "STYLE_OUTPUT_MISSING")
         else:

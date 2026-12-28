@@ -299,7 +299,7 @@ class InMemoryKnowledgeStore:
         ]
         return items[:limit]
 
-    async def vector_search(self, *, embedding, craft_type, sub_type, doc_type, top_k):
+    async def vector_search(self, *, embedding, craft_type, sub_type, doc_type, top_k, min_similarity=0.0):
         raise RuntimeError("接口自动化用例默认走关键词降级路径")
 
     async def get_doc(self, doc_id):
@@ -311,7 +311,7 @@ def _chunk(
 ) -> KnowledgeChunk:
     return KnowledgeChunk(
         doc_id=doc_id,
-        parent_doc_id=1,
+        parent_doc_id=doc_id,
         title=title,
         content=content,
         craft_type=craft_type,
