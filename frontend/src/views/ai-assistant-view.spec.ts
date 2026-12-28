@@ -1,5 +1,5 @@
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
-import { ElButton, ElInput, ElPagination, ElTag } from "element-plus";
+import { ElButton, ElInput, ElMessage, ElPagination, ElTag } from "element-plus";
 import { createPinia, setActivePinia } from "pinia";
 import { h, nextTick } from "vue";
 import { createMemoryHistory, createRouter, type RouteRecordRaw } from "vue-router";
@@ -15,6 +15,7 @@ vi.mock("../api/agent", () => ({
     getSession: vi.fn(),
     createSession: vi.fn(),
     updateSessionTitle: vi.fn(),
+    deleteSession: vi.fn(),
     listSessions: vi.fn(),
     sendMessage: vi.fn(),
     listMessages: vi.fn(),
@@ -350,13 +351,13 @@ function makeEnterEvent(opts: { keyCode: number; isComposing?: boolean; shiftKey
 
 const wrappers: VueWrapper[] = [];
 
-async function mountPage(role: AuthUser["role"] = "inheritor") {
+async function mountPage(role: AuthUser["role"] = "inheritor", initialPath = "/assistant") {
   const pinia = createPinia();
   setActivePinia(pinia);
   const auth = useAuthStore();
   auth.$patch({ accessToken: "test-token", user: createUser(role) });
   const router = createRouter({ history: createMemoryHistory(), routes });
-  await router.push("/assistant");
+  await router.push(initialPath);
   await router.isReady();
   const wrapper = mount(AiAssistantView, {
     global: {
@@ -387,6 +388,9 @@ describe("ai-assistant-view", () => {
     vi.mocked(agentApi.getSession).mockResolvedValue(makeSession({ status: "active" }));
     vi.mocked(agentApi.listMessages).mockResolvedValue(makePage([], 200));
     vi.mocked(agentApi.listToolCalls).mockResolvedValue(makePage([], 50));
+    vi.mocked(agentApi.deleteSession).mockReset();
+    vi.spyOn(ElMessage, "success").mockImplementation((() => ({ close: () => undefined })) as never);
+    vi.spyOn(ElMessage, "warning").mockImplementation((() => ({ close: () => undefined })) as never);
   });
 
   afterEach(() => {
@@ -394,6 +398,7 @@ describe("ai-assistant-view", () => {
       wrapper.unmount();
     }
     document.body.innerHTML = "";
+    vi.restoreAllMocks();
     vi.resetAllMocks();
     vi.unstubAllGlobals();
   });
@@ -1738,6 +1743,299 @@ describe("ai-assistant-view", () => {
     await nextTick();
     expect(wrapper.find(".export-modal").exists()).toBe(false);
     expect(document.activeElement).toBe(wrapper.find("button.export-chat-btn").element);
+  });
+
+  it("keeps delete icon clicks from selecting the card, focuses cancel, traps Tab and closes with Escape", async () => {
+    const s1 = makeSession({ session_id: 10, title: "会话一", status: "completed" });
+    const s2 = makeSession({
+      session_id: 11,
+      title: "会话二",
+      status: "completed",
+      last_message_preview: "另一条会话",
+    });
+    vi.mocked(agentApi.listSessions).mockResolvedValue(makePage([s1, s2], 20));
+    vi.mocked(agentApi.getSession).mockResolvedValue(s1);
+
+    const { wrapper } = await mountPage();
+    const deleteButton = wrapper.find('button.session-delete-icon-btn[data-session-delete-id="10"]');
+    expect(deleteButton.exists()).toBe(true);
+    expect(deleteButton.attributes("aria-label")).toBe("删除会话");
+    expect(deleteButton.attributes("title")).toBe("删除对话");
+    expect(deleteButton.find("svg").exists()).toBe(true);
+
+    await deleteButton.trigger("click");
+    await nextTick();
+    await flushPromises();
+    await nextTick();
+
+    expect(agentApi.getSession).not.toHaveBeenCalled();
+    expect(
+      wrapper.findAll("button.session-item").filter((button) => button.attributes("aria-current") === "true"),
+    ).toHaveLength(0);
+    expect(wrapper.find(".delete-modal-backdrop").exists()).toBe(true);
+    expect(wrapper.find(".delete-modal").text()).toContain("确认删除对话「会话一」？删除后该对话将从列表中移除。");
+
+    const cancelEl = wrapper.find("button.delete-cancel-btn").element as HTMLButtonElement;
+    const confirmEl = wrapper.find("button.delete-confirm-btn").element as HTMLButtonElement;
+    expect(document.activeElement).toBe(cancelEl);
+
+    confirmEl.focus();
+    const tabEvent = new KeyboardEvent("keydown", { key: "Tab", bubbles: true, cancelable: true });
+    window.dispatchEvent(tabEvent);
+    await nextTick();
+    expect(tabEvent.defaultPrevented).toBe(true);
+    expect(document.activeElement).toBe(cancelEl);
+
+    const escapeEvent = new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true });
+    window.dispatchEvent(escapeEvent);
+    await nextTick();
+    await flushPromises();
+    await nextTick();
+    expect(wrapper.find(".delete-modal-backdrop").exists()).toBe(false);
+    expect(document.activeElement).toBe(deleteButton.element);
+    expect(agentApi.deleteSession).not.toHaveBeenCalled();
+  });
+
+  it("sends a real DELETE and switches to the next session when deleting the current one", async () => {
+    const s1 = makeSession({ session_id: 10, title: "待删会话", status: "completed" });
+    const s2 = makeSession({
+      session_id: 11,
+      title: "保留会话",
+      status: "completed",
+      last_message_preview: "另一条会话",
+    });
+    vi.mocked(agentApi.listSessions).mockResolvedValue(makePage([s1, s2], 20));
+    vi.mocked(agentApi.getSession).mockImplementation((sessionId: number) =>
+      Promise.resolve(sessionId === 11 ? s2 : s1),
+    );
+    vi.mocked(agentApi.listMessages).mockResolvedValue(makePage([], 200));
+    vi.mocked(agentApi.deleteSession).mockResolvedValue({ session_id: 10, deleted: true });
+
+    const { wrapper } = await mountPage();
+    await wrapper.find("button.session-item").trigger("click");
+    await flushPromises();
+    await wrapper.find('button.session-delete-icon-btn[data-session-delete-id="10"]').trigger("click");
+    await nextTick();
+    await wrapper.find("button.delete-confirm-btn").trigger("click");
+    await flushPromises();
+    await nextTick();
+
+    expect(agentApi.deleteSession).toHaveBeenCalledTimes(1);
+    expect(agentApi.deleteSession).toHaveBeenCalledWith(10);
+    expect(ElMessage.success).toHaveBeenCalledWith("对话已删除");
+    expect(wrapper.findAll("button.session-item")).toHaveLength(1);
+    expect(wrapper.find("button.session-item").text()).toContain("保留会话");
+    expect(wrapper.find('.session-item[aria-current="true"]').text()).toContain("保留会话");
+    expect(wrapper.text()).toContain("共 1 条会话，已显示全部");
+    expect(agentApi.getSession).toHaveBeenCalledWith(11, expect.anything());
+    expect(wrapper.find(".delete-modal-backdrop").exists()).toBe(false);
+  });
+
+  it("enters a clean new draft and clears session query params when deleting the last session", async () => {
+    const session = makeSession({ session_id: 10, title: "唯一会话", status: "completed" });
+    vi.mocked(agentApi.listSessions).mockResolvedValue(makePage([session], 20));
+    vi.mocked(agentApi.getSession).mockResolvedValue(session);
+    vi.mocked(agentApi.listMessages).mockResolvedValue(
+      makePage([makeMessage({ message_id: 1, sequence: 1, sender: "user", content: "已有提问" })], 200),
+    );
+    vi.mocked(agentApi.deleteSession).mockResolvedValue({ session_id: 10, deleted: true });
+
+    const { wrapper, router } = await mountPage("inheritor", "/assistant?session_id=10&tab=chat");
+    await wrapper.find("button.session-item").trigger("click");
+    await flushPromises();
+    expect(router.currentRoute.value.query.session_id).toBe("10");
+
+    await wrapper.find('button.session-delete-icon-btn[data-session-delete-id="10"]').trigger("click");
+    await nextTick();
+    await wrapper.find("button.delete-confirm-btn").trigger("click");
+    await flushPromises();
+    await nextTick();
+
+    expect(agentApi.deleteSession).toHaveBeenCalledWith(10);
+    expect(wrapper.findAll("button.session-item")).toHaveLength(0);
+    expect(wrapper.find(".ctx-stats").exists()).toBe(false);
+    expect(router.currentRoute.value.query.session_id).toBeUndefined();
+    expect(router.currentRoute.value.query.tab).toBe("chat");
+    expect(wrapper.text()).not.toContain("共 1 条会话");
+  });
+
+  it.each([
+    { status: 404, message: "会话不存在或已删除" },
+    { status: 500, message: "删除会话失败，请稍后重试" },
+  ])("keeps the list and current session when DELETE returns $status", async ({ status, message }) => {
+    const s1 = makeSession({ session_id: 10, title: "待删会话", status: "completed" });
+    const s2 = makeSession({ session_id: 11, title: "另一会话", status: "completed", last_message_preview: "另一条" });
+    vi.mocked(agentApi.listSessions).mockResolvedValue(makePage([s1, s2], 20));
+    vi.mocked(agentApi.getSession).mockResolvedValue(s1);
+    vi.mocked(agentApi.listMessages).mockResolvedValue(makePage([], 200));
+    vi.mocked(agentApi.deleteSession).mockRejectedValue(
+      new ApiError({ status, code: status === 404 ? 40401 : 50000, message }),
+    );
+
+    const { wrapper } = await mountPage();
+    await wrapper.find("button.session-item").trigger("click");
+    await flushPromises();
+    await wrapper.find('button.session-delete-icon-btn[data-session-delete-id="10"]').trigger("click");
+    await nextTick();
+    await wrapper.find("button.delete-confirm-btn").trigger("click");
+    await flushPromises();
+    await nextTick();
+
+    expect(agentApi.deleteSession).toHaveBeenCalledTimes(1);
+    expect(wrapper.find(".delete-modal-backdrop").exists()).toBe(true);
+    expect(wrapper.find(".delete-error-text").text()).toContain(message);
+    expect(wrapper.findAll("button.session-item")).toHaveLength(2);
+    expect(wrapper.find('.session-item[aria-current="true"]').text()).toContain("待删会话");
+    expect(wrapper.find("button.delete-confirm-btn").attributes("disabled")).toBeUndefined();
+    expect(agentApi.getSession).not.toHaveBeenCalledWith(11, expect.anything());
+    expect(ElMessage.success).not.toHaveBeenCalled();
+  });
+
+  it("shows the fallback delete failure message for network errors", async () => {
+    const session = makeSession({ session_id: 10, title: "待删会话", status: "completed" });
+    vi.mocked(agentApi.listSessions).mockResolvedValue(makePage([session], 20));
+    vi.mocked(agentApi.getSession).mockResolvedValue(session);
+    vi.mocked(agentApi.deleteSession).mockRejectedValue(new Error("Failed to fetch"));
+
+    const { wrapper } = await mountPage();
+    await wrapper.find("button.session-item").trigger("click");
+    await flushPromises();
+    await wrapper.find('button.session-delete-icon-btn[data-session-delete-id="10"]').trigger("click");
+    await nextTick();
+    await wrapper.find("button.delete-confirm-btn").trigger("click");
+    await flushPromises();
+    await nextTick();
+
+    expect(wrapper.find(".delete-error-text").text()).toBe("删除失败，请稍后重试");
+    expect(wrapper.findAll("button.session-item")).toHaveLength(1);
+    expect(wrapper.find('.session-item[aria-current="true"]').exists()).toBe(true);
+  });
+
+  it("blocks deleting the current session while a reply is still generating", async () => {
+    const activeSession = makeSession({
+      session_id: 10,
+      title: "生成中会话",
+      status: "active",
+      phase: "generating",
+      progress: 0.4,
+    });
+    vi.mocked(agentApi.listSessions).mockResolvedValue(makePage([activeSession], 20));
+    vi.mocked(agentApi.getSession).mockResolvedValue(activeSession);
+    vi.mocked(agentApi.listMessages).mockResolvedValue(
+      makePage([makeMessage({ message_id: 1, sequence: 1, sender: "user", content: "等待中的提问" })], 200),
+    );
+
+    const { wrapper } = await mountPage();
+    await wrapper.find("button.session-item").trigger("click");
+    await flushPromises();
+
+    await wrapper.find('button.session-delete-icon-btn[data-session-delete-id="10"]').trigger("click");
+    await nextTick();
+
+    expect(ElMessage.warning).toHaveBeenCalledWith("当前对话正在生成回复，请稍候再删除");
+    expect(wrapper.find(".delete-modal-backdrop").exists()).toBe(false);
+    expect(agentApi.deleteSession).not.toHaveBeenCalled();
+    expect(wrapper.find('.session-item[aria-current="true"]').text()).toContain("生成中会话");
+  });
+
+  it("removes the internal conversation number while keeping status and cumulative stats", async () => {
+    const session = makeSession({
+      session_id: 43210,
+      title: "会话标题",
+      status: "completed",
+      total_tokens: 2846,
+      total_latency: 16.4,
+    });
+    vi.mocked(agentApi.listSessions).mockResolvedValue(makePage([session], 20));
+    vi.mocked(agentApi.getSession).mockResolvedValue(session);
+    vi.mocked(agentApi.listMessages).mockResolvedValue(
+      makePage([makeMessage({ message_id: 1, sequence: 1, sender: "user", content: "问题" })], 200),
+    );
+
+    const { wrapper } = await mountPage();
+    await wrapper.find("button.session-item").trigger("click");
+    await flushPromises();
+
+    const stats = wrapper.find(".ctx-stats");
+    expect(wrapper.find(".mono-id").exists()).toBe(false);
+    expect(wrapper.html()).not.toContain("对话编号");
+    expect(wrapper.text()).not.toContain("对话编号");
+    expect(wrapper.text()).not.toContain("43210");
+    expect(stats.find(".el-tag").exists()).toBe(true);
+    expect(stats.text()).toContain("累计 Tokens：2846 · 累计耗时：16.40 s");
+  });
+
+  it("refreshes cumulative tokens and latency in the stats after a reply completes", async () => {
+    const oldSession = makeSession({
+      session_id: 10,
+      title: "统计刷新",
+      status: "completed",
+      total_tokens: 6607,
+      total_latency: 25.49,
+    });
+    const activeSession = makeSession({
+      session_id: 10,
+      title: "统计刷新",
+      status: "active",
+      phase: "generating",
+      progress: 0.2,
+      total_tokens: 6607,
+      total_latency: 25.49,
+    });
+    const refreshedSession = makeSession({
+      session_id: 10,
+      title: "统计刷新",
+      status: "completed",
+      phase: "completed",
+      progress: 1,
+      total_tokens: 13820,
+      total_latency: 51.2,
+    });
+    const m1 = makeMessage({ message_id: 1, sequence: 1, sender: "user", content: "第一问" });
+    const m2 = makeMessage({
+      message_id: 2,
+      sequence: 2,
+      sender: "agent",
+      content: "第一答",
+      created_at: "2026-12-27T10:00:05Z",
+    });
+    const m3 = makeMessage({ message_id: 3, sequence: 3, sender: "user", content: "第二问" });
+    const m4 = makeMessage({
+      message_id: 4,
+      sequence: 4,
+      sender: "agent",
+      content: "第二答",
+      created_at: "2026-12-27T10:00:20Z",
+    });
+    vi.mocked(agentApi.listSessions).mockResolvedValue(makePage([oldSession], 20));
+    vi.mocked(agentApi.getSession).mockResolvedValue(oldSession);
+    vi.mocked(agentApi.listMessages).mockResolvedValue(makePage([m1, m2], 200));
+    vi.mocked(agentApi.sendMessage).mockResolvedValue({ message: m3, session: activeSession });
+
+    const { wrapper } = await mountPage();
+    await wrapper.find("button.session-item").trigger("click");
+    await flushPromises();
+    expect(wrapper.find(".ctx-stats").text()).toContain("累计 Tokens：6607 · 累计耗时：25.49 s");
+
+    vi.mocked(agentApi.listMessages).mockResolvedValue(makePage([m1, m2, m3], 200));
+    await wrapper.find(".bottom-composer textarea").setValue("第二问");
+    await nextTick();
+    await wrapper.find(".bottom-composer .send-btn").trigger("click");
+    await flushPromises();
+    await flushPromises();
+
+    vi.mocked(agentApi.getSession).mockResolvedValue(refreshedSession);
+    vi.mocked(agentApi.listMessages).mockResolvedValue(makePage([m1, m2, m3, m4], 200));
+    const ws = FakeWebSocket.instances[FakeWebSocket.instances.length - 1];
+    ws.emitMessage({ type: "completed", sequence: 5 });
+    await flushPromises();
+    await flushPromises();
+    await nextTick();
+
+    expect(agentApi.getSession).toHaveBeenCalledWith(10, expect.anything());
+    expect(wrapper.find(".ctx-stats").text()).toContain("累计 Tokens：13820 · 累计耗时：51.20 s");
+    expect(wrapper.find(".ctx-stats").text()).not.toContain("6607");
+    expect(wrapper.find(".chat-live-region").text()).toBe("本轮 AI 回复已完成，可继续提问。");
   });
 
   it("positions a long completed answer using the pending question anchor instead of forcing bottom", async () => {

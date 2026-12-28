@@ -12,6 +12,11 @@ import type {
   Page,
 } from "./types";
 
+export interface AgentSessionDeleteResponse {
+  session_id: number;
+  deleted?: boolean;
+}
+
 export const agentApi = {
   getSession(sessionId: number, signal?: AbortSignal): Promise<AgentSession> {
     return request<AgentSession>(`/agent/sessions/${sessionId}`, { signal });
@@ -20,6 +25,11 @@ export const agentApi = {
     return request<AgentSession>(`/agent/sessions/${sessionId}`, {
       method: "PATCH",
       body: { title },
+    });
+  },
+  deleteSession(sessionId: number): Promise<AgentSessionDeleteResponse> {
+    return request<AgentSessionDeleteResponse>(`/agent/sessions/${sessionId}`, {
+      method: "DELETE",
     });
   },
   createSession(
