@@ -185,34 +185,39 @@
   },
   "market_seed": {
     "v1_records": 130,
-    "v3_records": 261,
-    "added_batch3": 131,
+    "market_seed_version": "market-seed-v4-2026-12-28",
+    "records": 316,
+    "added_batches": {
+      "market_seed_data_batch3_2026-12-28.jsonl": 131,
+      "market_seed_data_batch4_2026-12-28.jsonl": 55
+    },
     "by_sub_type": {
-      "blue_and_white": 60,
-      "famille_rose": 71,
+      "blue_and_white": 82,
+      "famille_rose": 91,
       "su_xiu": 125,
-      "xiang_xiu": 5
+      "xiang_xiu": 18
     },
     "transactions_by_sub_type": {
-      "blue_and_white": 25,
-      "famille_rose": 28,
+      "blue_and_white": 45,
+      "famille_rose": 44,
       "su_xiu": 23,
-      "xiang_xiu": 1
+      "xiang_xiu": 8
     },
     "by_price_basis": {
       "estimate": 3,
-      "transaction": 77,
-      "unsold_starting_bid": 181
+      "transaction": 120,
+      "unsold_starting_bid": 193
     },
     "by_style_tag": {
+      "antique_replica": 42,
       "artistic_innovation": 12,
       "double_sided": 7,
-      "freehand_abstract": 9,
+      "freehand_abstract": 10,
       "functional_ware": 34,
       "modern_theme": 21,
-      "realistic_delicate": 5,
+      "realistic_delicate": 9,
       "traditional_pattern": 85,
-      "traditional_theme": 88
+      "traditional_theme": 96
     },
     "checks": {
       "total_ge_240": true,
@@ -224,13 +229,12 @@
       "all_styles_ge_5": false
     },
     "gaps": {
-      "xiang_xiu_total_missing": 45,
-      "xiang_xiu_transaction_missing": 19,
+      "xiang_xiu_total_missing": 32,
+      "xiang_xiu_transaction_missing": 12,
       "styles_below_5": [
-        "modern_minimalist",
-        "antique_replica"
+        "modern_minimalist"
       ],
-      "note": "湘绣仅既有 5 条（含 1 条成交、3 条估价、1 条流拍）；雅昌 12 个可访问专场中无新增湘绣拍品；antique_replica / modern_minimalist 两类在真实拍品名称中无足够样本（0 条）——未伪造凑数，需后续真实补采。"
+      "note": "batch4 从孔网艺拍公开检索接口真实补采：湘绣检索命中 31 条，仅收录可确定口径的 13 条（线下拍结果未公开、画稿、织锦不收录），湘绣合计 18 条（成交 8）仍不足 50/20；antique_replica 补齐至 42 条；modern_minimalist 在青花/粉彩真实拍品中仍无足够样本（0 条）——均未伪造凑数。"
     },
     "v2_semantics": {
       "by_price_basis": {
@@ -292,7 +296,7 @@
   },
   "gaps_and_limitations": [
     "P2-08 子类一致率 62.5%/75.0% 与风格 78.9% 未达 90%（整体），共签待 C，教师口径待队长上报；不改分数。",
-    "湘绣市场种子仅 5 条（成交 1），距 ≥50 条/成交 ≥20 缺口 45/19；antique_replica、modern_minimalist 风格 0 条；真实补采未完成，不伪造。",
+    "湘绣市场种子 18 条（成交 8），距 ≥50 条/成交 ≥20 仍缺 32/12；antique_replica 已由 batch4 补至 42 条，modern_minimalist 仍 0 条；孔网艺拍「湘绣」检索仅 31 条且可确定价格口径 13 条，未伪造凑数。",
     "知识库 81 篇数据与切片已离线就绪（50 篇新增/250 块），但生产入库与扩库后检索回归待队长/A 执行；旧 31 篇中 17 篇 sub_type 仍为 null。",
     "买家档案 30 个种子与初始化脚本已就绪，生产库执行待队长/A 迁移窗口；生产 `market_matches` 非空复核待 A-BE-01 部署。",
     "v3 数据重训/子类指标（Top-1 ≥85%、刺绣 ≥75%、湘绣召回 ≥70%、ECE ≤0.08）待成员A执行；v4 0.8148 仍仅作 v2 口径历史结果。",

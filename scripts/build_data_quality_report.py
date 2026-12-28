@@ -54,7 +54,9 @@ def main() -> int:
     k_chunks = load_json(REPO / f"data/knowledge/expansion_{date}/chunks_manifest_expansion_{date}.json")
 
     seed_dir = REPO / "data/seed"
-    m_v3 = load_json(seed_dir / f"market_seed_v3_manifest_{date}.json")
+    m_v3_path = seed_dir / f"market_seed_v4_manifest_{date}.json"
+    m_v3 = load_json(m_v3_path if m_v3_path.is_file() else seed_dir / f"market_seed_v3_manifest_{date}.json")
+    m_v3_is_v4 = m_v3_path.is_file()
     m_v2 = load_json(seed_dir / "market_seed_v2_manifest_2026-12-28.json")
     buyers = load_jsonl(seed_dir / "buyer_profiles_expansion_2026-12-28.jsonl")
 
@@ -116,8 +118,9 @@ def main() -> int:
         },
         "market_seed": {
             "v1_records": 130,
-            "v3_records": m_v3["total"],
-            "added_batch3": m_v3["added_in_batch3"],
+            "market_seed_version": m_v3.get("version"),
+            "records": m_v3["total"],
+            "added_batches": m_v3.get("added_batches") or {"batch3": m_v3.get("added_in_batch3")},
             "by_sub_type": m_v3["by_sub_type"],
             "transactions_by_sub_type": m_v3["by_sub_type_transaction"],
             "by_price_basis": m_v3["by_price_basis"],
@@ -152,7 +155,7 @@ def main() -> int:
         },
         "gaps_and_limitations": [
             "P2-08 子类一致率 62.5%/75.0% 与风格 78.9% 未达 90%（整体），共签待 C，教师口径待队长上报；不改分数。",
-            "湘绣市场种子仅 5 条（成交 1），距 ≥50 条/成交 ≥20 缺口 45/19；antique_replica、modern_minimalist 风格 0 条；真实补采未完成，不伪造。",
+            "湘绣市场种子 18 条（成交 8），距 ≥50 条/成交 ≥20 仍缺 32/12；antique_replica 已由 batch4 补至 42 条，modern_minimalist 仍 0 条；孔网艺拍「湘绣」检索仅 31 条且可确定价格口径 13 条，未伪造凑数。",
             "知识库 81 篇数据与切片已离线就绪（50 篇新增/250 块），但生产入库与扩库后检索回归待队长/A 执行；旧 31 篇中 17 篇 sub_type 仍为 null。",
             "买家档案 30 个种子与初始化脚本已就绪，生产库执行待队长/A 迁移窗口；生产 `market_matches` 非空复核待 A-BE-01 部署。",
             "v3 数据重训/子类指标（Top-1 ≥85%、刺绣 ≥75%、湘绣召回 ≥70%、ECE ≤0.08）待成员A执行；v4 0.8148 仍仅作 v2 口径历史结果。",
@@ -211,7 +214,7 @@ def main() -> int:
 
 | 项 | 值 |
 | --- | --- |
-| 市场种子总量 | **{report['market_seed']['v3_records']}** 条（v2 130 + batch3 **{report['market_seed']['added_batch3']}**） |
+| 市场种子总量 | **{report['market_seed']['records']}** 条（v2 130 + batch3 131 + batch4 **{report['market_seed']['added_batches'].get('market_seed_data_batch4_2026-12-28.jsonl', report['market_seed']['added_batches'].get('batch4', 0))}**；版本 {report['market_seed']['market_seed_version']}） |
 | 子类分布 | {report['market_seed']['by_sub_type']} |
 | 真实成交子类分布 | {report['market_seed']['transactions_by_sub_type']} |
 | 价格语义 | {report['market_seed']['by_price_basis']} |
