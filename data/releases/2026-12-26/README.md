@@ -42,12 +42,12 @@
 
 | 大类 | 标签 | 张数 |
 | --- | --- | --- |
-| 陶瓷（302） | `traditional_pattern` 传统纹样 | 296 |
+| 陶瓷（300） | `traditional_pattern` 传统纹样 | 296 |
 | | `functional_ware` 实用器皿 | 142 |
 | | `artistic_innovation` 艺术创新 | 2 |
 | | `antique_replica` 仿古复原 | 2 |
 | | `modern_minimalist` 现代简约 | 2 |
-| 刺绣（248） | `traditional_theme` 传统题材 | 250（多标签计数） |
+| 刺绣（250） | `traditional_theme` 传统题材 | 250（多标签计数） |
 | | `realistic_delicate` 写实细腻 | 166 |
 | | `freehand_abstract` 写意抽象 | 84 |
 | | `double_sided` 双面绣 | 60 |
@@ -93,6 +93,6 @@ pytest tests/data/test_dataset_release_v2.py -q
 
 ## 8. 局限声明（必须随数据引用）
 
-1. 标签复核为成员B 单人逐张看图判定（拼图缩略图 + 来源标题/检索词），不是博物馆级鉴定，也不是双人人工交叉校验；成员C 独立第二标注员签署仍未完成，`agreement_report.json` 的 20/20 仍只是规则复核口径（沿用旧包）。
+1. 标签复核为成员B 单人逐张看图判定（拼图缩略图 + 来源标题/检索词），不是博物馆级鉴定，也不是双人人工交叉校验；成员C 独立第二标注员签署仍未完成，旧版 `../2026-12-25/agreement_report.json` 的 20/20 仍只是规则复核口径（沿用旧包，本目录不含该文件）。
 2. 剔除/保留存在边界样本（如与手绘难以区分的平绣、绣品局部特写、带来源水印的实物图），判定记录逐张可审计；如需调整须走成员B 复核流程，A 不得自行改标签。
 3. 风格标签为单标注员粗粒度多标签（传统纹样/题材为主），`modern_minimalist` 等少数类样本很少，风格头训练效果需如实评估，不得夸大。
