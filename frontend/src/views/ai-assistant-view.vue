@@ -1,10 +1,13 @@
 <script setup lang="ts">
 import { computed, nextTick, onMounted, onScopeDispose, ref, watch } from "vue";
+import { useRouter } from "vue-router";
 import { ElAlert, ElButton, ElInput, ElMessage, ElPagination, ElTag } from "element-plus";
 
+import { agentApi } from "../api/agent";
 import { useChatSession, type ChatErrorKind } from "../composables/useChatSession";
 import { useAuthStore } from "../stores/auth";
 import type { AgentMessage, AgentSession, AgentToolCall } from "../api/types";
+import { isApiError } from "../utils/error";
 import {
   buildSessionMarkdownExport,
   cleanSessionCustomTitle,
@@ -96,6 +99,7 @@ function displaySessionTitle(session: AgentSession): string {
 }
 
 const auth = useAuthStore();
+const router = useRouter() as ReturnType<typeof useRouter> | undefined;
 const {
   sessions,
   sessionsTotal,
@@ -143,8 +147,12 @@ const renameDraft = ref("");
 const renameSaving = ref(false);
 const renameError = ref("");
 const exportDialogVisible = ref(false);
+const deleteTarget = ref<AgentSession | null>(null);
+const deleteLoading = ref(false);
+const deleteError = ref("");
 const renameModalRef = ref<HTMLElement | null>(null);
 const exportModalRef = ref<HTMLElement | null>(null);
+const deleteModalRef = ref<HTMLElement | null>(null);
 let modalKeydownAttached = false;
 let pendingQuestionEl: HTMLElement | null = null;
 let userScrolledUp = false;
@@ -412,10 +420,29 @@ async function focusExportModalCancel(): Promise<void> {
   }
 }
 
+async function focusDeleteModalCancel(): Promise<void> {
+  await nextTick();
+  try {
+    const modal = deleteModalRef.value;
+    if (!modal) {
+      return;
+    }
+    const cancelButton = modal.querySelector<HTMLButtonElement>(".delete-cancel-btn");
+    if (cancelButton) {
+      cancelButton.focus();
+      return;
+    }
+    modal.querySelector<HTMLButtonElement>("button:not([disabled])")?.focus();
+  } catch {
+    // 忽略聚焦失败
+  }
+}
+
 function handleModalKeydown(event: KeyboardEvent): void {
   const renameOpen = renamingSessionId.value !== null;
   const exportOpen = exportDialogVisible.value;
-  if (!renameOpen && !exportOpen) {
+  const deleteOpen = deleteTarget.value !== null;
+  if (!renameOpen && !exportOpen && !deleteOpen) {
     return;
   }
   if (event.key === "Escape") {
@@ -429,13 +456,17 @@ function handleModalKeydown(event: KeyboardEvent): void {
     }
     if (exportOpen) {
       closeExportDialog();
+      return;
+    }
+    if (deleteOpen && !deleteLoading.value) {
+      cancelDeleteDialog();
     }
     return;
   }
   if (event.key !== "Tab") {
     return;
   }
-  const modal = renameOpen ? renameModalRef.value : exportModalRef.value;
+  const modal = renameOpen ? renameModalRef.value : exportOpen ? exportModalRef.value : deleteModalRef.value;
   if (!modal) {
     return;
   }
@@ -474,7 +505,7 @@ function syncModalKeydownListener(): void {
   if (typeof window === "undefined") {
     return;
   }
-  const modalOpen = renamingSessionId.value !== null || exportDialogVisible.value;
+  const modalOpen = renamingSessionId.value !== null || exportDialogVisible.value || deleteTarget.value !== null;
   if (modalOpen && !modalKeydownAttached) {
     window.addEventListener("keydown", handleModalKeydown);
     modalKeydownAttached = true;
@@ -484,7 +515,7 @@ function syncModalKeydownListener(): void {
   }
 }
 
-watch([renamingSessionId, exportDialogVisible], () => syncModalKeydownListener());
+watch([renamingSessionId, exportDialogVisible, deleteTarget], () => syncModalKeydownListener());
 onScopeDispose(() => {
   if (typeof window !== "undefined" && modalKeydownAttached) {
     window.removeEventListener("keydown", handleModalKeydown);
@@ -552,6 +583,102 @@ async function confirmRename(): Promise<boolean> {
     return false;
   } finally {
     renameSaving.value = false;
+  }
+}
+
+function startDelete(session: AgentSession): void {
+  if (awaitingReply.value && currentSession.value?.session_id === session.session_id) {
+    ElMessage.warning("当前对话正在生成回复，请稍候再删除");
+    return;
+  }
+  deleteTarget.value = session;
+  deleteError.value = "";
+  void focusDeleteModalCancel();
+}
+
+function cancelDeleteDialog(): void {
+  if (deleteLoading.value) {
+    return;
+  }
+  const targetId = deleteTarget.value?.session_id ?? null;
+  deleteTarget.value = null;
+  deleteError.value = "";
+  if (targetId !== null) {
+    restoreFocusAfterModalClose(`.session-delete-icon-btn[data-session-delete-id="${targetId}"]`);
+  }
+}
+
+function deleteErrorMessage(error: unknown): string {
+  if (!isApiError(error)) {
+    return "删除失败，请稍后重试";
+  }
+  const message = error.message.trim();
+  return message || "删除失败，请稍后重试";
+}
+
+async function clearSessionQueryParams(): Promise<void> {
+  const route = router?.currentRoute?.value;
+  if (!route) {
+    return;
+  }
+  const entries = Object.entries(route.query ?? {});
+  const keptEntries = entries.filter(([key]) => !/session/i.test(key));
+  if (keptEntries.length === entries.length) {
+    return;
+  }
+  try {
+    await router?.replace({
+      path: route.path,
+      query: Object.fromEntries(keptEntries),
+      hash: route.hash,
+    });
+  } catch {
+    // 忽略路由参数清理失败
+  }
+}
+
+async function confirmDeleteDialog(): Promise<void> {
+  if (deleteLoading.value || !deleteTarget.value) {
+    return;
+  }
+  const target = deleteTarget.value;
+  const sessionId = target.session_id;
+  if (awaitingReply.value && currentSession.value?.session_id === sessionId) {
+    deleteError.value = "当前对话正在生成回复，请稍候再删除";
+    ElMessage.warning("当前对话正在生成回复，请稍候再删除");
+    return;
+  }
+  deleteLoading.value = true;
+  deleteError.value = "";
+  try {
+    await agentApi.deleteSession(sessionId);
+    const wasCurrent = currentSession.value?.session_id === sessionId;
+    const targetIndex = sessions.value.findIndex((item) => item.session_id === sessionId);
+    const remaining = sessions.value.filter((item) => item.session_id !== sessionId);
+    sessions.value = remaining;
+    sessionsTotal.value = Math.max(0, sessionsTotal.value - 1);
+    if (sessionFirstAskTitles.value[sessionId] !== undefined) {
+      const nextTitles = { ...sessionFirstAskTitles.value };
+      delete nextTitles[sessionId];
+      sessionFirstAskTitles.value = nextTitles;
+    }
+    deleteTarget.value = null;
+    deleteError.value = "";
+    ElMessage.success("对话已删除");
+    if (wasCurrent) {
+      if (remaining.length > 0) {
+        const nextIndex = targetIndex >= 0 ? targetIndex : 0;
+        const nextSession = remaining[nextIndex] ?? remaining[nextIndex - 1] ?? remaining[0];
+        await handleSelectSession(nextSession.session_id);
+      } else {
+        startNewDraftSession();
+        await clearSessionQueryParams();
+      }
+    }
+  } catch (error) {
+    deleteError.value = deleteErrorMessage(error);
+  } finally {
+    deleteLoading.value = false;
   }
 }
 
@@ -941,6 +1068,31 @@ onMounted(() => {
                 <path d="M9.5 4l2.5 2.5" />
               </svg>
             </button>
+            <button
+              type="button"
+              class="session-delete-icon-btn"
+              :data-session-delete-id="item.session_id"
+              aria-label="删除会话"
+              title="删除对话"
+              @click.stop="startDelete(item)"
+            >
+              <svg
+                viewBox="0 0 16 16"
+                width="12"
+                height="12"
+                fill="none"
+                stroke="currentColor"
+                stroke-width="1.5"
+                stroke-linecap="round"
+                stroke-linejoin="round"
+                aria-hidden="true"
+              >
+                <path d="M2.5 4.5h11" />
+                <path d="M6 4.5V3a1 1 0 0 1 1-1h2a1 1 0 0 1 1 1v1.5" />
+                <path d="M4 4.5l.6 8a1 1 0 0 0 1 .9h4.8a1 1 0 0 0 1-.9l.6-8" />
+                <path d="M6.5 7v4M9.5 7v4" />
+              </svg>
+            </button>
           </div>
         </div>
 
@@ -1078,7 +1230,6 @@ onMounted(() => {
                 <ElTag v-if="currentStatusMeta" :type="currentStatusMeta.tagType" size="small">
                   {{ currentStatusMeta.label }}
                 </ElTag>
-                <span class="mono-id">对话编号：{{ currentSession.session_id }}</span>
                 <span class="tabular-nums">{{ sessionStatsText }}</span>
               </div>
               <button
@@ -1466,6 +1617,30 @@ onMounted(() => {
         </div>
       </section>
     </div>
+
+    <div v-if="deleteTarget" class="chat-modal-backdrop delete-modal-backdrop" @click.self="cancelDeleteDialog">
+      <section
+        ref="deleteModalRef"
+        class="chat-modal-card delete-modal"
+        role="dialog"
+        aria-modal="true"
+        aria-labelledby="delete-modal-title"
+      >
+        <h3 id="delete-modal-title" class="modal-title">删除对话</h3>
+        <p class="modal-desc delete-modal-desc">
+          确认删除对话「{{ displaySessionTitle(deleteTarget) }}」？删除后该对话将从列表中移除。
+        </p>
+        <p v-if="deleteError" class="delete-error-text" role="alert">{{ deleteError }}</p>
+        <div class="modal-actions">
+          <button type="button" class="delete-cancel-btn" :disabled="deleteLoading" @click="cancelDeleteDialog">
+            取消
+          </button>
+          <button type="button" class="delete-confirm-btn" :disabled="deleteLoading" @click="confirmDeleteDialog">
+            {{ deleteLoading ? "删除中…" : "确认删除" }}
+          </button>
+        </div>
+      </section>
+    </div>
   </div>
 </template>
 
@@ -1578,21 +1753,19 @@ onMounted(() => {
   min-width: 0;
 }
 
-.ai-assistant-root-scope .session-rename-icon-btn {
+.ai-assistant-root-scope .session-rename-icon-btn,
+.ai-assistant-root-scope .session-delete-icon-btn {
   position: absolute;
   top: 7px;
-  right: 7px;
   display: inline-flex;
   width: 24px;
   height: 24px;
   align-items: center;
   justify-content: center;
   padding: 0;
-  color: var(--hl-muted-strong);
   background: transparent;
   border: 0;
   border-radius: 6px;
-  opacity: 0;
   cursor: pointer;
   transition:
     opacity 160ms ease,
@@ -1600,14 +1773,36 @@ onMounted(() => {
     color 160ms ease;
 }
 
+.ai-assistant-root-scope .session-rename-icon-btn {
+  right: 7px;
+  color: var(--hl-muted-strong);
+  opacity: 0.62;
+}
+
+.ai-assistant-root-scope .session-delete-icon-btn {
+  right: 33px;
+  color: var(--hl-muted-strong);
+  opacity: 0.62;
+}
+
 .ai-assistant-root-scope .session-item-row:hover .session-rename-icon-btn,
+.ai-assistant-root-scope .session-item-row:focus-within .session-rename-icon-btn,
 .ai-assistant-root-scope .session-rename-icon-btn:focus-visible {
   opacity: 1;
   color: var(--hl-primary);
   background: var(--hl-primary-soft);
 }
 
-.ai-assistant-root-scope .session-rename-icon-btn:focus-visible {
+.ai-assistant-root-scope .session-item-row:hover .session-delete-icon-btn,
+.ai-assistant-root-scope .session-item-row:focus-within .session-delete-icon-btn,
+.ai-assistant-root-scope .session-delete-icon-btn:focus-visible {
+  opacity: 1;
+  color: var(--hl-danger);
+  background: var(--hl-vermilion-soft);
+}
+
+.ai-assistant-root-scope .session-rename-icon-btn:focus-visible,
+.ai-assistant-root-scope .session-delete-icon-btn:focus-visible {
   outline: 2px solid var(--hl-primary);
   outline-offset: 2px;
 }
@@ -1655,7 +1850,7 @@ onMounted(() => {
 .ai-assistant-root-scope .session-item .session-title-text {
   display: block;
   overflow: hidden;
-  padding-right: 22px;
+  padding-right: 60px;
   color: var(--hl-text);
   font-weight: 500;
   line-height: 1.45;
@@ -2607,6 +2802,17 @@ onMounted(() => {
   line-height: 1.5;
 }
 
+.ai-assistant-root-scope .delete-modal-desc {
+  overflow-wrap: anywhere;
+}
+
+.ai-assistant-root-scope .delete-error-text {
+  margin: 8px 0 0;
+  color: var(--hl-danger);
+  font-size: 12px;
+  line-height: 1.5;
+}
+
 .ai-assistant-root-scope .modal-actions {
   display: flex;
   justify-content: flex-end;
@@ -2617,7 +2823,9 @@ onMounted(() => {
 .ai-assistant-root-scope .rename-confirm-btn,
 .ai-assistant-root-scope .rename-cancel-btn,
 .ai-assistant-root-scope .export-confirm-btn,
-.ai-assistant-root-scope .export-cancel-btn {
+.ai-assistant-root-scope .export-cancel-btn,
+.ai-assistant-root-scope .delete-confirm-btn,
+.ai-assistant-root-scope .delete-cancel-btn {
   height: 32px;
   padding: 0 14px;
   border-radius: 8px;
@@ -2641,14 +2849,22 @@ onMounted(() => {
   border: 1px solid var(--hl-primary);
 }
 
+.ai-assistant-root-scope .delete-confirm-btn {
+  color: #fff;
+  background: var(--hl-vermilion);
+  border: 1px solid var(--hl-vermilion);
+}
+
 .ai-assistant-root-scope .rename-confirm-btn:disabled,
-.ai-assistant-root-scope .export-confirm-btn:disabled {
+.ai-assistant-root-scope .export-confirm-btn:disabled,
+.ai-assistant-root-scope .delete-confirm-btn:disabled {
   opacity: 0.55;
   cursor: not-allowed;
 }
 
 .ai-assistant-root-scope .rename-cancel-btn,
-.ai-assistant-root-scope .export-cancel-btn {
+.ai-assistant-root-scope .export-cancel-btn,
+.ai-assistant-root-scope .delete-cancel-btn {
   color: var(--hl-text-secondary);
   background: var(--hl-card-bg);
   border: 1px solid var(--hl-border);
@@ -2660,8 +2876,14 @@ onMounted(() => {
   border-color: var(--hl-primary-hover);
 }
 
+.ai-assistant-root-scope .delete-confirm-btn:hover:not(:disabled) {
+  background: #962f24;
+  border-color: #962f24;
+}
+
 .ai-assistant-root-scope .rename-cancel-btn:hover:not(:disabled),
-.ai-assistant-root-scope .export-cancel-btn:hover {
+.ai-assistant-root-scope .export-cancel-btn:hover,
+.ai-assistant-root-scope .delete-cancel-btn:hover:not(:disabled) {
   color: var(--hl-text);
   background: var(--hl-bg);
   border-color: var(--hl-line-strong);
@@ -2670,7 +2892,9 @@ onMounted(() => {
 .ai-assistant-root-scope .rename-confirm-btn:focus-visible,
 .ai-assistant-root-scope .rename-cancel-btn:focus-visible,
 .ai-assistant-root-scope .export-confirm-btn:focus-visible,
-.ai-assistant-root-scope .export-cancel-btn:focus-visible {
+.ai-assistant-root-scope .export-cancel-btn:focus-visible,
+.ai-assistant-root-scope .delete-confirm-btn:focus-visible,
+.ai-assistant-root-scope .delete-cancel-btn:focus-visible {
   outline-color: var(--hl-primary);
 }
 
