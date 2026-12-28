@@ -743,6 +743,34 @@ class AgentRuntime:
             arguments: dict[str, Any] = {"work_id": state["work_id"]}
             if focus:
                 arguments["focus"] = focus
+            # generate_suggestions 处理器从 work_analysis 表读取分析事实；首次分析的作品尚无历史行，
+            # 需先将本轮真实推理结果落库（suggestions 留空），下方正式 save_work_analysis 会按 work_id upsert 覆盖。
+            if await self._store.get_work_analysis(state["work_id"]) is None:
+                prelim = WorkAnalysisRecord(
+                    id=0,
+                    work_id=state["work_id"],
+                    task_id=self._task_id(session),
+                    analysis_version=str(analysis.get("analysis_version") or "analysis-v1")[:50],
+                    craft_type_pred=str(analysis.get("craft_type")),
+                    craft_confidence=float(analysis.get("craft_confidence") or 0.0),
+                    sub_type_pred=analysis.get("sub_type"),
+                    sub_confidence=analysis.get("sub_confidence"),
+                    style_tags=list(analysis.get("style_tags") or []),
+                    style_vector=analysis.get("style_vector"),
+                    style_embedding_model=analysis.get("style_embedding_model"),
+                    style_embedding_version=analysis.get("style_embedding_version"),
+                    style_description=analysis.get("style_description"),
+                    visible_details=list(analysis.get("visible_details") or []),
+                    complexity_score=analysis.get("complexity_score"),
+                    quality_score=analysis.get("quality_score"),
+                    grad_cam_urls=list(analysis.get("grad_cam_urls") or []),
+                    vl_review=analysis.get("vl_review"),
+                    suggestions=[],
+                    model_version="analysis-pending",
+                    inference_time=float(analysis.get("inference_time") or 0.0),
+                    token_usage=int(state.get("token_usage", 0)),
+                )
+                await self._store.save_work_analysis(prelim)
             output = await self._run_tool(session, state, "generate_suggestions", arguments)
             work = await self._store.get_work(state["work_id"])
             assert work is not None
