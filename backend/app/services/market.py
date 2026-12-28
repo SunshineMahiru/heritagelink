@@ -345,8 +345,8 @@ class MarketService:
             )
         else:
             summary = (
-                f"基于 {stats.sample_count} 条人工整理静态样本（真实成交价，截止 {stats.data_deadline.isoformat()}），"
-                f"样本价格区间中点中位数为 {_money(stats.median)} 元，价格分布仅供参考{unsold_note}。"
+                f"基于 {stats.sample_count} 条人工整理静态样本（数据截止 {stats.data_deadline.isoformat()}），"
+                f"真实成交样本价格区间中点中位数为 {_money(stats.median)} 元，仅供参考{unsold_note}。"
             )
         return {
             "trend_summary": summary,
