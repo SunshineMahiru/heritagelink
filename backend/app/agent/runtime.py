@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -34,6 +35,31 @@ from app.services.publish import content_hash
 from app.services.ws_events import WsEventPublisher, iso_time, sanitize_summary
 
 ALL_VERSIONS = ["ecommerce", "social", "exhibition"]
+CHAT_HISTORY_LIMIT = 24
+CHAT_HISTORY_CHAR_BUDGET = 6000
+CHAT_OBSERVATION_CHAR_LIMIT = 1800
+CHAT_STEP_MAX_TOKENS = 600
+CHAT_FINAL_MAX_TOKENS = 700
+CHAT_WORK_KEYWORDS = ("作品", "我的", "分析", "文案", "发布", "草稿", "定价", "匹配", "收藏", "状态", "价格")
+CHAT_KNOWLEDGE_KEYWORDS = (
+    "技法",
+    "工艺",
+    "历史",
+    "文化",
+    "材料",
+    "政策",
+    "非遗",
+    "陶瓷",
+    "刺绣",
+    "青花",
+    "粉彩",
+    "苏绣",
+    "湘绣",
+    "区别",
+    "特点",
+    "介绍",
+    "知识",
+)
 
 
 def _phase_error_code(code: str) -> int:
@@ -1253,32 +1279,76 @@ class AgentRuntime:
         raise ToolError("INVALID_ARGUMENTS", "不支持的确认动作")
 
     # ------------------------------------------------------------------ 通用对话
+    @staticmethod
+    def _select_chat_tools(message: str) -> list[str]:
+        """按问题意图裁剪工具清单，减少无关工具 schema 与错误调用带来的 token 开销。"""
+
+        text = str(message or "")
+        wants_work = any(keyword in text for keyword in CHAT_WORK_KEYWORDS)
+        wants_knowledge = any(keyword in text for keyword in CHAT_KNOWLEDGE_KEYWORDS)
+        if wants_work and not wants_knowledge:
+            return ["get_work_detail", "list_inheritor_works"]
+        if wants_knowledge and not wants_work:
+            return ["search_knowledge"]
+        return ["search_knowledge", "get_work_detail", "list_inheritor_works"]
+
+    @staticmethod
+    def _collect_knowledge_refs(output: dict[str, Any], observed: set[str]) -> None:
+        for field in ("results", "items"):
+            rows = output.get(field)
+            if not isinstance(rows, list):
+                continue
+            for item in rows:
+                if not isinstance(item, dict):
+                    continue
+                for key in ("doc_id", "chunk_id", "parent_doc_id"):
+                    value = item.get(key)
+                    if value is not None:
+                        observed.add(str(value))
+
+    @staticmethod
+    def _guard_chat_citations(text: str, observed: set[str]) -> tuple[str, bool]:
+        """校验回答中显式写出的 doc_id / chunk_id 是否来自本次工具结果，拦截编造引用。"""
+
+        pattern = re.compile(r"(doc_id|chunk_id)\s*[:：=]?\s*([A-Za-z0-9][A-Za-z0-9_\-]*)")
+        invalid: list[str] = []
+        for match in pattern.finditer(text):
+            value = match.group(2)
+            if value not in observed and value not in invalid:
+                invalid.append(value)
+        if not invalid:
+            return text, False
+        blocked = (
+            "回答中的文献引用与本次检索结果不一致，已拦截该回答，避免展示编造的文献或编号。"
+            "请缩小问题范围后重试，或直接查看知识检索页面的原始资料。"
+        )
+        return blocked, True
+
     async def _load_chat_history(self, session: AgentSessionRecord) -> list[Any]:
         """读取最近消息（按字符预算从最新往前裁剪），避免超长会话后模型“失忆”。"""
 
         recent_getter = getattr(self._store, "list_recent_messages", None)
         if callable(recent_getter):
-            rows = list(await recent_getter(session_id=session.id, limit=60))
+            rows = list(await recent_getter(session_id=session.id, limit=CHAT_HISTORY_LIMIT))
         else:
+            page_size = CHAT_HISTORY_LIMIT
             first, total = await self._store.list_messages(
-                session_id=session.id, after_sequence=0, page=1, page_size=50
+                session_id=session.id, after_sequence=0, page=1, page_size=page_size
             )
             rows = list(first)
-            if total > 50:
-                page_size = 50
+            if total > page_size:
                 last_page = (total + page_size - 1) // page_size
                 tail, _ = await self._store.list_messages(
                     session_id=session.id, after_sequence=0, page=last_page, page_size=page_size
                 )
                 rows = list(tail)
-        budget = 12000  # 约 6000 tokens 的中文上下文预算
         picked: list[tuple[str, str]] = []
         used = 0
-        for item in reversed(rows[-60:]):
+        for item in reversed(rows[-CHAT_HISTORY_LIMIT:]):
             content = str(item.content or "")
             if not content:
                 continue
-            if picked and used + len(content) > budget:
+            if picked and used + len(content) > CHAT_HISTORY_CHAR_BUDGET:
                 break
             picked.append((item.sender, content))
             used += len(content)
@@ -1302,7 +1372,7 @@ class AgentRuntime:
             messages.append({"role": role, "content": content})
         if message and (not messages or messages[-1].get("role") != "user" or messages[-1].get("content") != message):
             messages.append({"role": "user", "content": message})
-        allowed_tools = ["search_knowledge", "get_work_detail", "list_inheritor_works"]
+        allowed_tools = self._select_chat_tools(message)
         tool_specs = [
             {
                 "type": "function",
@@ -1322,6 +1392,7 @@ class AgentRuntime:
         assistant_text = ""
         degraded = False
         llm_error_message = "模型调用失败，请稍后重试。"
+        observed_refs: set[str] = set()
         try:
             for _step in range(6):
                 result = await handlers._chat_text(
@@ -1331,7 +1402,7 @@ class AgentRuntime:
                     tools=tool_specs,
                     tool_choice="auto",
                     temperature=0.2,
-                    max_tokens=1000,
+                    max_tokens=CHAT_STEP_MAX_TOKENS,
                 )
                 state["token_usage"] = int(state["token_usage"]) + handlers._usage_tokens(result)
                 if not result.tool_calls:
@@ -1366,10 +1437,18 @@ class AgentRuntime:
                         arguments = {}
                     try:
                         output = await self._run_tool(session, state, name, arguments)
+                        if name == "search_knowledge":
+                            self._collect_knowledge_refs(output, observed_refs)
                         content_text = json.dumps(sanitize_summary(output), ensure_ascii=False)
                     except ToolError as exc:
                         content_text = json.dumps({"error": exc.code, "message": exc.message}, ensure_ascii=False)
-                    messages.append({"role": "tool", "tool_call_id": call_id, "content": content_text[:4000]})
+                    messages.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": call_id,
+                            "content": content_text[:CHAT_OBSERVATION_CHAR_LIMIT],
+                        }
+                    )
                 if tool_calls_used >= 4:
                     break
             if not assistant_text:
@@ -1380,7 +1459,7 @@ class AgentRuntime:
                         session_id=session.id,
                         user_id=session.user_id,
                         temperature=0.2,
-                        max_tokens=800,
+                        max_tokens=CHAT_FINAL_MAX_TOKENS,
                     )
                     state["token_usage"] = int(state["token_usage"]) + handlers._usage_tokens(final)
                     assistant_text = (final.content or "").strip() or "已达到对话步骤上限，请缩小问题范围。"
@@ -1414,6 +1493,10 @@ class AgentRuntime:
             assistant_text = "模型调用失败，暂时无法生成回答，请稍后重试。"
         except ToolError as exc:
             assistant_text = f"查询未完成：{exc.message}"
+        assistant_text, citation_blocked = self._guard_chat_citations(assistant_text, observed_refs)
+        if citation_blocked:
+            degraded = True
+            llm_error_message = "CITATION_MISMATCH"
         elapsed = time.perf_counter() - started
         await self._save_agent_message(session, assistant_text)
         await self._set_phase(

@@ -73,6 +73,17 @@ async def create_pricing(
     return success_response(request, data, status_code=200)
 
 
+@router.post("/pricing/simulate", status_code=200)
+async def simulate_pricing(
+    payload: PricingRequest,
+    request: Request,
+    principal: Annotated[Principal, Depends(get_current_principal)] = ...,
+    service: Annotated[MarketService, Depends(get_market_service)] = ...,
+) -> Response:
+    data = await service.simulate_pricing(principal, payload)
+    return success_response(request, data, status_code=200)
+
+
 @router.post("/pricing/{pricing_id}/confirm", status_code=200)
 async def confirm_pricing(
     pricing_id: int,
