@@ -15,7 +15,7 @@
 | `seed/` | 市场静态种子数据集（人工整理，含来源链接与数据截止时间）；累计 130 条（batch1 31 条 + batch2 99 条）的字段、来源、构成与局限说明见 `seed/README.md` | 是 |
 | `scripts/collect_met_ceramics.py` | Met Open Access 陶瓷候选采集脚本（P2-02/P2-03 合规替代来源，青花瓷/粉彩瓷；2026-12-24 E1 选型）；元数据与汇总写入 `met_open_access/`，图片与详情缓存写入 `raw/met_ceramics/` | 是 |
 | `scripts/review_met_ceramics.py` | Met 陶瓷候选待人工核验队列（175 条）的看图 + 元数据复核脚本（P2-08），输出 `met_open_access/manual_review_result_2026-12-25.csv` 与汇总 | 是 |
-| `scripts/collect_web_images.py` | 公开网页图片补采（Bing 图片公开搜索；P2-03 刺绣与 P2-02 陶瓷缺口；2026-12-25 组长会议同意课程非商业使用） | 是 |
+| `scripts/collect_web_images.py` | 公开网页图片补采（Bing 图片公开搜索；P2-03 刺绣与 P2-02 陶瓷缺口；原表述“组长会议同意”已废止，统一口径为“权利人授权未获取，仅用于课程实验内部训练与评估（待教师确认备案）”） | 是 |
 | `scripts/collect_360_images.py` | 公开网页图片补采（360 图片公开搜索；同上） | 是 |
 | `scripts/build_dataset_release.py` | 合并 Met 审核结果与网页补采、质量过滤/dHash 去重、补足至 550 张并生成分层划分与发布包（P2-02/03/06~09） | 是 |
 | `scripts/init_test_data.py` | 测试数据初始化脚本（TD-01/02/03/10：传承人/买家/对照账号与种子意向，需已迁移的真实 PostgreSQL 与 `TEST_DATA_PASSWORD` 环境变量；本机无 PG 未执行） | 是 |
