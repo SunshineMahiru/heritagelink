@@ -3,7 +3,7 @@
 - 执行时间：2026-12-28 21:38–21:43（GMT+8）
 - 生产环境：`https://8.166.120.59`（模型权重 `efficientnet_b0_se-v5` 于 2026-12-28 21:29 切换，旧 v4 权重目录备份可回滚；知识库 84 篇）
 - 测试账号：`td_inheritor_ceramic`（口令通过环境变量 `HERITAGELINK_EVAL_PASSWORD` 注入，未写入参数、文件或日志）
-- 原始 JSON（原样保存，未改动任何字节）：
+- 原始 JSON（数值与结构未改动；Git 按文本规范化存储换行。以下 SHA-256 对应本地 Windows CRLF 原始导出文件，或 Windows 默认 `autocrlf` 克隆后的文件；在 Linux LF 工作树下因换行为 LF 文件 sha256 不同，但 `json.loads` 解析后内容与原文件 100% 一致）：
   - `eval_prod_after_v5.json`：SHA-256 `becd02229b70a70c061786a55fb05071446f199e76575b9c6e9bee643e63d52c`
   - `retrieval_eval_84docs.json`：SHA-256 `65ac13cda6af497a24c5dbfe8d10c7ad71b104c27d9972fff936368b3454f087`
 
