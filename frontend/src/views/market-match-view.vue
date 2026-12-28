@@ -249,19 +249,19 @@ onMounted(() => {
       </el-alert>
 
       <div class="grid-2">
-        <section class="card">
-          <div class="flex-between">
-            <div>
-              <h2 class="card-title" style="margin: 0">市场趋势与参考定价</h2>
+        <section class="card market-panel">
+          <div class="flex-between market-card-head">
+            <div class="market-card-head-text">
+              <h2 class="card-title">市场趋势与参考定价</h2>
               <p class="card-subtitle">
                 {{ getCraftLabel(work.craft_type) }} / {{ getSubTypeLabel(work.sub_type) }} · 样本数
                 {{ trend?.sample_count ?? 0 }} · 数据截止 {{ trend?.data_deadline ?? "—" }}
               </p>
             </div>
-            <el-tag type="info">非实时行情</el-tag>
+            <el-tag type="info" class="market-card-chip">非实时行情</el-tag>
           </div>
 
-          <div v-if="trendEmpty" class="placeholder-box mt-16">
+          <div v-if="trendEmpty" class="placeholder-box mt-12">
             <div>
               <strong>样本不足，暂无市场统计</strong>
               <p class="small">当前子类可用样本不足，暂不提供参考价格区间与增长率。</p>
@@ -269,7 +269,7 @@ onMounted(() => {
           </div>
 
           <template v-else-if="trend">
-            <div class="inset-box mt-16">
+            <div class="market-price-kpi">
               <div class="small muted">参考定价区间（同子类样本统计）</div>
               <div class="metric-row mt-8">
                 <span class="metric-value tabular-nums">{{ formatPrice(trend.price_range.min) }}</span>
@@ -314,18 +314,18 @@ onMounted(() => {
               </ul>
             </div>
           </template>
-          <div v-else-if="!trendError" class="placeholder-box mt-16">正在加载市场趋势…</div>
+          <div v-else-if="!trendError" class="placeholder-box mt-12">正在加载市场趋势…</div>
         </section>
 
-        <section class="card">
-          <div class="flex-between">
-            <div>
-              <h2 class="card-title" style="margin: 0">匹配买家与渠道</h2>
+        <section class="card market-panel">
+          <div class="flex-between market-card-head">
+            <div class="market-card-head-text">
+              <h2 class="card-title">匹配买家与渠道</h2>
               <p class="card-subtitle">
                 按匹配度由高到低排列；每条记录均有固定匹配编号，仅展示公开买家资料，不包含联系方式。
               </p>
             </div>
-            <el-tag type="info">{{ matches.length }} 条</el-tag>
+            <el-tag type="info" class="market-card-chip">{{ matches.length }} 条</el-tag>
           </div>
 
           <el-alert v-if="matchesError" type="error" :closable="false" class="mt-12" :title="matchesError">
@@ -334,14 +334,16 @@ onMounted(() => {
             </template>
           </el-alert>
 
-          <div v-if="!matchesError && matches.length === 0" class="placeholder-box mt-16">
+          <div v-else-if="matches.length === 0" class="placeholder-box mt-12">
             <div>
-              <strong>样本不足，暂无匹配建议</strong>
-              <p class="small">暂无可匹配的买家档案，当前不展示匹配建议。</p>
+              <strong>暂未生成买家匹配记录</strong>
+              <p class="small">
+                当前作品尚未生成已计算的买家匹配结果；左侧参考价格区间来自同工艺历史行情样本统计，不受影响。您仍可继续使用下方定价建议与确认功能。
+              </p>
             </div>
           </div>
 
-          <div v-else class="match-list mt-16">
+          <div v-else class="match-list mt-12">
             <article v-for="item in matches" :key="item.match_id" class="match-item">
               <div class="flex-between">
                 <div>
@@ -365,31 +367,23 @@ onMounted(() => {
         </section>
       </div>
 
-      <section class="card mt-16">
+      <section class="card mt-16 market-form-section">
         <h2 class="card-title">成本与工时输入</h2>
-        <div class="grid-3">
-          <el-form label-position="top">
-            <el-form-item label="材料成本（元，必填）" required>
-              <el-input v-model="pricingForm.materialCost" data-testid="material-cost-input" placeholder="如：320.00" />
-            </el-form-item>
-          </el-form>
-          <el-form label-position="top">
-            <el-form-item label="已投入工时（小时，必填）" required>
-              <el-input v-model="pricingForm.hoursSpent" data-testid="hours-spent-input" placeholder="如：36" />
-            </el-form-item>
-          </el-form>
-          <el-form label-position="top">
-            <el-form-item label="小时工资（元/小时，选填）">
-              <el-input v-model="pricingForm.hourlyRate" placeholder="未填写时按平台默认费率计算" />
-            </el-form-item>
-          </el-form>
-        </div>
-        <el-form label-position="top">
+        <el-form class="grid-3 market-form-grid" label-position="top">
+          <el-form-item label="材料成本（元，必填）" required>
+            <el-input v-model="pricingForm.materialCost" data-testid="material-cost-input" placeholder="如：320.00" />
+          </el-form-item>
+          <el-form-item label="已投入工时（小时，必填）" required>
+            <el-input v-model="pricingForm.hoursSpent" data-testid="hours-spent-input" placeholder="如：36" />
+          </el-form-item>
+          <el-form-item label="小时工资（元/小时，选填）">
+            <el-input v-model="pricingForm.hourlyRate" placeholder="未填写时按平台默认费率计算" />
+          </el-form-item>
           <el-form-item label="复杂度评分（0–100，选填，默认使用最近分析结果）">
-            <el-input v-model="pricingForm.complexityScore" style="width: 240px" placeholder="如：72" />
+            <el-input v-model="pricingForm.complexityScore" placeholder="如：72" />
           </el-form-item>
         </el-form>
-        <div class="flex-row">
+        <div class="flex-row market-actions-row">
           <el-button
             type="primary"
             data-testid="create-pricing-button"
@@ -435,28 +429,22 @@ onMounted(() => {
         </template>
       </section>
 
-      <section v-if="pricing" class="card mt-16">
+      <section v-if="pricing" class="card mt-16 market-form-section">
         <h2 class="card-title">确认定价区间</h2>
         <p class="card-subtitle">确认后作品将进入已定价状态，确认人按当前登录身份自动记录。</p>
-        <div class="grid-3 mt-16">
-          <el-form label-position="top">
-            <el-form-item label="最低价（元）" required>
-              <el-input v-model="confirmForm.priceMin" data-testid="confirm-price-min" />
-            </el-form-item>
-          </el-form>
-          <el-form label-position="top">
-            <el-form-item label="最高价（元）" required>
-              <el-input v-model="confirmForm.priceMax" data-testid="confirm-price-max" />
-            </el-form-item>
-          </el-form>
-          <el-form label-position="top">
-            <el-form-item label="备注（选填，≤1000 字）">
-              <el-input v-model="confirmForm.note" maxlength="1000" />
-            </el-form-item>
-          </el-form>
-        </div>
+        <el-form class="grid-3 market-form-grid mt-16" label-position="top">
+          <el-form-item label="最低价（元）" required>
+            <el-input v-model="confirmForm.priceMin" data-testid="confirm-price-min" />
+          </el-form-item>
+          <el-form-item label="最高价（元）" required>
+            <el-input v-model="confirmForm.priceMax" data-testid="confirm-price-max" />
+          </el-form-item>
+          <el-form-item label="备注（选填，≤1000 字）">
+            <el-input v-model="confirmForm.note" maxlength="1000" />
+          </el-form-item>
+        </el-form>
         <el-alert v-if="confirmError" type="error" :closable="false" class="mb-12" :title="confirmError" />
-        <div class="flex-row">
+        <div class="flex-row market-actions-row">
           <el-button
             type="primary"
             data-testid="confirm-pricing-button"
@@ -476,6 +464,92 @@ onMounted(() => {
 </template>
 
 <style scoped>
+.market-panel {
+  min-width: 0;
+}
+
+.grid-2 .market-panel + .market-panel {
+  margin-top: 0;
+}
+
+.market-card-head {
+  align-items: flex-start;
+}
+
+.market-card-head-text {
+  min-width: 0;
+  flex: 1 1 auto;
+}
+
+.market-card-head-text .card-title {
+  margin: 0;
+}
+
+.market-card-head-text .card-subtitle {
+  min-height: 40px;
+  margin: 4px 0 0;
+  line-height: 1.5;
+}
+
+.market-card-head :deep(.market-card-chip.el-tag) {
+  display: inline-flex;
+  height: 22px;
+  align-items: center;
+  justify-content: center;
+  flex: 0 0 auto;
+  padding: 0 9px;
+  border-radius: 999px;
+  font-size: 11.5px;
+  font-weight: 600;
+  line-height: 1;
+}
+
+.market-price-kpi {
+  padding: 14px 0 6px;
+  margin-top: 12px;
+  background: transparent;
+  border: 0;
+  border-top: 1px solid var(--hl-border);
+  border-radius: 0;
+}
+
+.market-price-kpi .metric-value {
+  font-size: 21px;
+  font-weight: 700;
+  line-height: 1.35;
+}
+
+.market-form-grid {
+  display: grid;
+  grid-template-columns: repeat(3, minmax(0, 1fr));
+  gap: 16px;
+  align-items: start;
+}
+
+.market-form-grid :deep(.el-form-item) {
+  width: 100%;
+  min-width: 0;
+  margin-bottom: 16px;
+}
+
+.market-form-grid :deep(.el-form-item__label) {
+  display: flex;
+  height: auto;
+  align-items: center;
+  margin-bottom: 6px;
+  line-height: 1.4;
+}
+
+.market-form-grid :deep(.el-input) {
+  width: 100%;
+}
+
+.market-actions-row {
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 8px 12px;
+}
+
 .metric-row {
   display: flex;
   align-items: baseline;

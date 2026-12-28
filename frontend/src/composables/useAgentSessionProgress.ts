@@ -7,6 +7,7 @@ import {
   createInitialTaskState,
   getReconnectDelay,
   hasSequenceGap,
+  isTerminalTaskStatus,
   mergeTaskSnapshot,
   type TaskProgressState,
   type WsTaskEvent,
@@ -17,6 +18,20 @@ export interface UseAgentSessionProgressOptions {
   onFailed?: (message: string) => void;
   pollIntervalMs?: number;
   maxPollFailures?: number;
+}
+
+const WS_TICKET_TIMEOUT_MS = 5000;
+
+function createTicketWithTimeout<T>(requestPromise: Promise<T>, timeoutMs: number): Promise<T> {
+  let timer: ReturnType<typeof setTimeout> | null = null;
+  const timeoutPromise = new Promise<T>((_, reject) => {
+    timer = setTimeout(() => reject(new Error("获取实时连接票据超时")), timeoutMs);
+  });
+  return Promise.race([requestPromise, timeoutPromise]).finally(() => {
+    if (timer !== null) {
+      clearTimeout(timer);
+    }
+  });
 }
 
 /**
@@ -33,6 +48,8 @@ export function useAgentSessionProgress(options: UseAgentSessionProgressOptions 
   let reconnectAttempt = 0;
   let pollFailures = 0;
   let finished = false;
+  let generation = 0;
+  let inFlightPoll: { generation: number; sessionId: number; promise: Promise<void> } | null = null;
 
   const pollIntervalMs = options.pollIntervalMs ?? 2000;
   const maxPollFailures = options.maxPollFailures ?? 3;
@@ -86,34 +103,68 @@ export function useAgentSessionProgress(options: UseAgentSessionProgressOptions 
     }
   }
 
-  async function pollOnce(): Promise<void> {
+  function pollOnce(): Promise<void> {
     if (currentSessionId === null || stopped || finished) {
-      return;
+      return Promise.resolve();
     }
-    try {
-      const session = await agentApi.getSession(currentSessionId);
-      pollFailures = 0;
-      Object.assign(
-        state,
-        mergeTaskSnapshot(state, {
-          status: session.status,
-          phase: session.phase,
-          progress: session.progress,
-          current_step: session.current_step,
-          error: null,
-        }),
-      );
-      if (session.status === "completed") {
-        finish("succeeded");
-      } else if (session.status === "failed") {
-        finish("failed", "智能体会话执行失败，请稍后重试。");
-      }
-    } catch (error) {
-      pollFailures += 1;
-      if (pollFailures >= maxPollFailures) {
-        finish("failed", error instanceof Error ? error.message : "无法获取会话进度，请稍后重试。");
-      }
+    const sid = currentSessionId;
+    const gen = generation;
+    if (inFlightPoll && inFlightPoll.generation === gen && inFlightPoll.sessionId === sid) {
+      return inFlightPoll.promise;
     }
+    const entry: { generation: number; sessionId: number; promise: Promise<void> } = {
+      generation: gen,
+      sessionId: sid,
+      promise: Promise.resolve(),
+    };
+    entry.promise = Promise.resolve().then(async () => {
+      try {
+        const session = await agentApi.getSession(sid);
+        if (gen !== generation || sid !== currentSessionId || stopped) {
+          return;
+        }
+        if (finished) {
+          return;
+        }
+        const snapshotIsTerminal = session.status === "completed" || session.status === "failed";
+        if (
+          (isTerminalTaskStatus(state.status) || state.status === "completed" || state.status === "failed") &&
+          !snapshotIsTerminal
+        ) {
+          return;
+        }
+        pollFailures = 0;
+        Object.assign(
+          state,
+          mergeTaskSnapshot(state, {
+            status: session.status,
+            phase: session.phase,
+            progress: session.progress,
+            current_step: session.current_step,
+            error: null,
+          }),
+        );
+        if (session.status === "completed") {
+          finish("succeeded");
+        } else if (session.status === "failed") {
+          finish("failed", "智能体会话执行失败，请稍后重试。");
+        }
+      } catch (error) {
+        if (gen !== generation || sid !== currentSessionId || stopped || finished) {
+          return;
+        }
+        pollFailures += 1;
+        if (pollFailures >= maxPollFailures) {
+          finish("failed", error instanceof Error ? error.message : "无法获取会话进度，请稍后重试。");
+        }
+      } finally {
+        if (inFlightPoll === entry) {
+          inFlightPoll = null;
+        }
+      }
+    });
+    inFlightPoll = entry;
+    return entry.promise;
   }
 
   function startPolling(reason: string): void {
@@ -126,19 +177,21 @@ export function useAgentSessionProgress(options: UseAgentSessionProgressOptions 
     if (pollTimer !== null) {
       return;
     }
-    void pollOnce();
     pollTimer = setInterval(() => {
       void pollOnce();
     }, pollIntervalMs);
   }
 
-  async function connectWebSocket(sessionId: number): Promise<void> {
-    if (stopped || finished) {
+  async function connectWebSocket(sessionId: number, gen: number): Promise<void> {
+    if (stopped || finished || gen !== generation || sessionId !== currentSessionId) {
       return;
     }
     try {
-      const ticket = await wsApi.createTicket({ channel_type: "agent_session", resource_id: sessionId });
-      if (stopped || finished) {
+      const ticket = await createTicketWithTimeout(
+        wsApi.createTicket({ channel_type: "agent_session", resource_id: sessionId }),
+        WS_TICKET_TIMEOUT_MS,
+      );
+      if (stopped || finished || gen !== generation || sessionId !== currentSessionId) {
         return;
       }
       const url = buildTicketWebSocketUrl(ticket.websocket_url, ticket.ticket, state.lastSequence);
@@ -147,11 +200,17 @@ export function useAgentSessionProgress(options: UseAgentSessionProgressOptions 
       state.transport = "websocket";
 
       ws.onopen = () => {
+        if (stopped || finished || gen !== generation || sessionId !== currentSessionId) {
+          return;
+        }
         state.connected = true;
         state.degradedReason = "";
         reconnectAttempt = 0;
       };
       ws.onmessage = (messageEvent: MessageEvent) => {
+        if (stopped || finished || gen !== generation || sessionId !== currentSessionId) {
+          return;
+        }
         let event: WsTaskEvent;
         try {
           event = JSON.parse(String(messageEvent.data)) as WsTaskEvent;
@@ -169,7 +228,7 @@ export function useAgentSessionProgress(options: UseAgentSessionProgressOptions 
         }
       };
       ws.onclose = () => {
-        if (stopped || finished) {
+        if (stopped || finished || gen !== generation || sessionId !== currentSessionId) {
           return;
         }
         state.connected = false;
@@ -177,32 +236,47 @@ export function useAgentSessionProgress(options: UseAgentSessionProgressOptions 
         if (reconnectAttempt <= 2) {
           const delay = getReconnectDelay(reconnectAttempt - 1);
           reconnectTimer = setTimeout(() => {
-            void connectWebSocket(sessionId);
+            reconnectTimer = null;
+            void connectWebSocket(sessionId, gen);
           }, delay);
         } else {
           startPolling("WebSocket 断线，已切换为按 session_id 轮询补偿");
         }
       };
       ws.onerror = () => {
+        if (stopped || finished || gen !== generation || sessionId !== currentSessionId) {
+          return;
+        }
         ws.close();
       };
     } catch {
+      if (stopped || finished || gen !== generation || sessionId !== currentSessionId) {
+        return;
+      }
       startPolling("实时连接不可用，已切换为按 session_id 轮询补偿");
     }
   }
 
   async function start(sessionId: number): Promise<void> {
     stop();
+    generation += 1;
+    const gen = generation;
+    const sid = sessionId;
     Object.assign(state, createInitialTaskState());
     currentSessionId = sessionId;
     stopped = false;
     finished = false;
     reconnectAttempt = 0;
     pollFailures = 0;
-    await connectWebSocket(sessionId);
+    const initialPoll = pollOnce();
+    if (gen === generation && sid === currentSessionId && !stopped) {
+      await connectWebSocket(sessionId, gen);
+    }
+    await initialPoll;
   }
 
   function stop(): void {
+    generation += 1;
     stopped = true;
     clearTimers();
     closeSocket();
