@@ -66,6 +66,12 @@ const router = createRouter({
           meta: { requiresAuth: true, title: "通知中心", roles: ["inheritor", "buyer"] },
         },
         {
+          path: "profile",
+          name: "profile",
+          component: () => import("../views/profile-view.vue"),
+          meta: { requiresAuth: true, title: "个人资料", roles: ["inheritor", "buyer"] },
+        },
+        {
           path: "buyer/works",
           name: "buyer-browse",
           component: () => import("../views/buyer-browse-view.vue"),

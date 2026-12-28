@@ -54,7 +54,7 @@ export const useAuthStore = defineStore("auth", () => {
     try {
       await refreshSession();
       if (accessToken.value && !user.value) {
-        user.value = await authApi.me();
+        user.value = (await authApi.me()).user;
       }
     } catch {
       clearSession();
