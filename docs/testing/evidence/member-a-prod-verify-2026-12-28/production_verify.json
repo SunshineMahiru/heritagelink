@@ -1,0 +1,61 @@
+{
+  "base_url": "https://8.166.120.59",
+  "passed": false,
+  "checks": [
+    {
+      "name": "health/health/live",
+      "ok": false,
+      "detail": "http=200 json=False sample=<!doctype html>\n<html lang=\"zh-CN\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <m"
+    },
+    {
+      "name": "health/health/ready",
+      "ok": false,
+      "detail": "http=200 json=False sample=<!doctype html>\n<html lang=\"zh-CN\">\n  <head>\n    <meta charset=\"UTF-8\" />\n    <m"
+    },
+    {
+      "name": "login",
+      "ok": true,
+      "detail": "http=200 token=True"
+    },
+    {
+      "name": "auth/me",
+      "ok": true,
+      "detail": "http=200"
+    },
+    {
+      "name": "knowledge/search",
+      "ok": true,
+      "detail": "http=200 total=5 degraded=False ids_ok=True diversity_ok=True",
+      "data": {
+        "parents": [
+          85,
+          85,
+          135,
+          143,
+          143
+        ],
+        "mode": "vector"
+      }
+    },
+    {
+      "name": "market/trends",
+      "ok": true,
+      "detail": "http=200 sample_count=89 demand=high"
+    },
+    {
+      "name": "works/mine",
+      "ok": true,
+      "detail": "http=200 works=2"
+    },
+    {
+      "name": "market/matches/2",
+      "ok": true,
+      "detail": "http=200 total=37 (total=0 表示买家匹配未生成)"
+    },
+    {
+      "name": "agent/sessions",
+      "ok": true,
+      "detail": "http=200"
+    }
+  ]
+}
