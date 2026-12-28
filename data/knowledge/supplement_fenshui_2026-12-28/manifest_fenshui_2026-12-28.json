@@ -1,0 +1,80 @@
+{
+  "generated_at": "2026-12-28T13:20:56+00:00",
+  "target_date": "2026-12-28",
+  "purpose": "青花分水技法专题增量补充（扩库 81 篇后检索抽检发现‘青花分水’仍缺专题文章）",
+  "total_docs": 3,
+  "existing_docs_before": 81,
+  "expected_total_after_import": 84,
+  "by_sub_type": {
+    "blue_and_white": 3
+  },
+  "by_craft_type": {
+    "ceramic": 3
+  },
+  "by_doc_type": {
+    "technique": 3
+  },
+  "by_source_type": {
+    "web_article": 3
+  },
+  "sub_type_completeness": 1.0,
+  "skipped": [],
+  "processed_file": "knowledge_docs_fenshui_2026-12-28.jsonl",
+  "processed_sha256": "8a5325daa4eb715f715bf0da061df520743f98949edfc02cc36cc8432dcfb66d",
+  "chunks_file": "knowledge_chunks_fenshui_2026-12-28.jsonl",
+  "chunks_sha256": "443acf02e58c1b6a690843c5aa734c5aee5a708d04ecbd550fff15c84df56016",
+  "chunks_count": 17,
+  "docs": [
+    {
+      "doc_id": "kb-blue_and_white-4eb812fe",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "title": "青花分水：瓷上水墨 清淡高雅",
+      "source": "景德镇国家陶瓷文化传承创新试验区管理委员会办公室（市瓷局）政府网站",
+      "source_url": "https://tcsyq.jdz.gov.cn/tcwh/tccc/t76435.shtml",
+      "section": "web_article",
+      "doc_type": "technique",
+      "author": "",
+      "published_at": "2016-11-08",
+      "collected_at": "2026-12-28T13:20:56+00:00",
+      "char_count": 911,
+      "content_sha256": "df37a096981933eb3d54511e6c5babb57974a918f59c58cc3721ec38670ae575",
+      "license": "政府网站公开信息，仅用于课程实验内部知识库检索与学习，不对外分发；版权归原发布单位",
+      "language": "zh-CN"
+    },
+    {
+      "doc_id": "kb-blue_and_white-2daed0c6",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "title": "青花分水技法的衍变",
+      "source": "江西工艺美术馆官网",
+      "source_url": "https://jxgymsg.com/newsinfo/1217461.html",
+      "section": "web_article",
+      "doc_type": "technique",
+      "author": "周秀丽",
+      "published_at": "2012-07-13",
+      "collected_at": "2026-12-28T13:20:56+00:00",
+      "char_count": 2222,
+      "content_sha256": "014cb8cc839baf013bce363486cab43e927e6369151fb51ffd32d2c4444a200a",
+      "license": "公开网页文章，仅用于课程实验内部知识库检索与学习，不对外分发；版权归原作者及原发布平台",
+      "language": "zh-CN"
+    },
+    {
+      "doc_id": "kb-blue_and_white-bc139d14",
+      "craft_type": "ceramic",
+      "sub_type": "blue_and_white",
+      "title": "浅谈传统青花分水技法",
+      "source": "江西工艺美术馆官网",
+      "source_url": "https://www.jxgymsg.cn/newsinfo/1217352.html",
+      "section": "web_article",
+      "doc_type": "technique",
+      "author": "",
+      "published_at": "2012-03-21",
+      "collected_at": "2026-12-28T13:20:56+00:00",
+      "char_count": 1876,
+      "content_sha256": "324e036f1274e0b73e72cd475b97a1284f21b856fe92952ce81a8c4254ac274f",
+      "license": "公开网页文章，仅用于课程实验内部知识库检索与学习，不对外分发；版权归原作者及原发布平台",
+      "language": "zh-CN"
+    }
+  ]
+}
