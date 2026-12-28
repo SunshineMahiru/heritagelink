@@ -65,31 +65,27 @@ def test_fi05_buyer_and_other_inheritor_cannot_access_foreign_work() -> None:
         buyer_read = env.client.get(
             f"/api/v1/works/{work_id}", headers=auth_header(buyer_token)
         )
-        assert buyer_read.status_code in {403, 404}
+        # 非所有者访问他人草稿统一按资源不存在处理（防枚举），不得暴露 403 存在性差异。
+        assert buyer_read.status_code == 404 and buyer_read.json()["code"] == 40401
 
         # 其他传承人直接篡改路径 ID：详情/更新/删除/下架均被拒绝
         other = auth_header(other_token)
-        assert env.client.get(
-            f"/api/v1/works/{work_id}", headers=other
-        ).status_code in {403, 404}
+        other_get = env.client.get(f"/api/v1/works/{work_id}", headers=other)
+        assert other_get.status_code == 404 and other_get.json()["code"] == 40401
         update = env.client.put(
             f"/api/v1/works/{work_id}",
             json={"title": "越权修改", "version": 1},
             headers=other,
         )
         assert update.status_code == 403 and update.json()["code"] == 40303
-        assert (
-            env.client.delete(f"/api/v1/works/{work_id}", headers=other).status_code
-            == 403
-        )
+        delete = env.client.delete(f"/api/v1/works/{work_id}", headers=other)
+        assert delete.status_code == 403 and delete.json()["code"] == 40303
         unpublish = env.client.post(
             f"/api/v1/works/{work_id}/unpublish",
             json={"reason": "越权下架", "expected_status": "published"},
             headers=other,
         )
-        assert unpublish.status_code in {403, 409}
-        if unpublish.status_code == 403:
-            assert unpublish.json()["code"] == 40303
+        assert unpublish.status_code == 403 and unpublish.json()["code"] == 40303
 
         # 不存在的资源 ID 返回 404，防止枚举
         missing = env.client.get(
@@ -195,7 +191,8 @@ def test_fi05_create_work_rejects_foreign_or_bound_images() -> None:
     try:
         env.register_inheritor(1)
         _, token = env.register_inheritor(2)
-        # 图片 1 归属用户 1，当前用户 2 无法使用；图片 9 已绑定作品 999；图片 10 已过期
+        # 图片 1 归属用户 1，当前用户 2 无法使用；图片 9 已绑定作品 999；图片 10 已过期；空列表不合法。
+        # 四类入参均在请求校验阶段返回精确的 40001 参数校验错误，不混入 403/409。
         for index, image_ids in enumerate(([1], [9], [10], []), start=1):
             response = env.client.post(
                 "/api/v1/works",
@@ -205,8 +202,18 @@ def test_fi05_create_work_rejects_foreign_or_bound_images() -> None:
                     "Idempotency-Key": f"fi05-image-{index}",
                 },
             )
-            assert response.status_code in {400, 403, 409}, (image_ids, response.text)
-            assert response.json()["code"] in {40001, 40303, 40903}
+            assert response.status_code == 400, (image_ids, response.text)
+            assert response.json()["code"] == 40001
+        # 越权引用他人图片的错误明细必须明确指出图片归属校验失败
+        foreign = env.client.post(
+            "/api/v1/works",
+            json=_work_payload(image_ids=[1]),
+            headers={**auth_header(token), "Idempotency-Key": "fi05-image-foreign-check"},
+        )
+        assert any(
+            item["field"] == "body.image_ids[0]" and item["code"] == "image_not_owned"
+            for item in foreign.json()["errors"]
+        )
     finally:
         env.close()
 
