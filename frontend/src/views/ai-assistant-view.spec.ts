@@ -149,6 +149,163 @@ function makePage<T>(items: T[], pageSize = 20) {
   };
 }
 
+function makeRect(top: number, height: number): DOMRect {
+  return {
+    x: 0,
+    y: top,
+    top,
+    left: 0,
+    right: 600,
+    bottom: top + height,
+    width: 600,
+    height,
+    toJSON: () => ({}),
+  } as DOMRect;
+}
+
+function restoreOwnProperty(target: object, key: string, descriptor: PropertyDescriptor | undefined): void {
+  if (descriptor) {
+    Object.defineProperty(target, key, descriptor);
+  } else {
+    delete (target as unknown as Record<string, unknown>)[key];
+  }
+}
+
+function installChatGeometryMock(options: {
+  containerHeight: number;
+  containerTop?: number;
+  scrollHeight: number;
+  questionId: number;
+  questionRelativeTop: number;
+  answerId: number;
+  answerHeight: number;
+}): () => void {
+  const originalRect = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "getBoundingClientRect");
+  const originalClientHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "clientHeight");
+  const originalScrollHeight = Object.getOwnPropertyDescriptor(HTMLElement.prototype, "scrollHeight");
+  const containerTop = options.containerTop ?? 100;
+  Object.defineProperty(HTMLElement.prototype, "getBoundingClientRect", {
+    configurable: true,
+    writable: true,
+    value(this: HTMLElement) {
+      if (this.classList.contains("chat-scroll")) {
+        return makeRect(containerTop, options.containerHeight);
+      }
+      if (this.matches(`.chat-message-item[data-message-id="${options.questionId}"]`)) {
+        return makeRect(containerTop + options.questionRelativeTop, 80);
+      }
+      if (this.matches(`.chat-message-item[data-message-id="${options.answerId}"] .chat-bubble-text`)) {
+        return makeRect(0, options.answerHeight);
+      }
+      return makeRect(0, 0);
+    },
+  });
+  Object.defineProperty(HTMLElement.prototype, "clientHeight", {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.classList.contains("chat-scroll") ? options.containerHeight : 0;
+    },
+  });
+  Object.defineProperty(HTMLElement.prototype, "scrollHeight", {
+    configurable: true,
+    get(this: HTMLElement) {
+      return this.classList.contains("chat-scroll") ? options.scrollHeight : 0;
+    },
+  });
+  return () => {
+    restoreOwnProperty(HTMLElement.prototype, "getBoundingClientRect", originalRect);
+    restoreOwnProperty(HTMLElement.prototype, "clientHeight", originalClientHeight);
+    restoreOwnProperty(HTMLElement.prototype, "scrollHeight", originalScrollHeight);
+  };
+}
+
+const LONG_ANSWER_14_PARAGRAPHS = Array.from(
+  { length: 14 },
+  (_, index) => `第${index + 1}段：${"青花瓷分水与烧成工艺说明。".repeat(12)}`,
+).join("\n\n");
+
+async function preparePendingReply(options: {
+  answerContent: string;
+  answerHeight: number;
+  questionRelativeTop: number;
+}) {
+  const session = makeSession({ session_id: 10, status: "completed" });
+  const oldUser = makeMessage({ message_id: 1, sequence: 1, sender: "user", content: "旧问题" });
+  const oldAgent = makeMessage({
+    message_id: 2,
+    sequence: 2,
+    sender: "agent",
+    content: "旧回答",
+    created_at: "2026-12-27T10:00:05Z",
+  });
+  const pendingUser = makeMessage({
+    message_id: 3,
+    sequence: 3,
+    sender: "user",
+    content: "待回复的新问题",
+    created_at: "2026-12-27T10:00:10Z",
+  });
+  const answer = makeMessage({
+    message_id: 4,
+    sequence: 4,
+    sender: "agent",
+    content: options.answerContent,
+    created_at: "2026-12-27T10:00:20Z",
+  });
+  vi.mocked(agentApi.listSessions).mockResolvedValue(makePage([session], 20));
+  vi.mocked(agentApi.getSession).mockResolvedValue(session);
+  vi.mocked(agentApi.listMessages).mockResolvedValue(makePage([oldUser, oldAgent], 200));
+  vi.mocked(agentApi.sendMessage).mockResolvedValue({
+    message: pendingUser,
+    session: makeSession({ session_id: 10, status: "active", phase: "generating", progress: 0.2 }),
+  });
+  const restoreGeometry = installChatGeometryMock({
+    containerHeight: 400,
+    containerTop: 100,
+    scrollHeight: 2000,
+    questionId: 3,
+    questionRelativeTop: options.questionRelativeTop,
+    answerId: 4,
+    answerHeight: options.answerHeight,
+  });
+  try {
+    const { wrapper } = await mountPage();
+    await wrapper.find("button.session-item").trigger("click");
+    await flushPromises();
+    const container = wrapper.find(".chat-scroll").element as HTMLElement;
+    await nextTick();
+    container.scrollTop = 0;
+    vi.mocked(agentApi.listMessages).mockResolvedValue(makePage([oldUser, oldAgent, pendingUser], 200));
+    await wrapper.find(".bottom-composer textarea").setValue("待回复的新问题");
+    await nextTick();
+    await wrapper.find(".bottom-composer .send-btn").trigger("click");
+    await flushPromises();
+    await flushPromises();
+
+    expect(wrapper.find('.chat-message-item[data-message-id="3"]').exists()).toBe(true);
+    expect(container.scrollTop).toBe(2000);
+
+    vi.mocked(agentApi.getSession).mockResolvedValue(
+      makeSession({ session_id: 10, status: "completed", phase: "completed", progress: 1 }),
+    );
+    vi.mocked(agentApi.listMessages).mockResolvedValue(makePage([oldUser, oldAgent, pendingUser, answer], 200));
+    vi.mocked(agentApi.listToolCalls).mockResolvedValue(makePage([], 50));
+
+    const complete = async () => {
+      const ws = FakeWebSocket.instances[FakeWebSocket.instances.length - 1];
+      ws.emitMessage({ type: "completed", sequence: 5 });
+      await flushPromises();
+      await flushPromises();
+      await nextTick();
+      await nextTick();
+    };
+    return { wrapper, container, complete, restoreGeometry };
+  } catch (error) {
+    restoreGeometry();
+    throw error;
+  }
+}
+
 function searchToolCall(overrides: Partial<AgentToolCall> = {}): AgentToolCall {
   return makeToolCall({
     tool_output: {
@@ -1581,5 +1738,79 @@ describe("ai-assistant-view", () => {
     await nextTick();
     expect(wrapper.find(".export-modal").exists()).toBe(false);
     expect(document.activeElement).toBe(wrapper.find("button.export-chat-btn").element);
+  });
+
+  it("positions a long completed answer using the pending question anchor instead of forcing bottom", async () => {
+    const { wrapper, container, complete, restoreGeometry } = await preparePendingReply({
+      answerContent: LONG_ANSWER_14_PARAGRAPHS,
+      answerHeight: 1400,
+      questionRelativeTop: -700,
+    });
+    try {
+      const question = wrapper.find('.chat-message-item[data-message-id="3"]');
+      expect(question.exists()).toBe(true);
+      expect(question.attributes("data-sender")).toBe("user");
+      container.scrollTop = 1600;
+      await complete();
+
+      expect(wrapper.find('.chat-message-item[data-message-id="4"]').exists()).toBe(true);
+      expect(container.scrollTop).toBe(884);
+      expect(container.scrollTop).toBeLessThan(1600);
+      expect(container.scrollTop).toBeGreaterThanOrEqual(0);
+      expect(wrapper.find(".reply-status-card").exists()).toBe(false);
+      expect(wrapper.find(".chat-live-region").text()).toBe("本轮 AI 回复已完成，可继续提问。");
+    } finally {
+      restoreGeometry();
+    }
+  });
+
+  it("scrolls to the bottom when the completed answer is shorter than the chat viewport", async () => {
+    const { container, complete, restoreGeometry } = await preparePendingReply({
+      answerContent: "简短回答",
+      answerHeight: 100,
+      questionRelativeTop: -700,
+    });
+    try {
+      container.scrollTop = 0;
+      await complete();
+      expect(container.scrollTop).toBe(2000);
+    } finally {
+      restoreGeometry();
+    }
+  });
+
+  it("does not pull the viewport back when the user manually scrolled up while awaiting a reply", async () => {
+    const { wrapper, container, complete, restoreGeometry } = await preparePendingReply({
+      answerContent: LONG_ANSWER_14_PARAGRAPHS,
+      answerHeight: 1400,
+      questionRelativeTop: -700,
+    });
+    try {
+      container.scrollTop = 800;
+      await wrapper.find(".chat-scroll").trigger("scroll");
+      await complete();
+      expect(wrapper.find('.chat-message-item[data-message-id="4"]').exists()).toBe(true);
+      expect(container.scrollTop).toBe(800);
+    } finally {
+      restoreGeometry();
+    }
+  });
+
+  it("clears the manual scroll-up flag after the user scrolls back near the bottom", async () => {
+    const { wrapper, container, complete, restoreGeometry } = await preparePendingReply({
+      answerContent: LONG_ANSWER_14_PARAGRAPHS,
+      answerHeight: 1400,
+      questionRelativeTop: -700,
+    });
+    try {
+      container.scrollTop = 800;
+      await wrapper.find(".chat-scroll").trigger("scroll");
+      container.scrollTop = 1550;
+      await wrapper.find(".chat-scroll").trigger("scroll");
+      await complete();
+      expect(container.scrollTop).toBe(834);
+    } finally {
+      restoreGeometry();
+    }
   });
 });
