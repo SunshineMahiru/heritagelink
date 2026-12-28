@@ -24,9 +24,11 @@ from app.services.agent import (
     AgentSessionRecord,
     AgentToolCallRecord,
     WorkAnalysisRecord,
+    serialize_work_analysis,
 )
 from app.services.inference import HttpInferenceClient, InferenceError
 from app.services.knowledge import KnowledgeChunk, KnowledgeService
+from app.services.market import BuyerProfileRecord
 from app.services.quota import TaskQuotaService
 from app.services.tasks import TaskAttempt, TaskDeferred, TaskRecord, TaskRetryableError, TaskWorker
 from app.services.works import WorkRecord
@@ -1396,3 +1398,112 @@ def test_chat_plan_routes_policy_question_to_knowledge_search() -> None:
     general = AgentRuntime._chat_plan("你好")
     assert general["intent"] == "general"
     assert "仍须先检索知识库" in general["directive"]
+
+
+def test_preference_memory_format_and_toggle() -> None:
+    prefs = {
+        "copy_tone": "warm",
+        "material_cost": "120.00",
+        "hours_spent": "8.00",
+        "hourly_rate": "35.00",
+        "craft_type": "ceramic",
+        "sub_type": "blue_and_white",
+        "style_tags": ["classic", "minimal"],
+    }
+    note = AgentRuntime._format_preferences(prefs)
+    assert "warm" in note and "blue_and_white" in note and "classic" in note
+    assert AgentRuntime._format_preferences({}) == ""
+
+    class _Store:
+        async def get_user_preferences(self, user_id: int) -> dict[str, Any]:
+            assert user_id == 7
+            return {"copy_tone": "warm"}
+
+    async def scenario() -> None:
+        enabled = AgentRuntime(
+            _Store(),
+            registry=None,  # type: ignore[arg-type]
+            publisher=None,
+            publish_store=None,
+            market_service=None,
+            preference_memory_enabled=True,
+        )
+        disabled = AgentRuntime(
+            _Store(),
+            registry=None,  # type: ignore[arg-type]
+            publisher=None,
+            publish_store=None,
+            market_service=None,
+            preference_memory_enabled=False,
+        )
+        assert "warm" in await enabled._load_preference_memory(7)
+        assert await disabled._load_preference_memory(7) == ""
+
+    asyncio.run(scenario())
+
+
+def test_unified_evidence_envelope_in_analysis_pricing_and_matches() -> None:
+    from app.services.evidence import build_evidence
+    from app.services.market import MarketService
+    from tests.test_market import InMemoryMarketStore, _principal, _six_seeds
+
+    record = WorkAnalysisRecord(
+        id=5,
+        work_id=1,
+        task_id=1,
+        analysis_version="analysis-v1",
+        craft_type_pred="ceramic",
+        craft_confidence=0.9,
+        sub_type_pred="blue_and_white",
+        sub_confidence=0.85,
+        style_tags=[{"code": "classic", "confidence": 0.7}],
+        visible_details=["青花纹饰"],
+        complexity_score=62.0,
+        quality_score=88.0,
+        grad_cam_urls=["/api/v1/files/derived/gradcam/a.png"],
+        vl_review={"is_degraded": False},
+        suggestions=[
+            {
+                "category": "技法",
+                "priority": "high",
+                "title": "建议",
+                "detail": "内容",
+                "reference": {"doc_id": 12, "chunk_id": 57, "title": "青花分水", "source": "资料"},
+            }
+        ],
+        model_version="efficientnet_b0_se-v5;glm-4v-flash;deepseek",
+    )
+    serialized = serialize_work_analysis(record)
+    assert set(serialized["evidence"]) == {"image_evidence", "knowledge_evidence", "rule_evidence"}
+    assert serialized["evidence"]["image_evidence"]["grad_cam_urls"] == ["/api/v1/files/derived/gradcam/a.png"]
+    assert serialized["evidence"]["knowledge_evidence"] == [
+        {"doc_id": 12, "chunk_id": 57, "title": "青花分水", "source": "资料"}
+    ]
+    assert serialized["evidence"]["rule_evidence"]["style_vector_ref"] is None
+    assert build_evidence() == {"image_evidence": None, "knowledge_evidence": [], "rule_evidence": None}
+
+    async def scenario() -> None:
+        store = InMemoryMarketStore(seeds=_six_seeds())
+        service = MarketService(store, clock=lambda: NOW)
+        from app.schemas.market import PricingRequest
+
+        pricing = await service.simulate_pricing(
+            _principal(),
+            PricingRequest(work_id=1, material_cost="100", hours_spent=10, hourly_rate="20", complexity_score=50),
+        )
+        assert pricing["evidence"]["rule_evidence"]["formula_version"] == "pricing-v1"
+        assert pricing["evidence"]["rule_evidence"]["pricing_logic"]
+        store.buyers = [
+            BuyerProfileRecord(
+                buyer_id=10,
+                buyer_type="collector",
+                company_name="收藏家甲",
+                interested_crafts=["ceramic"],
+                budget_min=Decimal("100"),
+                budget_max=Decimal("1000"),
+            )
+        ]
+        page = await service.list_matches(_principal(), work_id=1)
+        assert page["items"][0]["evidence"]["rule_evidence"]["match_reason"]
+
+    asyncio.run(scenario())
