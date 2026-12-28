@@ -121,3 +121,55 @@ def sweep_threshold(
             }
         )
     return rows
+
+
+def calibrate_prediction_rows(
+    validation_rows: list[dict[str, Any]],
+    test_rows: list[dict[str, Any]],
+    *,
+    label_names: tuple[str, ...] | list[str],
+) -> dict[str, Any]:
+    """从逐样本预测导出行（含 ``prob_*`` 字段）拟合温度并输出校准前后指标。"""
+
+    labels = list(label_names)
+
+    def _matrix(rows: list[dict[str, Any]]) -> tuple[np.ndarray, np.ndarray, np.ndarray]:
+        prob_rows: list[list[float]] = []
+        truth: list[int] = []
+        for row in rows:
+            probs = []
+            for name in labels:
+                value = row.get(f"prob_{name}")
+                if value is None:
+                    raise ValueError(f"缺少 prob_{name} 字段")
+                probs.append(float(value))
+            prob_rows.append(probs)
+            truth.append(labels.index(str(row["true_sub_type"])))
+        probs_array = np.clip(np.asarray(prob_rows, dtype=np.float64), 1e-12, 1.0)
+        probs_array = probs_array / probs_array.sum(axis=1, keepdims=True)
+        return probs_array, np.asarray(truth, dtype=np.int64), np.zeros(len(rows), dtype=np.int64)
+
+    val_probs, val_labels, _ = _matrix(validation_rows)
+    test_probs, test_labels, _ = _matrix(test_rows)
+    val_logits = np.log(val_probs)
+    test_logits = np.log(test_probs)
+    temperature, val_nll = fit_temperature(val_logits, val_labels)
+    val_calibrated = apply_temperature(val_logits, temperature)
+    test_calibrated = apply_temperature(test_logits, temperature)
+    test_correct = test_calibrated.argmax(axis=1) == test_labels
+    return {
+        "method": "temperature_scaling_on_validation",
+        "label_order": labels,
+        "temperature": temperature,
+        "validation_nll": val_nll,
+        "validation_ece_before": round(expected_calibration_error(val_probs, val_labels), 4),
+        "validation_ece_after": round(expected_calibration_error(val_calibrated, val_labels), 4),
+        "test_accuracy": round(float(test_correct.mean()), 4) if len(test_correct) else 0.0,
+        "test_ece_before": round(expected_calibration_error(test_probs, test_labels), 4),
+        "test_ece_after": round(expected_calibration_error(test_calibrated, test_labels), 4),
+        "threshold_sweep": sweep_threshold(
+            test_calibrated.max(axis=1),
+            test_correct,
+            thresholds=[0.4, 0.5, 0.6, 0.7, 0.8, 0.9],
+        ),
+    }
