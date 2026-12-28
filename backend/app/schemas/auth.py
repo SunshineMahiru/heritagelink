@@ -244,3 +244,15 @@ class MeResponse(BaseModel):
     user: AuthUser
     inheritor_profile: InheritorProfileOut | None
     buyer_profile: BuyerProfileOut | None
+
+
+class UserProfileUpdateRequest(BaseModel):
+    """当前用户基础资料局部更新：只接受非空展示字段；可空字段传 null 表示清空。"""
+
+    model_config = ConfigDict(extra="forbid")
+
+    real_name: str | None = Field(default=None, min_length=1, max_length=50)
+    region: str | None = Field(default=None, min_length=1, max_length=100)
+    studio_name: str | None = Field(default=None, min_length=1, max_length=100)
+    company_name: str | None = Field(default=None, min_length=1, max_length=100)
+    bio: str | None = Field(default=None, min_length=1, max_length=1000)

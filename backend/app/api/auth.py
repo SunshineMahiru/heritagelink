@@ -17,6 +17,7 @@ from app.schemas.auth import (
     LoginRequest,
     RegisterRequest,
     RegisterVerificationCodeRequest,
+    UserProfileUpdateRequest,
 )
 from app.services.auth import AuthService, Principal
 
@@ -153,6 +154,17 @@ async def get_me(
     service: Annotated[AuthService, Depends(get_auth_service)],
 ) -> Response:
     data = await service.me(principal)
+    return success_response(request, data, status_code=200)
+
+
+@router.patch("/me", status_code=200)
+async def update_me(
+    payload: UserProfileUpdateRequest,
+    request: Request,
+    principal: Annotated[Principal, Depends(get_current_principal)],
+    service: Annotated[AuthService, Depends(get_auth_service)],
+) -> Response:
+    data = await service.update_me(principal, payload)
     return success_response(request, data, status_code=200)
 
 
