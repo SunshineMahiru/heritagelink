@@ -263,6 +263,8 @@ def style_head_metrics(
         if supported
         else 0.0
     )
+    # 全量 10 标签口径 macro-F1（无正样本标签按 0 计入），避免只报“有支持标签均值”抬高口径。
+    macro_f1_all = round(sum(values["f1"] for values in per_label.values()) / len(per_label), 4) if per_label else 0.0
     return {
         "threshold": threshold,
         "label_scope": "true_craft_tags_only",
@@ -274,6 +276,8 @@ def style_head_metrics(
             **_prf(micro_tp, micro_fp, micro_fn),
         },
         "macro_f1_supported_labels": macro_f1,
+        "macro_f1_all_labels": macro_f1_all,
+        "all_label_count": len(per_label),
         "supported_label_count": len(supported),
         "zero_support_label_count": len(per_label) - len(supported),
         "exact_match": round(exact / len(items), 4) if items else 0.0,
@@ -366,7 +370,8 @@ def _render_markdown(result: dict[str, Any]) -> str:
                 (
                     f"- 阈值 {style['threshold']}，仅评估样本真实工艺对应的 5 个风格标签；"
                     f"micro-P {style['micro']['precision']} / micro-R {style['micro']['recall']} / "
-                    f"micro-F1 {style['micro']['f1']}；有正类标签 macro-F1 "
+                    f"micro-F1 {style['micro']['f1']}；全量 {style.get('all_label_count', 10)} 标签 macro-F1 "
+                    f"{style.get('macro_f1_all_labels')}；有正类标签 macro-F1 "
                     f"{style['macro_f1_supported_labels']}（支持标签 {style['supported_label_count']} 个，"
                     f"无正类标签 {style['zero_support_label_count']} 个）；"
                     f"exact-match {style['exact_match']}；无任何预测标签样本 "
