@@ -10,6 +10,7 @@ from __future__ import annotations
 
 import hashlib
 import json
+import re
 import time
 from collections.abc import Callable
 from datetime import UTC, datetime
@@ -1253,6 +1254,38 @@ class AgentRuntime:
         raise ToolError("INVALID_ARGUMENTS", "不支持的确认动作")
 
     # ------------------------------------------------------------------ 通用对话
+    @staticmethod
+    def _collect_knowledge_refs(output: dict[str, Any], observed: set[str]) -> None:
+        for field in ("results", "items"):
+            rows = output.get(field)
+            if not isinstance(rows, list):
+                continue
+            for item in rows:
+                if not isinstance(item, dict):
+                    continue
+                for key in ("doc_id", "chunk_id", "parent_doc_id"):
+                    value = item.get(key)
+                    if value is not None:
+                        observed.add(str(value))
+
+    @staticmethod
+    def _guard_chat_citations(text: str, observed: set[str]) -> tuple[str, bool]:
+        """校验回答中显式写出的 doc_id / chunk_id 是否来自本次工具结果，拦截编造引用。"""
+
+        pattern = re.compile(r"(doc_id|chunk_id)\s*[:：=]?\s*([A-Za-z0-9][A-Za-z0-9_\-]*)")
+        invalid: list[str] = []
+        for match in pattern.finditer(text):
+            value = match.group(2)
+            if value not in observed and value not in invalid:
+                invalid.append(value)
+        if not invalid:
+            return text, False
+        blocked = (
+            "回答中的文献引用与本次检索结果不一致，已拦截该回答，避免展示编造的文献或编号。"
+            "请缩小问题范围后重试，或直接查看知识检索页面的原始资料。"
+        )
+        return blocked, True
+
     async def _load_chat_history(self, session: AgentSessionRecord) -> list[Any]:
         """读取最近消息（按字符预算从最新往前裁剪），避免超长会话后模型“失忆”。"""
 
@@ -1322,6 +1355,7 @@ class AgentRuntime:
         assistant_text = ""
         degraded = False
         llm_error_message = "模型调用失败，请稍后重试。"
+        observed_refs: set[str] = set()
         try:
             for _step in range(6):
                 result = await handlers._chat_text(
@@ -1366,6 +1400,8 @@ class AgentRuntime:
                         arguments = {}
                     try:
                         output = await self._run_tool(session, state, name, arguments)
+                        if name == "search_knowledge":
+                            self._collect_knowledge_refs(output, observed_refs)
                         content_text = json.dumps(sanitize_summary(output), ensure_ascii=False)
                     except ToolError as exc:
                         content_text = json.dumps({"error": exc.code, "message": exc.message}, ensure_ascii=False)
@@ -1414,6 +1450,10 @@ class AgentRuntime:
             assistant_text = "模型调用失败，暂时无法生成回答，请稍后重试。"
         except ToolError as exc:
             assistant_text = f"查询未完成：{exc.message}"
+        assistant_text, citation_blocked = self._guard_chat_citations(assistant_text, observed_refs)
+        if citation_blocked:
+            degraded = True
+            llm_error_message = "CITATION_MISMATCH"
         elapsed = time.perf_counter() - started
         await self._save_agent_message(session, assistant_text)
         await self._set_phase(

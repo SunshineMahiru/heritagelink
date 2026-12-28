@@ -1251,3 +1251,81 @@ def test_work_detail_does_not_forge_confirmed_pricing() -> None:
         assert result["confirmed_pricing"]["confirmed_at"] == "2026-12-27T09:00:00Z"
 
     asyncio.run(scenario())
+
+
+def test_chat_citation_guard_blocks_fabricated_reference() -> None:
+    text, blocked = AgentRuntime._guard_chat_citations(
+        "根据资料（doc_id: KC-2023-EMB-089，chunk_id: 3）记载。", {"85", "2123"}
+    )
+    assert blocked is True
+    assert "已拦截" in text and "KC-2023-EMB-089" not in text
+
+    safe, blocked_safe = AgentRuntime._guard_chat_citations(
+        "根据《青花瓷分水技法》（doc_id: 85，chunk_id: 2123）记载。", {"85", "2123"}
+    )
+    assert blocked_safe is False and safe.startswith("根据")
+
+
+def test_knowledge_hybrid_merges_keyword_candidate_and_reranks() -> None:
+    class _Store:
+        def __init__(self) -> None:
+            self.vector_rows = [
+                KnowledgeChunk(
+                    doc_id=1,
+                    parent_doc_id=10,
+                    title="陶瓷历史综述",
+                    content="青花瓷是中国瓷器代表品种之一，历史悠久。",
+                    craft_type="ceramic",
+                    sub_type="blue_and_white",
+                    doc_type="history",
+                    source="资料",
+                    source_url="https://example.com/1",
+                    collected_at=NOW,
+                    chunk_index=0,
+                    similarity=0.55,
+                )
+            ]
+            self.keyword_rows = [
+                KnowledgeChunk(
+                    doc_id=2,
+                    parent_doc_id=20,
+                    title="青花瓷分水技法详解",
+                    content="青花瓷分水技法通过控制料水浓淡形成层次。",
+                    craft_type="ceramic",
+                    sub_type="blue_and_white",
+                    doc_type="technique",
+                    source="资料",
+                    source_url="https://example.com/2",
+                    collected_at=NOW,
+                    chunk_index=1,
+                )
+            ]
+
+        async def vector_search(self, *, embedding, craft_type, sub_type, doc_type, top_k, min_similarity=0.0):
+            return self.vector_rows
+
+        async def keyword_search(self, *, query, terms, craft_type, sub_type, doc_type, limit):
+            return self.keyword_rows
+
+        async def list_chunks(self, **kwargs: Any):
+            return []
+
+        async def get_doc(self, doc_id: int):
+            return None
+
+    class _Embedder:
+        model = "BAAI/bge-base-zh-v1.5"
+        model_version = "bge-base-zh-v1.5"
+
+        async def embed_query(self, text: str) -> list[float]:
+            return [0.1] * 768
+
+    async def scenario() -> None:
+        service = KnowledgeService(_Store(), embedder=_Embedder())
+        result = await service.search(object(), query="青花瓷分水技法", craft_type="ceramic", top_k=3)
+        assert result["degraded"] is False
+        doc_ids = [item["doc_id"] for item in result["items"]]
+        assert 10 in doc_ids and 20 in doc_ids
+        assert doc_ids[0] == 20, "题名与正文高度匹配的关键词候选应被重排到前面"
+
+    asyncio.run(scenario())
