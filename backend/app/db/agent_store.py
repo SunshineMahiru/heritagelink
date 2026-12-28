@@ -441,7 +441,8 @@ class SqlAlchemyAgentStore:
             if key not in _SESSION_UPDATE_FIELDS:
                 raise ValueError(f"不支持更新的会话字段：{key}")
             if key == "context":
-                sets.append("context = CAST(:context AS jsonb)")
+                # 以 JSONB 合并方式写入，避免整段覆盖冲掉并发写入的软删除标记等字段。
+                sets.append("context = COALESCE(context, '{}'::jsonb) || CAST(:context AS jsonb)")
                 params["context"] = json.dumps(value, ensure_ascii=False)
             else:
                 sets.append(f"{key} = :{key}")
@@ -478,7 +479,8 @@ class SqlAlchemyAgentStore:
             if key not in _SESSION_UPDATE_FIELDS:
                 raise ValueError(f"不支持更新的会话字段：{key}")
             if key == "context":
-                sets.append("context = CAST(:context AS jsonb)")
+                # 同样采用 JSONB 合并，保证 CAS 更新不会覆盖软删除标记。
+                sets.append("context = COALESCE(context, '{}'::jsonb) || CAST(:context AS jsonb)")
                 params["context"] = json.dumps(value, ensure_ascii=False)
             else:
                 sets.append(f"{key} = :{key}")
@@ -514,6 +516,24 @@ class SqlAlchemyAgentStore:
             await session.commit()
         return _session_from_row(row)
 
+    async def soft_delete_session(self, session_id: int, user_id: int, deleted_at_iso: str) -> bool:
+        """在会话 context 中写入软删除标记；归属校验与写入在同一条 UPDATE 中完成。"""
+
+        query = text(
+            "UPDATE agent_sessions SET context = jsonb_set(COALESCE(context, '{}'::jsonb), "
+            "'{deleted_at}', to_jsonb(CAST(:deleted_at AS text)), TRUE), updated_at = now() "
+            "WHERE id = :session_id AND user_id = :user_id AND (context->>'deleted_at') IS NULL RETURNING id"
+        )
+        async with self._database.session_factory() as session:
+            row = (
+                await session.execute(
+                    query,
+                    {"session_id": session_id, "user_id": user_id, "deleted_at": deleted_at_iso},
+                )
+            ).scalar_one_or_none()
+            await session.commit()
+        return row is not None
+
     async def save_checkpoint(self, session_id: int, state: dict[str, Any]) -> None:
         query = text(
             "UPDATE agent_sessions SET context = jsonb_set(COALESCE(context, '{}'::jsonb), '{graph_state}', "
@@ -524,7 +544,7 @@ class SqlAlchemyAgentStore:
             await session.commit()
 
     async def list_sessions(self, query: dict[str, Any]) -> tuple[list[AgentSessionRecord], int]:
-        where = ["1 = 1"]
+        where = ["1 = 1", "(context->>'deleted_at') IS NULL"]
         params: dict[str, Any] = {"limit": query["page_size"], "offset": (query["page"] - 1) * query["page_size"]}
         if query.get("user_id") is not None:
             where.append("user_id = :user_id")

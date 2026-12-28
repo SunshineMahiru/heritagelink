@@ -38,6 +38,8 @@ PRICING_HOURS_LIMIT = Decimal("100000")
 _PRICE_PATTERN = re.compile(r"(?:材料成本|材料费)\s*[:：]?\s*([0-9]+(?:\.[0-9]+)?)")
 _HOURS_PATTERN = re.compile(r"(?:制作工时|工时)\s*[:：]?\s*([0-9]+(?:\.[0-9]+)?)")
 _RATE_PATTERN = re.compile(r"(?:小时费率|费率)\s*[:：]?\s*([0-9]+(?:\.[0-9]+)?)")
+# 会话处于这些阶段时在等用户输入，不属于后台生成中，允许软删除。
+_IDLE_WAITING_PHASES = frozenset({"waiting_craft_confirmation", "waiting_pricing_inputs", "confirming", "reviewing"})
 
 
 @dataclass
@@ -312,6 +314,8 @@ class AgentStore(Protocol):
 
     async def update_session_title(self, session_id: int, title: str, *, now: datetime) -> AgentSessionRecord: ...
 
+    async def soft_delete_session(self, session_id: int, user_id: int, deleted_at_iso: str) -> bool: ...
+
     async def save_checkpoint(self, session_id: int, state: dict[str, Any]) -> None: ...
 
     async def list_sessions(self, query: dict[str, Any]) -> tuple[list[AgentSessionRecord], int]: ...
@@ -569,9 +573,13 @@ class AgentService:
             raise ApiError(403, 40302, "传承人认证状态不满足要求")
         return profile
 
+    @staticmethod
+    def _is_soft_deleted(session: AgentSessionRecord) -> bool:
+        return bool((session.context or {}).get("deleted_at"))
+
     async def _load_session(self, principal: Any, session_id: int, *, allow_admin: bool = True) -> AgentSessionRecord:
         session = await self._store.get_session(session_id)
-        if session is None:
+        if session is None or self._is_soft_deleted(session):
             raise ApiError(404, 40401, "资源不存在")
         is_owner = session.user_id == principal.user.id
         is_admin = allow_admin and principal.user.role == "admin"
@@ -581,6 +589,30 @@ class AgentService:
 
     async def get_session(self, principal: Any, session_id: int) -> dict[str, Any]:
         return serialize_session(await self._load_session(principal, session_id))
+
+    async def delete_session(self, principal: Any, session_id: int) -> dict[str, Any]:
+        session = await self._store.get_session(session_id)
+        # 对不存在与不属于本人的会话统一返回 404，避免泄露他人会话是否存在。
+        if session is None or session.user_id != principal.user.id:
+            raise ApiError(404, 40401, "资源不存在")
+        if self._is_soft_deleted(session):
+            return {"session_id": session.id, "deleted": True}
+        busy = (
+            session.status == "active"
+            and session.phase not in _IDLE_WAITING_PHASES
+            and session.phase not in {"completed", "failed"}
+        )
+        if busy:
+            raise ApiError(409, 40903, "会话正在生成回复，请稍后再删除")
+        now = self._clock()
+        deleted = await self._store.soft_delete_session(session.id, principal.user.id, iso_time(now))
+        if not deleted:
+            latest = await self._store.get_session(session.id)
+            if latest is None or latest.user_id != principal.user.id:
+                raise ApiError(404, 40401, "资源不存在")
+            if not self._is_soft_deleted(latest):
+                raise ApiError(409, 40903, "会话状态已变化，请刷新后重试")
+        return {"session_id": session.id, "deleted": True}
 
     async def update_session_title(self, principal: Any, session_id: int, title: str) -> dict[str, Any]:
         session = await self._load_session(principal, session_id, allow_admin=False)
