@@ -1,0 +1,70 @@
+# 数据质量报告（自动生成，2026-12-28）
+
+> 生成脚本：`scripts/build_data_quality_report.py`（数字均来自 `docs/testing/data-quality-report-2026-12-28.json`，禁止手改）
+> 备注：本报告如实列出达标与未达标项；v4（0.8148）仅作 v2 口径历史结果，不代表 v3 达标。
+
+## 1. 图像数据集（v3）
+
+| 指标 | 值 |
+| --- | --- |
+| 版本 / 总量 | dataset-2026-12-28 / **550** 张 |
+| 子类 | {'blue_and_white': 150, 'famille_rose': 150, 'su_xiu': 150, 'xiang_xiu': 100} |
+| 划分 | {'train': 388, 'validation': 81, 'test': 81} |
+| 来源 | {'met_open_access': 121, 'web_search': 429} |
+| v3 排除清单 | **40** 条：{'imitation_or_material_unverifiable': 7, 'met_boundary_non_pure_blue_and_white': 30, 'met_mislabel_metal_object': 1, 'suspect_mislabel_su_xiu': 1, 'weak_source_evidence': 1}（v2 划分：{'test': 4, 'train': 30, 'validation': 6}） |
+| v3 补足 | **40** 条：{'blue_and_white': 31, 'su_xiu': 3, 'xiang_xiu': 6} |
+| 演示 CC0 白名单 | **121** 张：{'blue_and_white': 82, 'famille_rose': 39} |
+| 稀有风格（<5 张） | {'antique_replica': 3, 'artistic_innovation': 2, 'modern_minimalist': 1} |
+
+## 2. 标注与一致率（如实披露未达标）
+
+| 项 | 结果 | 目标 | 达标 |
+| --- | --- | --- | --- |
+| v2 抽样 40 张子类严格一致 | 62.5%（κ=0.528） | ≥90% | 否 |
+| v1 校准 20 张子类严格一致 | 75.0% | ≥90% | 否 |
+| 风格多标签集合完全一致 | 78.9%（陶瓷 90.3%、刺绣 65.2%） | ≥90% | 否 |
+| G-01/G-02 共签 | B 已签权威共签文件，C 待签（私有仓 P2-08-G01-G02-共签确认-2026-12-27.md） | 双方同文件签署 | 待 C |
+
+- 校准集实际剔除 7 张（K01/K03/K04/K08/K09/K13/K20），留存 11/13=84.6%；Met 175 行人工筛选 = 通过 35 / 拒绝 140（173 唯一 object_id），非双人交叉核验。
+
+## 3. 知识库
+
+| 项 | 值 |
+| --- | --- |
+| 既有文档 | 31 篇 |
+| 本次新增 | **50** 篇（青花 14 / 粉彩 13 / 苏绣 12 / 湘绣 11） |
+| 入库后预期总量 | **81** 篇（目标 ≥60，冲 80） |
+| 新文档 sub_type 完整率 | 100.0% |
+| 新增切片 | 250 块（跳过 0） |
+| 生产入库 | **未执行**（`offline_ready_pending_production_import`，需队长/A 执行 `data/scripts/index_knowledge_vectors.py`） |
+
+## 4. 市场种子与买家档案
+
+| 项 | 值 |
+| --- | --- |
+| 市场种子总量 | **261** 条（v2 130 + batch3 **131**） |
+| 子类分布 | {'blue_and_white': 60, 'famille_rose': 71, 'su_xiu': 125, 'xiang_xiu': 5} |
+| 真实成交子类分布 | {'blue_and_white': 25, 'famille_rose': 28, 'su_xiu': 23, 'xiang_xiu': 1} |
+| 价格语义 | {'estimate': 3, 'transaction': 77, 'unsold_starting_bid': 181} |
+| 目标检查 | {'total_ge_240': True, 'blue_and_white_ge_50': True, 'famille_rose_ge_50': True, 'su_xiu_ge_50': True, 'xiang_xiu_ge_50': False, 'all_transactions_ge_20': False, 'all_styles_ge_5': False} |
+| 缺口 | 湘绣总数缺 45、成交缺 19；风格 <5：['modern_minimalist', 'antique_replica'] |
+| 买家档案种子 | **30** 个（{'brand': 6, 'collector': 6, 'designer': 6, 'other': 6, 'platform': 6}；预算与兴趣覆盖见 JSON），生产入库待执行 |
+
+## 5. 评测与性能证据
+
+| 评测 | 结果 | 阈值 | 达标 |
+| --- | --- | --- | --- |
+| 检索 Hit@5 / MRR（生产 31 篇、30 query） | 1.0 / 0.9361 | ≥0.90 / ≥0.80 | 是（扩库后需重跑） |
+| 核心读接口 P95 最大值（5 接口×12 样本） | 289.163 ms，错误 0 | ≤500ms、错误率 <0.5% | 是 |
+
+- 复跑命令：`python scripts/eval_retrieval.py --base-url https://8.166.120.59 --username td_inheritor_ceramic --password-env HERITAGELINK_EVAL_PASSWORD --queries data/knowledge/eval/eval_queries_2026-12-28.jsonl --out <out.json> --insecure`；`python tests/performance/bench_read_endpoints.py --base-url https://8.166.120.59 --username td_inheritor_ceramic --samples 12 --out <out.json> --insecure`。
+
+## 6. 未达标与待闭环（如实声明）
+
+1. P2-08 子类一致率 62.5%/75.0% 与风格 78.9% 未达 90%（整体），共签待 C，教师口径待队长上报；不改分数。
+2. 湘绣市场种子仅 5 条（成交 1），距 ≥50 条/成交 ≥20 缺口 45/19；antique_replica、modern_minimalist 风格 0 条；真实补采未完成，不伪造。
+3. 知识库 81 篇数据与切片已离线就绪（50 篇新增/250 块），但生产入库与扩库后检索回归待队长/A 执行；旧 31 篇中 17 篇 sub_type 仍为 null。
+4. 买家档案 30 个种子与初始化脚本已就绪，生产库执行待队长/A 迁移窗口；生产 `market_matches` 非空复核待 A-BE-01 部署。
+5. v3 数据重训/子类指标（Top-1 ≥85%、刺绣 ≥75%、湘绣召回 ≥70%、ECE ≤0.08）待成员A执行；v4 0.8148 仍仅作 v2 口径历史结果。
+6. 10 条人工检索相关性抽检（TC-AC-05-02）需非开发者盲评签名；本轮仅导出候选结果。
+7. 数据合规按队长结论归档，不再花时间整改。
