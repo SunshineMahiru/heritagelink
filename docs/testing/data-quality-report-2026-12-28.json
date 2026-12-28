@@ -1,0 +1,302 @@
+{
+  "report_date": "2026-12-28",
+  "generator": "scripts/build_data_quality_report.py",
+  "dataset": {
+    "current_version": "dataset-2026-12-28",
+    "total": 550,
+    "by_sub_type": {
+      "blue_and_white": 150,
+      "famille_rose": 150,
+      "su_xiu": 150,
+      "xiang_xiu": 100
+    },
+    "splits": {
+      "train": 388,
+      "validation": 81,
+      "test": 81
+    },
+    "origin_counts": {
+      "met_open_access": 121,
+      "web_search": 429
+    },
+    "exclusions_from_v2": {
+      "total": 40,
+      "by_category": {
+        "imitation_or_material_unverifiable": 7,
+        "met_boundary_non_pure_blue_and_white": 30,
+        "met_mislabel_metal_object": 1,
+        "suspect_mislabel_su_xiu": 1,
+        "weak_source_evidence": 1
+      },
+      "by_split_v2": {
+        "test": 4,
+        "train": 30,
+        "validation": 6
+      }
+    },
+    "refills": {
+      "total": 40,
+      "by_sub_type": {
+        "blue_and_white": 31,
+        "su_xiu": 3,
+        "xiang_xiu": 6
+      }
+    },
+    "style_tag_counts_v3": {
+      "antique_replica": 3,
+      "artistic_innovation": 2,
+      "functional_ware": 131,
+      "modern_minimalist": 1,
+      "traditional_pattern": 297,
+      "double_sided": 67,
+      "freehand_abstract": 80,
+      "modern_theme": 18,
+      "realistic_delicate": 170,
+      "traditional_theme": 250
+    },
+    "rare_style_tags_lt5": {
+      "antique_replica": 3,
+      "artistic_innovation": 2,
+      "modern_minimalist": 1
+    },
+    "demo_cc0_whitelist": {
+      "count": 121,
+      "by_sub_type": {
+        "blue_and_white": 82,
+        "famille_rose": 39
+      }
+    },
+    "v2_frozen": {
+      "total": 550,
+      "by_sub_type": {
+        "blue_and_white": 150,
+        "famille_rose": 150,
+        "su_xiu": 150,
+        "xiang_xiu": 100
+      },
+      "note": "v2 仅更正 README 计数与许可表述并同步 SHA，样本/标签未改；v4 指标为 v2 口径历史结果。"
+    }
+  },
+  "human_agreement": {
+    "subtype_v2_sample_40": {
+      "strict_agree_rate": 0.625,
+      "kappa": 0.528,
+      "n": 40,
+      "target": 0.9,
+      "pass": false
+    },
+    "subtype_v1_calibration_20": {
+      "strict_agree_rate": 0.75,
+      "kappa": 0.688,
+      "n": 20,
+      "target": 0.9,
+      "pass": false
+    },
+    "calibration_audit": {
+      "calibration": {
+        "total": 20,
+        "kept_in_v2": 13,
+        "excluded_in_v2": 7,
+        "excluded_codes": [
+          "K08",
+          "K20",
+          "K03",
+          "K09",
+          "K13",
+          "K01",
+          "K04"
+        ],
+        "excluded_sample_ids": [
+          "ceramic-blue_and_white-4d968483502a",
+          "embroidery-su_xiu-0086e7627592",
+          "embroidery-su_xiu-29e1109888ea",
+          "embroidery-su_xiu-b4d1e1bb0bd7",
+          "embroidery-xiang_xiu-32e9413f20ef",
+          "embroidery-xiang_xiu-85179f2c91d2",
+          "embroidery-xiang_xiu-b68f404b8f3e"
+        ],
+        "excluded_in_v3_codes": [
+          "K08",
+          "K20",
+          "K03",
+          "K18",
+          "K09",
+          "K13",
+          "K01",
+          "K04"
+        ],
+        "kept_in_v3": 12,
+        "post_exclusion_agreement_note": "留存 13 张中 C 盲评一致 11 张，11/13 = 84.6%（K07 判 su_xiu、K18 判 reject_other 为 2 张不一致）",
+        "v1_rule_review_note": "v1 agreement_report.json 的 20/20 仅为规则关键词/元数据复核口径，不是双人人工一致率",
+        "rows_equation": "20 - 7 = 13"
+      },
+      "met_manual_review": {
+        "rows": 175,
+        "unique_object_ids": 173,
+        "duplicate_object_id_rows": {
+          "48597": 2,
+          "47342": 2
+        },
+        "confirmed": 35,
+        "rejected": 140,
+        "by_result": {
+          "confirmed_blue_and_white": 1,
+          "confirmed_famille_rose": 34,
+          "rejected_not_blue_and_white": 23,
+          "rejected_not_famille_rose": 115,
+          "rejected_other": 2
+        },
+        "equation": "35 + 140 = 175",
+        "nature": "成员B 单人准入筛选记录（非双人交叉校验）；175 行中 2 个 object 因同时出现在 blue_and_white 与 famille_rose 候选池而各出现 2 次"
+      }
+    },
+    "style_multilabel_exact": {
+      "exact_match_rate": 0.789,
+      "n": 550,
+      "target": 0.9,
+      "pass": false,
+      "ceramic": 0.903,
+      "embroidery": 0.652
+    },
+    "co_sign_status": "B 已签权威共签文件，C 待签（私有仓 P2-08-G01-G02-共签确认-2026-12-27.md）",
+    "note": "如实披露未达 90%；禁止改原始盲评分数；样本覆盖偏差与角色重叠待教师确认。"
+  },
+  "knowledge_base": {
+    "before_docs": 31,
+    "expansion_docs": 50,
+    "expected_total": 81,
+    "expansion_by_sub_type": {
+      "blue_and_white": 14,
+      "famille_rose": 13,
+      "su_xiu": 12,
+      "xiang_xiu": 11
+    },
+    "sub_type_completeness_new": 1.0,
+    "expansion_chunks": {
+      "chunks": 250,
+      "skipped": 0,
+      "by_craft": {
+        "ceramic": 108,
+        "embroidery": 142
+      }
+    },
+    "legacy_null_sub_type_note": "既有 31 篇中 17 篇 general/陶瓷类历史文档 sub_type 为 null，本轮不改历史数据；新增 50 篇 100% 非空。",
+    "import_status": "offline_ready_pending_production_import"
+  },
+  "market_seed": {
+    "v1_records": 130,
+    "v3_records": 261,
+    "added_batch3": 131,
+    "by_sub_type": {
+      "blue_and_white": 60,
+      "famille_rose": 71,
+      "su_xiu": 125,
+      "xiang_xiu": 5
+    },
+    "transactions_by_sub_type": {
+      "blue_and_white": 25,
+      "famille_rose": 28,
+      "su_xiu": 23,
+      "xiang_xiu": 1
+    },
+    "by_price_basis": {
+      "estimate": 3,
+      "transaction": 77,
+      "unsold_starting_bid": 181
+    },
+    "by_style_tag": {
+      "artistic_innovation": 12,
+      "double_sided": 7,
+      "freehand_abstract": 9,
+      "functional_ware": 34,
+      "modern_theme": 21,
+      "realistic_delicate": 5,
+      "traditional_pattern": 85,
+      "traditional_theme": 88
+    },
+    "checks": {
+      "total_ge_240": true,
+      "blue_and_white_ge_50": true,
+      "famille_rose_ge_50": true,
+      "su_xiu_ge_50": true,
+      "xiang_xiu_ge_50": false,
+      "all_transactions_ge_20": false,
+      "all_styles_ge_5": false
+    },
+    "gaps": {
+      "xiang_xiu_total_missing": 45,
+      "xiang_xiu_transaction_missing": 19,
+      "styles_below_5": [
+        "modern_minimalist",
+        "antique_replica"
+      ],
+      "note": "湘绣仅既有 5 条（含 1 条成交、3 条估价、1 条流拍）；雅昌 12 个可访问专场中无新增湘绣拍品；antique_replica / modern_minimalist 两类在真实拍品名称中无足够样本（0 条）——未伪造凑数，需后续真实补采。"
+    },
+    "v2_semantics": {
+      "by_price_basis": {
+        "estimate": 3,
+        "transaction": 64,
+        "unsold_starting_bid": 63
+      },
+      "by_source_granularity": {
+        "lot_page": 81,
+        "special_list_page": 49
+      }
+    },
+    "buyers_expansion_seed": {
+      "count": 30,
+      "by_buyer_type": {
+        "brand": 6,
+        "collector": 6,
+        "designer": 6,
+        "other": 6,
+        "platform": 6
+      },
+      "by_interested_crafts": {
+        "ceramic": 10,
+        "ceramic+embroidery": 10,
+        "embroidery": 10
+      },
+      "status": "seed_ready_pending_production_import"
+    }
+  },
+  "evaluation_evidence": {
+    "retrieval_eval": {
+      "total": 30,
+      "k": 5,
+      "hit_at_k": 1.0,
+      "mrr": 0.9361,
+      "threshold": {
+        "hit_at_5": 0.9,
+        "mrr": 0.8
+      },
+      "pass": true,
+      "note": "基于生产 31 篇既有文档的 30 条查询；扩库 81 篇 import 后需重跑。"
+    },
+    "read_perf": {
+      "samples_per_endpoint": 12,
+      "max_p95_ms": 289.163,
+      "total_errors": 0,
+      "all_p95_pass": true,
+      "all_error_rate_pass": true,
+      "per_endpoint_p95_ms": {
+        "knowledge_search_blue_and_white": 289.163,
+        "knowledge_search_su_xiu": 287.851,
+        "market_trends_ceramic": 153.299,
+        "works_mine": 174.298,
+        "works_public_list": 226.436
+      },
+      "pass": true
+    },
+    "td05_low_confidence": null
+  },
+  "gaps_and_limitations": [
+    "P2-08 子类一致率 62.5%/75.0% 与风格 78.9% 未达 90%（整体），共签待 C，教师口径待队长上报；不改分数。",
+    "湘绣市场种子仅 5 条（成交 1），距 ≥50 条/成交 ≥20 缺口 45/19；antique_replica、modern_minimalist 风格 0 条；真实补采未完成，不伪造。",
+    "知识库 81 篇数据与切片已离线就绪（50 篇新增/250 块），但生产入库与扩库后检索回归待队长/A 执行；旧 31 篇中 17 篇 sub_type 仍为 null。",
+    "买家档案 30 个种子与初始化脚本已就绪，生产库执行待队长/A 迁移窗口；生产 `market_matches` 非空复核待 A-BE-01 部署。",
+    "v3 数据重训/子类指标（Top-1 ≥85%、刺绣 ≥75%、湘绣召回 ≥70%、ECE ≤0.08）待成员A执行；v4 0.8148 仍仅作 v2 口径历史结果。",
+    "10 条人工检索相关性抽检（TC-AC-05-02）需非开发者盲评签名；本轮仅导出候选结果。",
+    "数据合规按队长结论归档，不再花时间整改。"
+  ]
+}

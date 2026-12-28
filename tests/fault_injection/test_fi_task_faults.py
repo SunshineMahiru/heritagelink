@@ -9,14 +9,17 @@ from __future__ import annotations
 from datetime import timedelta
 from typing import Any
 
+import pytest
 from fixtures import (
     InjectionQueue,
     InMemoryTaskStore,
     MutableClock,
+    SqliteTaskDatabase,
     publish_safely,
     run,
 )
 
+from app.db.task_store import SqlAlchemyTaskStore
 from app.services.tasks import TaskPermanentError, TaskRecord, TaskService, TaskWorker
 from app.worker.runner import WorkerRuntime
 
@@ -84,6 +87,76 @@ def test_fi01_worker_terminated_task_recovered_after_lease_expiry() -> None:
         assert attempts[1].error_code is None
 
     run(scenario())
+
+
+def test_fi01_production_sql_task_store_recover_path() -> None:
+    """FI-01 真实生产路径：TaskWorker.recover() → SqlAlchemyTaskStore.recover_expired 执行真实 SQL。
+
+    修复「测试只断言夹具自带的 InMemoryTaskStore.recover_expired」问题（B-QA-05）：
+    故意把生产 recover_expired 改成空操作时，本用例会直接失败。
+    """
+
+    clock = MutableClock()
+    database = SqliteTaskDatabase()
+    try:
+        store = SqlAlchemyTaskStore(database)  # type: ignore[arg-type]
+        worker = TaskWorker(store, {}, worker_id="worker-new", clock=clock)
+
+        # 任务 1：attempt 1/3，租约在 now 之后过期 → 恢复后应重新 queued 且清空 worker/lease
+        database.seed_task(
+            task_id=1,
+            status="running",
+            attempt_count=1,
+            max_attempts=3,
+            lease_expires_at=clock.now + timedelta(seconds=60),
+            now=clock.now,
+        )
+        # 任务 2：已达最大尝试次数，租约已过期 → 恢复后应直接 failed(LEASE_EXPIRED)
+        database.seed_task(
+            task_id=2,
+            status="running",
+            attempt_count=3,
+            max_attempts=3,
+            lease_expires_at=clock.now + timedelta(seconds=30),
+            now=clock.now,
+        )
+
+        async def scenario() -> None:
+            # 租约未过期：恢复扫描不介入
+            clock.advance(seconds=10)
+            assert await worker.recover() == 0
+            assert database.task_row(1)["status"] == "running"
+            assert database.task_row(2)["status"] == "running"
+            assert any("UPDATE async_tasks" in sql for sql in database.executed)
+
+            # 任务 2 租约过期（attempt_count=max_attempts）→ failed；任务 1 尚未过期
+            clock.advance(seconds=25)
+            assert await worker.recover() == 1
+            failed = database.task_row(2)
+            assert failed["status"] == "failed"
+            assert failed["error_code"] == "LEASE_EXPIRED"
+            assert failed["finished_at"] is not None
+            assert database.attempt_rows(2)[0]["status"] == "failed"
+            assert database.attempt_rows(2)[0]["error_code"] == "LEASE_EXPIRED"
+
+            # 任务 1 租约过期（attempt_count<max_attempts）→ queued 待重新认领
+            clock.advance(seconds=30)
+            assert await worker.recover() == 1
+            queued = database.task_row(1)
+            assert queued["status"] == "queued"
+            assert queued["worker_id"] is None
+            assert queued["lease_expires_at"] is None
+            assert queued["heartbeat_at"] is None
+            attempts = await store.attempts_for(1)
+            assert len(attempts) == 1 and attempts[0].status == "failed"
+            assert attempts[0].error_code == "LEASE_EXPIRED"
+
+            # 再次扫描不重复计数
+            assert await worker.recover() == 0
+
+        run(scenario())
+    finally:
+        database.close()
 
 
 def test_fi01_lease_expired_at_max_attempts_marks_failed_without_retry() -> None:
@@ -258,10 +331,8 @@ def test_fi03_ack_failure_keeps_message_for_redelivery_without_reprocessing() ->
         assert await runtime.run_once() == 1  # 经数据库完成
         queue.fail_ack_for.add(message_id)
         # ACK 失败：WorkCache 循环异常向上传播，消息保留待重投，但任务已是 succeeded
-        try:
+        with pytest.raises(ConnectionError, match="ACK"):
             await runtime.run_once()
-        except ConnectionError as exc:
-            assert "ACK" in str(exc)
         assert queue.messages == [(message_id, task.id)]
 
         # 恢复 ACK 后重投：直接 ACK，任务不会再次执行

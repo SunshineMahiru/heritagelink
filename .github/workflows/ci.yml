@@ -79,6 +79,10 @@ jobs:
         working-directory: .
         run: python -m pytest tests/api -o addopts="" -q
 
+      - name: Fault injection tests
+        working-directory: .
+        run: python -m pytest tests/fault_injection -o addopts="" -q
+
   frontend:
     name: Frontend build
     runs-on: ubuntu-latest

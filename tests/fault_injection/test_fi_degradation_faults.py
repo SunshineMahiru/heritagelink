@@ -24,6 +24,7 @@ from api_support import (
 from fastapi.testclient import TestClient
 
 from app.core.config import Settings
+from app.core.errors import ApiError
 from app.llm.gateway import LLMGateway, LLMGatewayError
 from app.main import create_app
 from app.services.knowledge import KnowledgeService
@@ -151,12 +152,12 @@ def test_fi07_keyword_fallback_unavailable_returns_50301() -> None:
 
     service = KnowledgeService(BrokenStore(), embedder=BrokenEmbedder())
     principal = SimpleNamespace(user=SimpleNamespace(id=1, role="inheritor"))
-    with pytest.raises(Exception) as exc_info:
+    with pytest.raises(ApiError) as exc_info:
         asyncio.run(
             service.search(principal, query="青花瓷 分水技法", craft_type="ceramic")
         )
-    assert getattr(exc_info.value, "status_code", None) == 503
-    assert getattr(exc_info.value, "code", None) == 50301
+    assert exc_info.value.status_code == 503
+    assert exc_info.value.code == 50301
 
 
 def test_fi07_websocket_disconnect_compensation_via_replay_and_snapshot() -> None:
@@ -389,6 +390,7 @@ def test_fi09_unconfigured_database_ws_ticket_fails_closed() -> None:
             "/api/v1/ws/tickets",
             json={"channel_type": "agent_session", "resource_id": 1},
         )
-        # 未登录时优先 40101，不泄露内部依赖状态；带无效令牌同样被拒绝
-        assert response.status_code in {401, 503}
-        assert response.json()["code"] in {40101, 50301}
+        # 数据库未配置时，鉴权依赖先于业务校验失败并返回 50301；不得混入 401 等鉴权语义。
+        assert response.status_code == 503
+        assert response.json()["code"] == 50301
+        assert response.json()["errors"] == []

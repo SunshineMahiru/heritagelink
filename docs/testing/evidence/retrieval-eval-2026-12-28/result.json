@@ -1,0 +1,518 @@
+{
+  "total": 30,
+  "k": 5,
+  "hit_at_k": 1.0,
+  "mrr": 0.9361,
+  "details": [
+    {
+      "query": "新疆紫砂工艺受到丝路茶文化怎样的影响",
+      "hit": true,
+      "first_rank": 1,
+      "returned_doc_ids": [
+        "1",
+        "1",
+        "1",
+        "1",
+        "1"
+      ],
+      "expected_doc_ids": [
+        "1"
+      ],
+      "degraded": false,
+      "search_mode": "vector"
+    },
+    {
+      "query": "国家级非遗苏绣项目调研札记",
+      "hit": true,
+      "first_rank": 3,
+      "returned_doc_ids": [
+        "490",
+        "266",
+        "32",
+        "344",
+        "266"
+      ],
+      "expected_doc_ids": [
+        "32"
+      ],
+      "degraded": false,
+      "search_mode": "vector"
+    },
+    {
+      "query": "广州彩瓷与德国荷兰瓷器文化特质比较",
+      "hit": true,
+      "first_rank": 1,
+      "returned_doc_ids": [
+        "56",
+        "56",
+        "56",
+        "56",
+        "56"
+      ],
+      "expected_doc_ids": [
+        "56"
+      ],
+      "degraded": false,
+      "search_mode": "vector"
+    },
+    {
+      "query": "现当代景德镇传统彩瓷的艺术发展与创新",
+      "hit": true,
+      "first_rank": 1,
+      "returned_doc_ids": [
+        "85",
+        "85",
+        "85",
+        "85",
+        "85"
+      ],
+      "expected_doc_ids": [
+        "85"
+      ],
+      "degraded": false,
+      "search_mode": "vector"
+    },
+    {
+      "query": "清代初期高温铜红釉烧造工艺及特点",
+      "hit": true,
+      "first_rank": 1,
+      "returned_doc_ids": [
+        "117",
+        "117",
+        "117",
+        "117",
+        "117"
+      ],
+      "expected_doc_ids": [
+        "117"
+      ],
+      "degraded": false,
+      "search_mode": "vector"
+    },
+    {
+      "query": "瓷板画艺术的多维发展",
+      "hit": true,
+      "first_rank": 1,
+      "returned_doc_ids": [
+        "135",
+        "135",
+        "135",
+        "135",
+        "135"
+      ],
+      "expected_doc_ids": [
+        "135"
+      ],
+      "degraded": false,
+      "search_mode": "vector"
+    },
+    {
+      "query": "文献图像考古视野下的历代茶器演变",
+      "hit": true,
+      "first_rank": 1,
+      "returned_doc_ids": [
+        "143",
+        "143",
+        "143",
+        "143",
+        "143"
+      ],
+      "expected_doc_ids": [
+        "143"
+      ],
+      "degraded": false,
+      "search_mode": "vector"
+    },
+    {
+      "query": "以传统年画为中心看春节的视觉记忆与文化变迁",
+      "hit": true,
+      "first_rank": 1,
+      "returned_doc_ids": [
+        "194",
+        "194",
+        "194",
+        "194",
+        "194"
+      ],
+      "expected_doc_ids": [
+        "194"
+      ],
+      "degraded": false,
+      "search_mode": "vector"
+    },
+    {
+      "query": "黎族传统纺染织绣技艺的审美表达",
+      "hit": true,
+      "first_rank": 1,
+      "returned_doc_ids": [
+        "228",
+        "228",
+        "228",
+        "228",
+        "228"
+      ],
+      "expected_doc_ids": [
+        "228"
+      ],
+      "degraded": false,
+      "search_mode": "vector"
+    },
+    {
+      "query": "景德镇手工瓷业遗存列入世界遗产名录",
+      "hit": true,
+      "first_rank": 1,
+      "returned_doc_ids": [
+        "262",
+        "262",
+        "262",
+        "466",
+        "85"
+      ],
+      "expected_doc_ids": [
+        "262"
+      ],
+      "degraded": false,
+      "search_mode": "vector"
+    },
+    {
+      "query": "锦绣文章纺染织绣工艺专题展讲了什么",
+      "hit": true,
+      "first_rank": 1,
+      "returned_doc_ids": [
+        "266",
+        "266",
+        "266",
+        "273",
+        "228"
+      ],
+      "expected_doc_ids": [
+        "266"
+      ],
+      "degraded": false,
+      "search_mode": "vector"
+    },
+    {
+      "query": "海南省黎族传统纺染织绣技艺保护发展五年行动计划",
+      "hit": true,
+      "first_rank": 1,
+      "returned_doc_ids": [
+        "273",
+        "273",
+        "273",
+        "273",
+        "273"
+      ],
+      "expected_doc_ids": [
+        "273"
+      ],
+      "degraded": false,
+      "search_mode": "vector"
+    },
+    {
+      "query": "漳州布袋木偶戏入列国家级非遗名录",
+      "hit": true,
+      "first_rank": 1,
+      "returned_doc_ids": [
+        "283",
+        "283",
+        "283",
+        "283",
+        "283"
+      ],
+      "expected_doc_ids": [
+        "283"
+      ],
+      "degraded": false,
+      "search_mode": "vector"
+    },
+    {
+      "query": "孙建君谈手工艺服务劳动者的有机互动和转型",
+      "hit": true,
+      "first_rank": 1,
+      "returned_doc_ids": [
+        "323",
+        "323",
+        "323",
+        "323",
+        "323"
+      ],
+      "expected_doc_ids": [
+        "323"
+      ],
+      "degraded": false,
+      "search_mode": "vector"
+    },
+    {
+      "query": "章莉莉谈非遗活态传承与重链手工艺现代生活需求",
+      "hit": true,
+      "first_rank": 1,
+      "returned_doc_ids": [
+        "344",
+        "344",
+        "344",
+        "344",
+        "344"
+      ],
+      "expected_doc_ids": [
+        "344"
+      ],
+      "degraded": false,
+      "search_mode": "vector"
+    },
+    {
+      "query": "潘鲁生谈非物质文化遗产保护发展是个系统工程",
+      "hit": true,
+      "first_rank": 1,
+      "returned_doc_ids": [
+        "368",
+        "368",
+        "368",
+        "368",
+        "368"
+      ],
+      "expected_doc_ids": [
+        "368"
+      ],
+      "degraded": false,
+      "search_mode": "vector"
+    },
+    {
+      "query": "19世纪末20世纪初中国手工艺现实主义创作变革",
+      "hit": true,
+      "first_rank": 1,
+      "returned_doc_ids": [
+        "384",
+        "384",
+        "384",
+        "384",
+        "384"
+      ],
+      "expected_doc_ids": [
+        "384"
+      ],
+      "degraded": false,
+      "search_mode": "vector"
+    },
+    {
+      "query": "陈聪谈身体技艺与体验及乡村文化空间重构",
+      "hit": true,
+      "first_rank": 1,
+      "returned_doc_ids": [
+        "412",
+        "412",
+        "412",
+        "412",
+        "412"
+      ],
+      "expected_doc_ids": [
+        "412"
+      ],
+      "degraded": false,
+      "search_mode": "vector"
+    },
+    {
+      "query": "保护非物质文化遗产公约重要精神与非遗法治建设",
+      "hit": true,
+      "first_rank": 1,
+      "returned_doc_ids": [
+        "441",
+        "441",
+        "441",
+        "441",
+        "441"
+      ],
+      "expected_doc_ids": [
+        "441"
+      ],
+      "degraded": false,
+      "search_mode": "vector"
+    },
+    {
+      "query": "非物质文化遗产保护传承十五五规划的战略意义",
+      "hit": true,
+      "first_rank": 1,
+      "returned_doc_ids": [
+        "466",
+        "368",
+        "466",
+        "643",
+        "643"
+      ],
+      "expected_doc_ids": [
+        "466"
+      ],
+      "degraded": false,
+      "search_mode": "vector"
+    },
+    {
+      "query": "以非遗工坊为抓手创新非遗助力乡村全面振兴路径",
+      "hit": true,
+      "first_rank": 1,
+      "returned_doc_ids": [
+        "474",
+        "474",
+        "474",
+        "474",
+        "474"
+      ],
+      "expected_doc_ids": [
+        "474"
+      ],
+      "degraded": false,
+      "search_mode": "vector"
+    },
+    {
+      "query": "匠心护非遗文脉续新篇主要内容",
+      "hit": true,
+      "first_rank": 1,
+      "returned_doc_ids": [
+        "490",
+        "643",
+        "490",
+        "490",
+        "643"
+      ],
+      "expected_doc_ids": [
+        "490"
+      ],
+      "degraded": false,
+      "search_mode": "vector"
+    },
+    {
+      "query": "中国3个遗产项目从急需保护名录转入代表作名录",
+      "hit": true,
+      "first_rank": 1,
+      "returned_doc_ids": [
+        "505",
+        "505",
+        "643",
+        "441",
+        "368"
+      ],
+      "expected_doc_ids": [
+        "505"
+      ],
+      "degraded": false,
+      "search_mode": "vector"
+    },
+    {
+      "query": "国务院关于公布第一批国家级非物质文化遗产名录的通知",
+      "hit": true,
+      "first_rank": 1,
+      "returned_doc_ids": [
+        "508",
+        "548",
+        "508",
+        "548",
+        "548"
+      ],
+      "expected_doc_ids": [
+        "508"
+      ],
+      "degraded": false,
+      "search_mode": "vector"
+    },
+    {
+      "query": "国务院关于公布第二批国家级非物质文化遗产名录的通知",
+      "hit": true,
+      "first_rank": 2,
+      "returned_doc_ids": [
+        "508",
+        "548",
+        "548",
+        "508",
+        "548"
+      ],
+      "expected_doc_ids": [
+        "548"
+      ],
+      "degraded": false,
+      "search_mode": "vector"
+    },
+    {
+      "query": "二十四节气列入联合国教科文组织人类非遗代表作名录",
+      "hit": true,
+      "first_rank": 1,
+      "returned_doc_ids": [
+        "633",
+        "633",
+        "633",
+        "633",
+        "633"
+      ],
+      "expected_doc_ids": [
+        "633"
+      ],
+      "degraded": false,
+      "search_mode": "vector"
+    },
+    {
+      "query": "四川省十四五非物质文化遗产保护规划主要内容",
+      "hit": true,
+      "first_rank": 1,
+      "returned_doc_ids": [
+        "643",
+        "643",
+        "643",
+        "643",
+        "643"
+      ],
+      "expected_doc_ids": [
+        "643"
+      ],
+      "degraded": false,
+      "search_mode": "vector"
+    },
+    {
+      "query": "苏绣非遗项目的历史与现状调研",
+      "hit": true,
+      "first_rank": 4,
+      "returned_doc_ids": [
+        "266",
+        "490",
+        "266",
+        "32",
+        "32"
+      ],
+      "expected_doc_ids": [
+        "32"
+      ],
+      "degraded": false,
+      "search_mode": "vector"
+    },
+    {
+      "query": "非遗保护传承十五五规划解读",
+      "hit": true,
+      "first_rank": 1,
+      "returned_doc_ids": [
+        "466",
+        "368",
+        "643",
+        "368",
+        "368"
+      ],
+      "expected_doc_ids": [
+        "466"
+      ],
+      "degraded": false,
+      "search_mode": "vector"
+    },
+    {
+      "query": "景德镇手工瓷业遗存申遗成功",
+      "hit": true,
+      "first_rank": 1,
+      "returned_doc_ids": [
+        "262",
+        "262",
+        "262",
+        "466",
+        "85"
+      ],
+      "expected_doc_ids": [
+        "262"
+      ],
+      "degraded": false,
+      "search_mode": "vector"
+    }
+  ]
+}

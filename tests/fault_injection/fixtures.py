@@ -326,3 +326,196 @@ async def publish_safely(queue: Any, task_id: int) -> bool:
 
 def run(coro):
     return asyncio.run(coro)
+
+
+# ---------------------------------------------------------------------------
+# 真实 SqlAlchemyTaskStore 的 SQLite 适配器（B-QA-05）
+# ---------------------------------------------------------------------------
+# 目的：让 FI-01 等租约/恢复用例执行生产 ``SqlAlchemyTaskStore.recover_expired`` 的真实 SQL 逻辑，
+# 而不是只断言测试夹具自带的同内存实现。仅在测试进程内使用内存 SQLite 模拟 PostgreSQL 行语义，
+# 不引入额外依赖，也不连接外部数据库。
+class _SqliteResult:
+    def __init__(self, rows: list[tuple], columns: list[str]) -> None:
+        self._rows = rows
+        self._columns = columns
+
+    def scalars(self) -> "_SqliteScalars":
+        return _SqliteScalars(self._rows)
+
+    def mappings(self) -> "_SqliteMappings":
+        return _SqliteMappings(self._rows, self._columns)
+
+    def scalar_one(self):
+        if len(self._rows) != 1:
+            raise RuntimeError(f"expected 1 row, got {len(self._rows)}")
+        return self._rows[0][0]
+
+    def scalar_one_or_none(self):
+        if not self._rows:
+            return None
+        if len(self._rows) != 1:
+            raise RuntimeError(f"expected at most 1 row, got {len(self._rows)}")
+        return self._rows[0][0]
+
+
+class _SqliteScalars:
+    def __init__(self, rows: list[tuple]) -> None:
+        self._rows = rows
+
+    def all(self) -> list:
+        return [row[0] for row in self._rows]
+
+
+class _SqliteMappings:
+    def __init__(self, rows: list[tuple], columns: list[str]) -> None:
+        self._rows = rows
+        self._columns = columns
+
+    def all(self) -> list[dict[str, Any]]:
+        return [dict(zip(self._columns, row, strict=True)) for row in self._rows]
+
+
+class _SqliteAsyncSession:
+    def __init__(self, database: "SqliteTaskDatabase") -> None:
+        self._database = database
+        self._connection = database.connection
+
+    async def __aenter__(self) -> "_SqliteAsyncSession":
+        return self
+
+    async def __aexit__(self, *exc_info: Any) -> bool:
+        await self.commit()
+        return False
+
+    async def execute(self, query: Any, params: dict[str, Any] | None = None) -> _SqliteResult:
+        sql = str(query)
+        cursor = self._connection.execute(sql, _encode_params(params or {}))
+        self._database.executed.append(sql)
+        if cursor.description is None:
+            return _SqliteResult([], [])
+        rows = cursor.fetchall()
+        columns = [item[0] for item in cursor.description]
+        return _SqliteResult(rows, columns)
+
+    async def commit(self) -> None:
+        self._connection.commit()
+
+    async def rollback(self) -> None:
+        self._connection.rollback()
+
+
+def _encode_params(params: dict[str, Any]) -> dict[str, Any]:
+    encoded: dict[str, Any] = {}
+    for key, value in params.items():
+        if isinstance(value, datetime):
+            encoded[key] = value.astimezone(UTC).isoformat(sep=" ")
+        else:
+            encoded[key] = value
+    return encoded
+
+
+class SqliteTaskDatabase:
+    """生产 ``SqlAlchemyTaskStore`` 可用的最小 Database 替身：以 SQLite 内存库执行真实 SQL。"""
+
+    def __init__(self) -> None:
+        import sqlite3
+
+        self.connection = sqlite3.connect(":memory:", isolation_level=None)
+        self.executed: list[str] = []
+        self.connection.executescript(
+            """
+            CREATE TABLE async_tasks (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                task_type TEXT NOT NULL,
+                status TEXT NOT NULL,
+                requester_id INTEGER NOT NULL,
+                payload TEXT NOT NULL DEFAULT '{}',
+                resource_type TEXT,
+                resource_id INTEGER,
+                idempotency_key TEXT,
+                attempt_count INTEGER NOT NULL DEFAULT 0,
+                max_attempts INTEGER NOT NULL DEFAULT 3,
+                available_at TEXT,
+                lease_expires_at TEXT,
+                heartbeat_at TEXT,
+                worker_id TEXT,
+                error_code TEXT,
+                error_message TEXT,
+                started_at TEXT,
+                finished_at TEXT,
+                version INTEGER NOT NULL DEFAULT 0,
+                created_at TEXT,
+                updated_at TEXT
+            );
+            CREATE TABLE async_task_attempts (
+                id INTEGER PRIMARY KEY AUTOINCREMENT,
+                task_id INTEGER NOT NULL,
+                attempt_no INTEGER NOT NULL,
+                worker_id TEXT NOT NULL,
+                status TEXT NOT NULL,
+                error_code TEXT,
+                error_message TEXT,
+                started_at TEXT,
+                finished_at TEXT
+            );
+            """
+        )
+
+    def session_factory(self) -> _SqliteAsyncSession:
+        return _SqliteAsyncSession(self)
+
+    def seed_task(
+        self,
+        *,
+        task_id: int,
+        status: str,
+        attempt_count: int,
+        max_attempts: int,
+        lease_expires_at: datetime | None,
+        worker_id: str | None = "worker-dead",
+        now: datetime,
+    ) -> None:
+        encode = lambda value: value.astimezone(UTC).isoformat(sep=" ") if value else None  # noqa: E731
+        self.connection.execute(
+            "INSERT INTO async_tasks (id, task_type, status, requester_id, payload, attempt_count, max_attempts, "
+            "available_at, lease_expires_at, heartbeat_at, worker_id, started_at, created_at, updated_at) "
+            "VALUES (?, 'work_analysis', ?, 1, '{}', ?, ?, ?, ?, ?, ?, ?, ?, ?)",
+            (
+                task_id,
+                status,
+                attempt_count,
+                max_attempts,
+                encode(now),
+                encode(lease_expires_at),
+                encode(now),
+                worker_id,
+                encode(now),
+                encode(now),
+                encode(now),
+            ),
+        )
+        self.connection.execute(
+            "INSERT INTO async_task_attempts (task_id, attempt_no, worker_id, status, started_at) "
+            "VALUES (?, ?, ?, 'running', ?)",
+            (task_id, attempt_count, worker_id or "worker-dead", encode(now)),
+        )
+
+    def task_row(self, task_id: int) -> dict[str, Any]:
+        self.connection.row_factory = None
+        cursor = self.connection.execute("SELECT * FROM async_tasks WHERE id = ?", (task_id,))
+        row = cursor.fetchone()
+        columns = [item[0] for item in cursor.description]
+        assert row is not None
+        return dict(zip(columns, row, strict=True))
+
+    def attempt_rows(self, task_id: int) -> list[dict[str, Any]]:
+        cursor = self.connection.execute(
+            "SELECT task_id, attempt_no, worker_id, status, error_code, error_message, started_at, finished_at "
+            "FROM async_task_attempts WHERE task_id = ? ORDER BY attempt_no",
+            (task_id,),
+        )
+        columns = [item[0] for item in cursor.description]
+        return [dict(zip(columns, row, strict=True)) for row in cursor.fetchall()]
+
+    def close(self) -> None:
+        self.connection.close()

@@ -1,0 +1,43 @@
+{
+  "generated_at": "2026-12-28T05:58:59+00:00",
+  "batch": "batch3",
+  "date": "2026-12-28",
+  "total": 131,
+  "by_sub_type": {
+    "blue_and_white": 35,
+    "famille_rose": 46,
+    "su_xiu": 50
+  },
+  "by_price_basis": {
+    "起拍价-成交价（已成交）": 13,
+    "起拍价=结拍价（流拍）": 118
+  },
+  "by_style_tag": {
+    "artistic_innovation": 8,
+    "double_sided": 7,
+    "freehand_abstract": 6,
+    "functional_ware": 34,
+    "realistic_delicate": 4,
+    "traditional_pattern": 39,
+    "traditional_theme": 33
+  },
+  "special_ids": {
+    "309": "su_xiu",
+    "5433": "su_xiu",
+    "2718": "su_xiu",
+    "332": "ceramic",
+    "14888": "ceramic",
+    "9774": "ceramic",
+    "4981": "ceramic",
+    "21130": "ceramic",
+    "10670": "ceramic",
+    "5352": "ceramic",
+    "5940": "ceramic",
+    "14011": "ceramic"
+  },
+  "files": {
+    "market_seed_data_batch3_2026-12-28.jsonl": "87c5696d486ed8843f4acce715033131852e543eba76edcb75a0974cb24d7050",
+    "market_seed_data_batch3_2026-12-28_sources.csv": "e13a880ed2d3bf268dc195b8200d6dc4dae57091b47a8a2b9551db492253126f"
+  },
+  "note": "仅新增旧 130 条未收录的真实拍品；湘绣无新增专场可采（仍 5 条），未伪造。"
+}

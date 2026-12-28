@@ -152,7 +152,7 @@ def main() -> int:
                 "width": w, "height": h, "bytes": len(raw), "sha256": sha,
                 "local_path": f"data/raw/web/{args.group}/{sub}/{target.name}", "collected_at": args.date,
                 "source": "360 图片公开搜索（课程非商业用途）",
-                "license": "公开网页图片，授权状态未逐一核实；经 2026-12-25 组长会议同意仅用于课程非商业作业",
+                "license": "公开网页图片，权利人授权未获取，仅用于课程实验内部训练与评估，不对外分发（待教师确认备案）",
             }
 
         records: list[dict] = []

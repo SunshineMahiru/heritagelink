@@ -1,0 +1,167 @@
+{
+  "generated_at": "2026-12-28T06:00:56+00:00",
+  "repo": "theangelnextdoor/heritagelink",
+  "source": "Gitee API v5 /repos/{repo}/issues?state=all（只读实时拉取）",
+  "total": 13,
+  "by_state": {
+    "closed": 13
+  },
+  "open_issues": [],
+  "closed_issues": [
+    {
+      "number": "IL6D9P",
+      "title": "大模型调用被工具超时取消时未释放预算预占，导致 Redis 额度虚增",
+      "state": "closed",
+      "created_at": "2026-12-27T15:47:58+08:00",
+      "finished_at": "2026-12-27T15:56:42+08:00",
+      "labels": [],
+      "assignee": null,
+      "html_url": "https://gitee.com/theangelnextdoor/heritagelink/issues/IL6D9P"
+    },
+    {
+      "number": "IL6AT6",
+      "title": "[缺陷] 开启多供应商预算熔断后 LLM 网关因价格字段名错误被静默降级为模板",
+      "state": "closed",
+      "created_at": "2026-12-26T22:10:51+08:00",
+      "finished_at": "2026-12-26T22:10:54+08:00",
+      "labels": [
+        "bug"
+      ],
+      "assignee": null,
+      "html_url": "https://gitee.com/theangelnextdoor/heritagelink/issues/IL6AT6"
+    },
+    {
+      "number": "IL6A78",
+      "title": "[缺陷] 后端 WebSocket 依赖注入在真实服务握手下失败返回 HTTP 500",
+      "state": "closed",
+      "created_at": "2026-12-26T19:26:55+08:00",
+      "finished_at": "2026-12-26T19:26:56+08:00",
+      "labels": [
+        "bug"
+      ],
+      "assignee": null,
+      "html_url": "https://gitee.com/theangelnextdoor/heritagelink/issues/IL6A78"
+    },
+    {
+      "number": "IL6A3L",
+      "title": "[缺陷] 文案发布 保存草稿成功提示因列表刷新瞬间被清空",
+      "state": "closed",
+      "created_at": "2026-12-26T19:11:30+08:00",
+      "finished_at": "2026-12-26T19:11:35+08:00",
+      "labels": [
+        "bug"
+      ],
+      "assignee": null,
+      "html_url": "https://gitee.com/theangelnextdoor/heritagelink/issues/IL6A3L"
+    },
+    {
+      "number": "IL6A3K",
+      "title": "[缺陷] 文案发布 等待人工审阅阶段文案草稿不自动刷新且阶段文案错误",
+      "state": "closed",
+      "created_at": "2026-12-26T19:11:25+08:00",
+      "finished_at": "2026-12-26T19:11:29+08:00",
+      "labels": [
+        "bug"
+      ],
+      "assignee": null,
+      "html_url": "https://gitee.com/theangelnextdoor/heritagelink/issues/IL6A3K"
+    },
+    {
+      "number": "IL6638",
+      "title": "[缺陷] 知识检索工具 chunk_id 错填为文档 ID 且 query_version 固定写死",
+      "state": "closed",
+      "created_at": "2026-12-25T20:59:13+08:00",
+      "finished_at": "2026-12-26T16:04:21+08:00",
+      "labels": [
+        "bug"
+      ],
+      "assignee": null,
+      "html_url": "https://gitee.com/theangelnextdoor/heritagelink/issues/IL6638"
+    },
+    {
+      "number": "IL660Z",
+      "title": "[缺陷] Embedding 服务模型懒加载缺互斥锁导致冷请求并发重复加载",
+      "state": "closed",
+      "created_at": "2026-12-25T20:33:38+08:00",
+      "finished_at": "2026-12-26T16:04:38+08:00",
+      "labels": [
+        "bug"
+      ],
+      "assignee": null,
+      "html_url": "https://gitee.com/theangelnextdoor/heritagelink/issues/IL660Z"
+    },
+    {
+      "number": "IL6609",
+      "title": "[缺陷] 生产 RS256 签发 JWT 缺 cryptography 导致所有密码登录 500",
+      "state": "closed",
+      "created_at": "2026-12-25T20:26:26+08:00",
+      "finished_at": "2026-12-25T20:52:08+08:00",
+      "labels": [
+        "bug"
+      ],
+      "assignee": null,
+      "html_url": "https://gitee.com/theangelnextdoor/heritagelink/issues/IL6609"
+    },
+    {
+      "number": "IL6582",
+      "title": "[缺陷] 发布回滚脚本未覆盖模型镜像与TLS且全新空机首部署先备份失败",
+      "state": "closed",
+      "created_at": "2026-12-25T19:10:31+08:00",
+      "finished_at": "2026-12-27T00:10:46+08:00",
+      "labels": [
+        "bug"
+      ],
+      "assignee": null,
+      "html_url": "https://gitee.com/theangelnextdoor/heritagelink/issues/IL6582"
+    },
+    {
+      "number": "IL6580",
+      "title": "[缺陷] 生产编排上传目录未共享且签名密钥缺省回退开发常量与WS路径不匹配",
+      "state": "closed",
+      "created_at": "2026-12-25T19:10:29+08:00",
+      "finished_at": "2026-12-27T00:09:14+08:00",
+      "labels": [
+        "bug"
+      ],
+      "assignee": null,
+      "html_url": "https://gitee.com/theangelnextdoor/heritagelink/issues/IL6580"
+    },
+    {
+      "number": "IL657R",
+      "title": "[缺陷] 风格 ViT 缺位置编码且与 ViT-B/16 预训练选型不一致未产出权重",
+      "state": "closed",
+      "created_at": "2026-12-25T19:10:08+08:00",
+      "finished_at": "2026-12-26T16:02:44+08:00",
+      "labels": [
+        "bug"
+      ],
+      "assignee": null,
+      "html_url": "https://gitee.com/theangelnextdoor/heritagelink/issues/IL657R"
+    },
+    {
+      "number": "IL657P",
+      "title": "[缺陷] 在线推理缺 Grad-CAM 与风格输出且 ONNX 固定空标签却标未降级",
+      "state": "closed",
+      "created_at": "2026-12-25T19:10:06+08:00",
+      "finished_at": "2026-12-26T16:03:39+08:00",
+      "labels": [
+        "bug"
+      ],
+      "assignee": null,
+      "html_url": "https://gitee.com/theangelnextdoor/heritagelink/issues/IL657P"
+    },
+    {
+      "number": "IL657O",
+      "title": "[缺陷] 图像模型测试子类 Top-1 0.6296 未达 80% 且阶段二训练漏算工艺损失",
+      "state": "closed",
+      "created_at": "2026-12-25T19:10:04+08:00",
+      "finished_at": "2026-12-26T16:02:12+08:00",
+      "labels": [
+        "bug"
+      ],
+      "assignee": null,
+      "html_url": "https://gitee.com/theangelnextdoor/heritagelink/issues/IL657O"
+    }
+  ],
+  "note": "本文件为实时拉取结果，报告与 PPT 的开放/闭环数字以本 JSON 为准；2026-12-28 审计指出的 4 个生产缺陷仍需补登 Issue（见私有仓 Day14-B-QA-08 草稿）。"
+}

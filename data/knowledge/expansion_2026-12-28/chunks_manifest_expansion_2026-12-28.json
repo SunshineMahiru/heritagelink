@@ -1,0 +1,24 @@
+{
+  "schema_version": "kb-chunks-v1",
+  "chunking": {
+    "chunk_size": 400,
+    "overlap": 60,
+    "unit": "characters"
+  },
+  "document_count": 50,
+  "indexed_document_count": 50,
+  "chunk_count": 250,
+  "skipped": [],
+  "chunks_by_craft_type": {
+    "ceramic": 108,
+    "embroidery": 142
+  },
+  "embedding": {
+    "enabled": false,
+    "model": null,
+    "note": "仅切分；向量化由 embed 步骤按 BGE 配置另行执行"
+  },
+  "generated_at": "2026-12-28T05:51:07.208902+00:00",
+  "output_file": "knowledge_chunks_expansion_2026-12-28.jsonl",
+  "output_sha256": "b7ab038a422f052ae028d5cf5a0fbe41540b483869fa2f0aa017ac964db6be9e"
+}

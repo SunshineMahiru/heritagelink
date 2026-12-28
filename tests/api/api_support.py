@@ -23,6 +23,7 @@ from app.api.works import get_works_service
 from app.core.errors import ApiError
 from app.services.knowledge import KnowledgeChunk, KnowledgeService
 from app.services.market import (
+    BuyerProfileRecord,
     MarketMatchRecord,
     MarketService,
     PricingConfirmationRecord,
@@ -197,6 +198,7 @@ class InMemoryMarketStore:
         work: WorkRecord | None = None,
         has_analysis: bool = True,
         complexity: Decimal | None = Decimal("50"),
+        buyers: list[BuyerProfileRecord] | None = None,
     ) -> None:
         self.seeds = seeds if seeds is not None else default_seeds()
         self.work = work or WorkRecord(
@@ -210,7 +212,12 @@ class InMemoryMarketStore:
         )
         self.has_analysis = has_analysis
         self.complexity = complexity
+        # 默认不预插任何匹配记录：匹配列表必须由真实 MarketService 依据启用买家档案生成。
         self.matches: list[MarketMatchRecord] = []
+        self.buyers: list[BuyerProfileRecord] = list(buyers or [])
+        self.buyer_names: dict[int, str] = {
+            buyer.buyer_id: buyer.company_name or f"买家{buyer.buyer_id}" for buyer in self.buyers
+        }
         self.pricings: dict[int, PricingSuggestionRecord] = {}
         self.confirmations: dict[int, PricingConfirmationRecord] = {}
         self._next_pricing = 1
@@ -244,6 +251,48 @@ class InMemoryMarketStore:
         items.sort(key=lambda item: (item.match_score, item.match_id), reverse=True)
         start = (page - 1) * page_size
         return items[start : start + page_size], len(items)
+
+    async def list_buyers(self) -> list[BuyerProfileRecord]:
+        return list(self.buyers)
+
+    async def upsert_matches(self, *, work_id, entries, algorithm_version, data_deadline) -> list[int]:
+        """与 SqlAlchemyMarketStore.upsert_matches 语义一致：按 (work_id, buyer_id) UPSERT，保留原主键与已查看状态。"""
+
+        del algorithm_version  # 内存 Store 不持久化算法版本，仅保留接口一致性
+        result: list[int] = []
+        for entry in entries:
+            buyer_id = int(entry["buyer_id"])
+            existing = next(
+                (item for item in self.matches if item.work_id == work_id and item.buyer_id == buyer_id),
+                None,
+            )
+            if existing is not None:
+                existing.match_score = entry["match_score"]
+                existing.match_reason = entry["match_reason"]
+                existing.updated_at = NOW
+                result.append(existing.match_id)
+                continue
+            buyer = next((item for item in self.buyers if item.buyer_id == buyer_id), None)
+            match_id = max((item.match_id for item in self.matches), default=0) + 1
+            self.matches.append(
+                MarketMatchRecord(
+                    match_id=match_id,
+                    work_id=work_id,
+                    buyer_id=buyer_id,
+                    display_name=self.buyer_names.get(buyer_id, f"买家{buyer_id}"),
+                    buyer_type=buyer.buyer_type if buyer is not None else "collector",
+                    company_name=buyer.company_name if buyer is not None else None,
+                    interested_crafts=list(buyer.interested_crafts) if buyer is not None else [],
+                    match_score=entry["match_score"],
+                    match_reason=entry["match_reason"],
+                    status="pending",
+                    created_at=NOW,
+                    updated_at=NOW,
+                    data_deadline=data_deadline,
+                )
+            )
+            result.append(match_id)
+        return result
 
     async def save_pricing(self, record):
         saved = replace(record, id=self._next_pricing, created_at=NOW)
@@ -368,6 +417,37 @@ def demo_matches() -> list[MarketMatchRecord]:
     ]
 
 
+def demo_buyers() -> list[BuyerProfileRecord]:
+    """启用中的买家档案：供匹配生成用例走真实 compute_match_score 计算。"""
+
+    return [
+        BuyerProfileRecord(
+            buyer_id=10,
+            buyer_type="collector",
+            company_name="收藏家甲",
+            interested_crafts=["ceramic"],
+            budget_min=Decimal("300"),
+            budget_max=Decimal("800"),
+        ),
+        BuyerProfileRecord(
+            buyer_id=11,
+            buyer_type="brand",
+            company_name="青瓷研究所",
+            interested_crafts=["ceramic"],
+            budget_min=Decimal("1000"),
+            budget_max=Decimal("5000"),
+        ),
+        BuyerProfileRecord(
+            buyer_id=12,
+            buyer_type="platform",
+            company_name=None,
+            interested_crafts=["embroidery"],
+            budget_min=Decimal("100"),
+            budget_max=Decimal("400"),
+        ),
+    ]
+
+
 # ---------------------------------------------------------------------------
 # 统一测试环境
 # ---------------------------------------------------------------------------
@@ -381,6 +461,8 @@ class ApiEnv:
         has_analysis: bool = True,
         chunks: list[KnowledgeChunk] | None = None,
         matches: list[MarketMatchRecord] | None = None,
+        buyers: list[BuyerProfileRecord] | None = None,
+        work: WorkRecord | None = None,
     ) -> None:
         self.auth = AuthEnv()
         self.app = self.auth.app
@@ -389,8 +471,9 @@ class ApiEnv:
         self.store = self.auth.store
         self.works_store = InMemoryWorksStore()
         self.works_service = WorksService(self.works_store, clock=lambda: NOW)
-        self.market_store = InMemoryMarketStore(seeds, has_analysis=has_analysis)
-        self.market_store.matches = list(matches) if matches is not None else demo_matches()
+        self.market_store = InMemoryMarketStore(seeds, has_analysis=has_analysis, work=work, buyers=buyers)
+        # 仅显式传入 matches 时才预插匹配记录（分页/筛选专用用例）；默认空表，由服务真实生成。
+        self.market_store.matches = list(matches) if matches is not None else []
         self.market_service = MarketService(self.market_store, clock=lambda: NOW)
         self.knowledge_store = InMemoryKnowledgeStore(chunks if chunks is not None else demo_chunks())
         self.knowledge_service = KnowledgeService(self.knowledge_store, embedder=None)

@@ -12,6 +12,7 @@ from flow_support import FlowEnv
 
 SESSIONS_URL = "/api/v1/agent/sessions"
 SESSION_URL = "/api/v1/agent/sessions/{session_id}"
+SESSION_TITLE_URL = "/api/v1/agent/sessions/{session_id}"
 MESSAGES_URL = "/api/v1/agent/sessions/{session_id}/messages"
 TOOL_CALLS_URL = "/api/v1/agent/sessions/{session_id}/tool-calls"
 CONFIRM_URL = "/api/v1/agent/sessions/{session_id}/confirm"
@@ -31,6 +32,7 @@ def test_agent_and_analysis_routes_require_authentication() -> None:
             ("POST", SESSIONS_URL, {"session_type": "analysis", "work_id": 201}),
             ("GET", SESSIONS_URL, None),
             ("GET", SESSION_URL.format(session_id=11), None),
+            ("PATCH", SESSION_TITLE_URL.format(session_id=11), {"title": "改个标题"}),
             ("POST", MESSAGES_URL.format(session_id=11), {"message": "请继续"}),
             ("GET", MESSAGES_URL.format(session_id=11), None),
             ("GET", TOOL_CALLS_URL.format(session_id=11), None),
@@ -201,6 +203,41 @@ def test_session_list_detail_and_query_validation() -> None:
 
         detail = env.client.get(SESSION_URL.format(session_id=11), headers=headers)
         assert detail.status_code == 200 and detail.json()["data"]["session_id"] == 11
+    finally:
+        env.close()
+
+
+def test_patch_session_title_permissions_and_validation() -> None:
+    """B-QA-04：会话标题重命名接口纳入接口遍历、未认证/跨用户越权与参数校验回归守护。"""
+
+    env = FlowEnv()
+    try:
+        url = SESSION_TITLE_URL.format(session_id=11)
+        owner = env.client.patch(url, json={"title": "  青花 分水 方案  "}, headers=auth_header(env.inheritor_token))
+        assert owner.status_code == 200, owner.text
+        body = owner.json()["data"]
+        assert body["session_id"] == 11 and body["title"] == "青花 分水 方案"
+        assert ("update_title", env.inheritor_uid, 11, "青花 分水 方案") in env.agent_service.calls
+
+        # 跨用户越权修改他人会话：拒绝且不改标题
+        before = list(env.agent_service.calls)
+        other = env.client.patch(url, json={"title": "越权改标题"}, headers=auth_header(env.other_inheritor_token))
+        assert other.status_code == 403 and other.json()["code"] == 40303
+        buyer = env.client.patch(url, json={"title": "买家改标题"}, headers=auth_header(env.buyer_token))
+        assert buyer.status_code == 403 and buyer.json()["code"] == 40303
+        assert env.agent_service.calls == before + [("update_title", env.other_inheritor_uid, 11, "越权改标题")] + [
+            ("update_title", env.buyer_uid, 11, "买家改标题")
+        ]
+
+        # 参数校验：空标题、超长、多余字段均 40001；不存在会话语义为 40401
+        for bad_payload in ({"title": ""}, {"title": "   "}, {"title": "长" * 61}, {"title": "合法", "extra": 1}):
+            bad = env.client.patch(url, json=bad_payload, headers=auth_header(env.inheritor_token))
+            assert bad.status_code == 400, bad_payload
+            assert bad.json()["code"] == 40001
+        missing = env.client.patch(
+            SESSION_TITLE_URL.format(session_id=999), json={"title": "不存在的会话"}, headers=auth_header(env.inheritor_token)
+        )
+        assert missing.status_code == 404 and missing.json()["code"] == 40401
     finally:
         env.close()
 
