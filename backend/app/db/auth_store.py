@@ -119,6 +119,32 @@ class SqlAlchemyAuthStore(AuthStore):
             row = (await session.execute(query, {"user_id": user_id})).mappings().one_or_none()
         return BuyerProfileRecord(**dict(row)) if row else None
 
+    async def update_inheritor_profile(self, user_id: int, changes: dict[str, Any]) -> InheritorProfileRecord | None:
+        allowed = {"real_name", "region", "studio_name", "bio"}
+        if not changes or set(changes) - allowed:
+            raise ValueError("不支持更新的传承人资料字段")
+        assignments = ", ".join(f"{key} = :{key}" for key in sorted(changes))
+        params = {**changes, "user_id": user_id}
+        query = text(
+            f"UPDATE inheritor_profiles SET {assignments} WHERE user_id = :user_id RETURNING {_PROFILE_COLUMNS}"
+        )
+        async with self._session_factory()() as db:
+            async with db.begin():
+                row = (await db.execute(query, params)).mappings().one_or_none()
+        return InheritorProfileRecord(**dict(row)) if row else None
+
+    async def update_buyer_profile(self, user_id: int, changes: dict[str, Any]) -> BuyerProfileRecord | None:
+        allowed = {"company_name", "bio"}
+        if not changes or set(changes) - allowed:
+            raise ValueError("不支持更新的买家资料字段")
+        assignments = ", ".join(f"{key} = :{key}" for key in sorted(changes))
+        params = {**changes, "user_id": user_id}
+        query = text(f"UPDATE buyer_profiles SET {assignments} WHERE user_id = :user_id RETURNING {_BUYER_COLUMNS}")
+        async with self._session_factory()() as db:
+            async with db.begin():
+                row = (await db.execute(query, params)).mappings().one_or_none()
+        return BuyerProfileRecord(**dict(row)) if row else None
+
     async def find_reusable_challenge(
         self, target_type: str, target: str, purpose: str, now: datetime
     ) -> ChallengeRecord | None:

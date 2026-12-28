@@ -4,6 +4,7 @@ from __future__ import annotations
 
 from dataclasses import replace
 from datetime import UTC, datetime, timedelta
+from typing import Any
 
 from app.services.auth import (
     AuthStore,
@@ -72,6 +73,22 @@ class InMemoryAuthStore(AuthStore):
 
     async def get_buyer_profile(self, user_id: int) -> BuyerProfileRecord | None:
         return self.buyer_profiles.get(user_id)
+
+    async def update_inheritor_profile(self, user_id: int, changes: dict[str, Any]) -> InheritorProfileRecord | None:
+        current = self.inheritor_profiles.get(user_id)
+        if current is None:
+            return None
+        updated = replace(current, **changes)
+        self.inheritor_profiles[user_id] = updated
+        return updated
+
+    async def update_buyer_profile(self, user_id: int, changes: dict[str, Any]) -> BuyerProfileRecord | None:
+        current = self.buyer_profiles.get(user_id)
+        if current is None:
+            return None
+        updated = replace(current, **changes)
+        self.buyer_profiles[user_id] = updated
+        return updated
 
     async def find_reusable_challenge(
         self, target_type: str, target: str, purpose: str, now: datetime
