@@ -226,4 +226,22 @@ describe("copy-publish-view", () => {
     expect(wrapper.find('[data-testid="publish-admin-readonly-alert"]').exists()).toBe(false);
     expect(wrapper.find('[data-testid="publish-records-section"]').text()).toContain("历史发布记录标题");
   });
+
+  it("clears dirty state after saving a title with surrounding whitespace", async () => {
+    vi.mocked(publishApi.updateDraft).mockResolvedValue(makeDraft({ version: 3 }));
+    const { wrapper } = await mountCopyPublish("inheritor");
+
+    const titleInput = wrapper.find('[data-testid="draft-title-input"]');
+    await titleInput.setValue(`  ${makeDraft().title}  `);
+    expect(wrapper.find('[data-testid="confirm-publish-button"]').attributes("disabled")).toBeDefined();
+
+    await wrapper.find('[data-testid="save-draft-button"]').trigger("click");
+    await flushPromises();
+
+    expect(publishApi.updateDraft).toHaveBeenCalledWith(71, expect.objectContaining({ title: makeDraft().title }));
+    expect((wrapper.find('[data-testid="draft-title-input"]').element as HTMLInputElement).value).toBe(
+      makeDraft().title,
+    );
+    expect(wrapper.find('[data-testid="confirm-publish-button"]').attributes("disabled")).toBeUndefined();
+  });
 });

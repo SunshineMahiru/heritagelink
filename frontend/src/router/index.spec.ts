@@ -1,9 +1,14 @@
 import { createPinia, setActivePinia } from "pinia";
-import { beforeEach, describe, expect, it } from "vitest";
+import { beforeEach, describe, expect, it, vi } from "vitest";
 
 import type { AuthUser } from "../api/types";
 import { useAuthStore } from "../stores/auth";
 import router from "./index";
+
+vi.mock("../components/app-layout.vue", () => ({ default: { template: "<router-view />" } }));
+vi.mock("../views/works-list-view.vue", () => ({ default: { template: "<div />" } }));
+vi.mock("../views/profile-view.vue", () => ({ default: { template: "<div />" } }));
+vi.mock("../views/notifications-view.vue", () => ({ default: { template: "<div />" } }));
 
 describe("router ai-assistant route", () => {
   it("registers ai-assistant route with expected path and meta", () => {

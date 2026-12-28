@@ -454,7 +454,7 @@ function referenceChunkId(reference: AnalysisSuggestion["reference"]): number | 
 }
 
 function referenceOpenChunkId(reference: AnalysisSuggestion["reference"]): number | null {
-  return referenceChunkId(reference) ?? referenceDocId(reference);
+  return referenceChunkId(reference);
 }
 
 function referenceTitle(reference: AnalysisSuggestion["reference"]): string {

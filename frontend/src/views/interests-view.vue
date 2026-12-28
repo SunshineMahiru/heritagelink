@@ -117,9 +117,9 @@ function buyerDisplay(intention: Intention): string {
   return `${buyer?.display_name ?? "-"}${company}`;
 }
 
-async function submitStatus(payload: IntentionStatusUpdateRequest, successMessage: string) {
+async function submitStatus(payload: IntentionStatusUpdateRequest, successMessage: string): Promise<boolean> {
   if (!selected.value) {
-    return;
+    return false;
   }
   actionError.value = "";
   actionLoading.value = true;
@@ -127,8 +127,10 @@ async function submitStatus(payload: IntentionStatusUpdateRequest, successMessag
     selected.value = await marketApi.updateIntentionStatus(selected.value.intention_id, payload);
     ElMessage.success(successMessage);
     await loadList();
+    return true;
   } catch (error) {
     actionError.value = toUserMessage(error);
+    return false;
   } finally {
     actionLoading.value = false;
   }
@@ -144,8 +146,9 @@ async function handleReject() {
     ElMessage.warning("拒绝原因需为 1～500 字符");
     return;
   }
-  await submitStatus({ status: "rejected", expected_status: "pending", reason }, "已拒绝对接意向");
-  reasonText.value = "";
+  if (await submitStatus({ status: "rejected", expected_status: "pending", reason }, "已拒绝对接意向")) {
+    reasonText.value = "";
+  }
 }
 
 async function handleClose() {
@@ -154,8 +157,9 @@ async function handleClose() {
     ElMessage.warning("合作结果需为 1～2000 字符");
     return;
   }
-  await submitStatus({ status: "closed", expected_status: "accepted", result }, "已关闭对接意向并记录合作结果");
-  resultText.value = "";
+  if (await submitStatus({ status: "closed", expected_status: "accepted", result }, "已关闭对接意向并记录合作结果")) {
+    resultText.value = "";
+  }
 }
 
 async function handleReply() {

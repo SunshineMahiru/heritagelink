@@ -277,6 +277,27 @@ describe("analysis-report-view", () => {
     expect(text).toContain("分块编号：17");
     expect(text).toContain("知识引用概览");
     expect(text).toContain("1 条可核对引用");
+    expect(wrapper.find(".reference-open-btn").exists()).toBe(true);
+  });
+
+  it("hides chunk drawer button when reference only has parent doc_id", async () => {
+    vi.mocked(worksApi.getAnalysisResult).mockResolvedValue(
+      makeResult({
+        suggestions: [
+          {
+            category: "工艺",
+            priority: "medium",
+            title: "仅父文档引用",
+            detail: "引用缺少分块编号。",
+            reference: { doc_id: 101, title: "青花瓷烧制规范", source: "非遗网" },
+          },
+        ],
+      }),
+    );
+
+    const wrapper = await mountReport();
+    expect(wrapper.text()).toContain("知识条目编号：101");
+    expect(wrapper.find(".reference-open-btn").exists()).toBe(false);
   });
 
   it("renders real session token metrics from task -> session chain", async () => {
