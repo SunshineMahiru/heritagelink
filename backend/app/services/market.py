@@ -31,6 +31,12 @@ DEFAULT_HOURLY_RATE = Decimal("50.00")
 DEFAULT_MARGIN_RATE = Decimal("0.30")
 FORMULA_VERSION = "pricing-v1"
 MATCH_STATUSES = ("pending", "viewed", "interested", "negotiating", "deal", "rejected")
+MATCH_ALGORITHM_VERSION = "match-v1"
+# 买家类型与工艺大类的偏好亲和度（0~1）：用于匹配度中 0.1 权重的类型偏好分。
+BUYER_TYPE_AFFINITY: dict[str, dict[str, float]] = {
+    "ceramic": {"collector": 1.0, "brand": 0.8, "platform": 0.8, "designer": 0.6, "other": 0.4},
+    "embroidery": {"designer": 1.0, "brand": 0.9, "platform": 0.8, "collector": 0.7, "other": 0.4},
+}
 
 
 def _q2(value: Decimal) -> Decimal:
@@ -71,6 +77,16 @@ class MarketMatchRecord:
     created_at: datetime | None
     updated_at: datetime | None
     data_deadline: date
+
+
+@dataclass
+class BuyerProfileRecord:
+    buyer_id: int
+    buyer_type: str
+    company_name: str | None
+    interested_crafts: list[str]
+    budget_min: Decimal | None
+    budget_max: Decimal | None
 
 
 @dataclass
@@ -190,8 +206,13 @@ def compute_match_score(
     price_max: Decimal | None,
     budget_min: Decimal | None,
     budget_max: Decimal | None,
+    buyer_type: str | None = None,
 ) -> tuple[Decimal, str]:
-    """确定性买家匹配度：工艺匹配 0.7、预算区间有交集 +0.2、买家类型偏好 +0.1。"""
+    """确定性买家匹配度：工艺匹配 0.7、预算区间有交集 +0.2、买家类型偏好 +0.1。
+
+    三项权重之和可达 1.0：类型偏好分 = 0.1 × 买家类型在该工艺大类下的亲和度
+    （``BUYER_TYPE_AFFINITY``，未提供类型时按 0 计）。
+    """
 
     score = Decimal("0.70") if craft_type in interested_crafts else Decimal("0.20")
     reasons: list[str] = []
@@ -199,17 +220,30 @@ def compute_match_score(
         reasons.append("买家关注该工艺")
     else:
         reasons.append("买家兴趣工艺未直接覆盖")
+    has_work_price = price_min is not None or price_max is not None
+    has_buyer_budget = budget_min is not None or budget_max is not None
     budget_overlap = True
     if price_min is not None and budget_max is not None and price_min > budget_max:
         budget_overlap = False
     if price_max is not None and budget_min is not None and price_max < budget_min:
         budget_overlap = False
-    if budget_overlap and any(value is not None for value in (price_min, price_max, budget_min, budget_max)):
+    if has_work_price and has_buyer_budget and budget_overlap:
         score += Decimal("0.20")
         reasons.append("预算区间与作品价格区间有交集")
-    else:
+    elif has_work_price and has_buyer_budget:
         reasons.append("预算区间与作品价格区间未重叠")
-    return min(score, Decimal("0.9999")), "；".join(reasons)
+    else:
+        reasons.append("作品未定价或买家未设置预算，预算项不计分")
+    affinity = BUYER_TYPE_AFFINITY.get(craft_type, {}).get(buyer_type or "", 0.0)
+    if affinity > 0:
+        score += Decimal("0.10") * Decimal(str(affinity))
+        if affinity >= 0.8:
+            reasons.append("买家类型与品类偏好高度匹配")
+        else:
+            reasons.append("买家类型与品类偏好一般")
+    else:
+        reasons.append("买家类型偏好未匹配")
+    return min(score, Decimal("1")), "；".join(reasons)
 
 
 class MarketStore(Protocol):
@@ -226,6 +260,14 @@ class MarketStore(Protocol):
     async def list_matches(
         self, *, work_id: int, status: str | None, min_score: Decimal | None, page: int, page_size: int
     ) -> tuple[list[MarketMatchRecord], int]: ...
+
+    async def list_buyers(self) -> list[BuyerProfileRecord]: ...
+
+    async def upsert_matches(
+        self, *, work_id: int, entries: list[dict[str, Any]], algorithm_version: str, data_deadline: date
+    ) -> list[int]: ...
+
+    async def latest_pricing_confirmation(self, work_id: int) -> PricingConfirmationRecord | None: ...
 
     async def save_pricing(self, record: PricingSuggestionRecord) -> PricingSuggestionRecord: ...
 
@@ -313,6 +355,42 @@ class MarketService:
         }
 
     # ------------------------------------------------------------------ 匹配买家
+    async def compute_and_save_matches(self, work_id: int) -> dict[str, Any]:
+        """按全部启用买家档案计算匹配度并幂等 UPSERT 到 market_matches。
+
+        返回批次标识 ``match_set_id``（本次写入/更新的最大 match_id）；无启用买家时返回 0。
+        """
+
+        work = await self._store.get_work(work_id)
+        if work is None or work.deleted_at is not None:
+            raise ApiError(404, 40401, "资源不存在")
+        buyers = await self._store.list_buyers()
+        entries: list[dict[str, Any]] = []
+        for buyer in buyers:
+            score, reason = compute_match_score(
+                craft_type=work.craft_type,
+                interested_crafts=list(buyer.interested_crafts),
+                price_min=work.price_min,
+                price_max=work.price_max,
+                budget_min=buyer.budget_min,
+                budget_max=buyer.budget_max,
+                buyer_type=buyer.buyer_type,
+            )
+            entries.append({"buyer_id": buyer.buyer_id, "match_score": score, "match_reason": reason})
+        match_ids = await self._store.upsert_matches(
+            work_id=work.id,
+            entries=entries,
+            algorithm_version=MATCH_ALGORITHM_VERSION,
+            data_deadline=DEFAULT_DATA_DEADLINE,
+        )
+        return {
+            "work_id": work.id,
+            "match_set_id": max(match_ids) if match_ids else 0,
+            "match_ids": match_ids,
+            "generated": len(match_ids),
+            "algorithm_version": MATCH_ALGORITHM_VERSION,
+        }
+
     async def list_matches(
         self,
         principal: Any,
@@ -334,6 +412,12 @@ class MarketService:
         records, total = await self._store.list_matches(
             work_id=work_id, status=status, min_score=min_score, page=page, page_size=page_size
         )
+        if total == 0 and page == 1 and status is None and min_score is None:
+            # 首次查询时按当前买家档案生成匹配记录，避免前端买家匹配面板长期为空。
+            await self.compute_and_save_matches(work.id)
+            records, total = await self._store.list_matches(
+                work_id=work_id, status=status, min_score=min_score, page=page, page_size=page_size
+            )
         items = [
             {
                 "match_id": record.match_id,
@@ -502,6 +586,10 @@ class MarketService:
             "pricing_logic": saved.pricing_logic,
             "limitations": limitations,
             "factors": saved.factors,
+            "input_snapshot": saved.input_snapshot,
+            "cost_target": _money(cost_target),
+            "formula_version": saved.formula_version,
+            "pricing_version": saved.formula_version,
             "data_deadline": saved.data_deadline.isoformat(),
             "disclaimer": saved.disclaimer,
             "created_at": format_time(saved.created_at),

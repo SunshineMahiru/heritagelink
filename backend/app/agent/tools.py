@@ -40,7 +40,7 @@ class ToolContext:
     usage: ToolUsage | None = None
 
 
-@dataclass(frozen=True)
+@dataclass
 class ToolContract:
     name: str
     description: str
@@ -49,6 +49,7 @@ class ToolContract:
     idempotent: bool = True
     enabled: bool = True
     requires_inheritor: bool = False
+    output_schema: dict[str, Any] | None = None
 
 
 ToolHandler = Callable[[ToolContext, dict[str, Any]], Awaitable[dict[str, Any]]]
@@ -87,6 +88,20 @@ def _validate_value(field_name: str, value: Any, schema: Mapping[str, Any]) -> s
     elif expected == "object":
         if not isinstance(value, dict):
             return f"{field_name} 必须为对象"
+        properties = schema.get("properties")
+        if isinstance(properties, Mapping):
+            if schema.get("additionalProperties") is False:
+                unknown = sorted(set(value) - set(properties))
+                if unknown:
+                    return f"{field_name} 包含不允许的字段：{', '.join(unknown)}"
+            for required in schema.get("required", []):
+                if required not in value or value[required] is None:
+                    return f"{field_name}.{required} 缺少必填字段"
+            for key, item in value.items():
+                if key in properties and item is not None:
+                    nested_error = _validate_value(f"{field_name}.{key}", item, properties[key])
+                    if nested_error:
+                        return nested_error
     if "enum" in schema and value not in schema["enum"]:
         return f"{field_name} 取值不在允许范围"
     if "minimum" in schema and isinstance(value, (int, float)) and value < schema["minimum"]:
@@ -133,6 +148,17 @@ def validate_arguments(contract: ToolContract, arguments: Mapping[str, Any]) -> 
                 raise ToolError("INVALID_ARGUMENTS", error)
 
 
+def validate_output(contract: ToolContract, output: Mapping[str, Any]) -> None:
+    """按契约校验工具输出；未声明的字段不拦截，但类型/范围错误直接拒绝落库。"""
+
+    schema = contract.output_schema
+    if not schema:
+        return
+    error = _validate_value("output", dict(output), schema)
+    if error:
+        raise ToolError("TOOL_OUTPUT_INVALID", f"工具输出不符合契约：{error}", retryable=False)
+
+
 def _object_schema(properties: dict[str, Any], required: list[str] | None = None) -> dict[str, Any]:
     return {
         "type": "object",
@@ -142,11 +168,17 @@ def _object_schema(properties: dict[str, Any], required: list[str] | None = None
     }
 
 
+def _output_schema(properties: dict[str, Any], required: list[str] | None = None) -> dict[str, Any]:
+    """工具输出只校验已声明字段的类型/范围，允许附加诊断字段（不拒绝额外键）。"""
+
+    return {"type": "object", "properties": properties, "required": required or []}
+
+
 def default_contracts() -> list[ToolContract]:
     """10 个 P0/P1 工具契约（参数与返回与智能体方案设计 5.2 节保持一致）。"""
 
     work_id = {"type": "integer", "minimum": 1}
-    return [
+    contracts = [
         ToolContract(
             name="analyze_work_image",
             description="对本人已上传作品的主图执行分类、风格与 Grad-CAM 分析，返回结构化分析结果。",
@@ -287,6 +319,66 @@ def default_contracts() -> list[ToolContract]:
             requires_inheritor=True,
         ),
     ]
+    output_schemas: dict[str, dict[str, Any]] = {
+        "analyze_work_image": _output_schema(
+            {
+                "analysis_id": {"type": "integer", "minimum": 1},
+                "analysis_version": {"type": "string", "minLength": 1},
+                "craft_type": {"type": "string", "enum": ["ceramic", "embroidery"]},
+                "craft_confidence": {"type": "number", "minimum": 0, "maximum": 1},
+                "image_count": {"type": "integer", "minimum": 1},
+                "uncertain_fields": {"type": "array", "items": {"type": "string"}},
+                "degraded": {"type": "boolean"},
+                "degradation_reasons": {"type": "array", "items": {"type": "string"}},
+            },
+            ["analysis_version", "craft_type", "craft_confidence", "image_count"],
+        ),
+        "search_knowledge": _output_schema(
+            {
+                "results": {"type": "array"},
+                "items": {"type": "array"},
+                "total": {"type": "integer", "minimum": 0},
+                "degraded": {"type": "boolean"},
+                "search_mode": {"type": "string"},
+                "query_version": {"type": "string"},
+            },
+            ["results", "total", "degraded", "search_mode", "query_version"],
+        ),
+        "query_market_trend": _output_schema(
+            {
+                "trend_summary": {"type": "string"},
+                "price_range": {"type": "object"},
+                "sample_count": {"type": "integer", "minimum": 0},
+                "degraded": {"type": "boolean"},
+                "limitations": {"type": "array", "items": {"type": "string"}},
+            },
+            ["trend_summary", "price_range", "sample_count", "degraded"],
+        ),
+        "match_buyers": _output_schema(
+            {
+                "match_set_id": {"type": "integer", "minimum": 0},
+                "work_id": {"type": "integer", "minimum": 1},
+                "matches": {"type": "array"},
+                "channels": {"type": "array"},
+                "degraded": {"type": "boolean"},
+                "limitations": {"type": "array", "items": {"type": "string"}},
+            },
+            ["match_set_id", "work_id", "matches", "channels", "degraded"],
+        ),
+        "calculate_pricing": _output_schema(
+            {
+                "pricing_id": {"type": "integer", "minimum": 1},
+                "work_id": {"type": "integer", "minimum": 1},
+                "input_snapshot": {"type": "object"},
+                "suggested_price": {"type": "string"},
+                "formula_version": {"type": "string"},
+            },
+            ["pricing_id", "work_id", "input_snapshot", "suggested_price", "formula_version"],
+        ),
+    }
+    for contract in contracts:
+        contract.output_schema = output_schemas.get(contract.name)
+    return contracts
 
 
 class ToolRegistry:
@@ -355,4 +447,11 @@ class ToolRegistry:
         except TimeoutError as exc:
             raise ToolError("TOOL_TIMEOUT", f"工具执行超时：{name}", retryable=True) from exc
         duration_ms = int((loop.time() - started) * 1000)
-        return ToolResult(tool_name=name, output=dict(output or {}), duration_ms=duration_ms)
+        normalized_output = dict(output or {})
+        validate_output(contract, normalized_output)
+        return ToolResult(
+            tool_name=name,
+            output=normalized_output,
+            duration_ms=duration_ms,
+            degraded=bool(normalized_output.get("degraded", False)),
+        )
