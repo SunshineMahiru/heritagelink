@@ -55,7 +55,9 @@ class SqlAlchemyMarketStore:
             params["since"] = since
         query = text(
             "SELECT craft_type, sub_type, style_tag, price_min, price_max, channel, source_url, "
-            "collected_at, data_deadline FROM market_seed_data WHERE " + " AND ".join(where) + " ORDER BY id ASC"
+            "collected_at, data_deadline, price_basis FROM market_seed_data WHERE "
+            + " AND ".join(where)
+            + " ORDER BY id ASC"
         )
         async with self._database.session_factory() as session:
             rows = (await session.execute(query, params)).mappings().all()
