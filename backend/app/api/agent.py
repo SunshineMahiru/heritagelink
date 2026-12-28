@@ -115,6 +115,17 @@ async def get_session(
     return success_response(request, data, status_code=200)
 
 
+@router.delete("/sessions/{session_id}", status_code=200)
+async def delete_session(
+    session_id: int,
+    request: Request,
+    principal: Annotated[Principal, Depends(get_current_principal)] = ...,
+    service: Annotated[AgentService, Depends(get_agent_service)] = ...,
+) -> Response:
+    data = await service.delete_session(principal, session_id)
+    return success_response(request, data, status_code=200)
+
+
 @router.patch("/sessions/{session_id}", status_code=200)
 async def update_session_title(
     session_id: int,
