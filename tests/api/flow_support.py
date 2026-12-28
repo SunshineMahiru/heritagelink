@@ -530,6 +530,14 @@ class RecordingAgentService:
         self.calls.append(("get", principal.user.id, session_id))
         return _session_payload(session_id)
 
+    async def update_session_title(self, principal, session_id: int, title: str):
+        self.calls.append(("update_title", principal.user.id, session_id, title))
+        if session_id != 11:
+            raise ApiError(404, 40401, "资源不存在")
+        if principal.user.id != 1:
+            raise ApiError(403, 40303, "不是资源所有者或参与者")
+        return {**_session_payload(session_id), "title": title}
+
     async def send_message(self, principal, session_id: int, payload):
         if principal.user.role != "inheritor":
             raise ApiError(403, 40301, "仅认证传承人可发送会话消息")
