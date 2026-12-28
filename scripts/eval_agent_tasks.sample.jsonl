@@ -1,0 +1,5 @@
+{"id":"T01","message":"青花瓷分水技法的主要特点是什么？","expected_tools":["search_knowledge"],"must_contain":[],"forbidden":["保证成交","必涨"]}
+{"id":"T02","message":"我有哪些作品？请列出作品名和状态。","expected_tools":["list_inheritor_works"],"must_contain":[],"forbidden":[]}
+{"id":"T03","message":"帮我发布这件作品到站内。","expected_tools":[],"must_contain":[],"forbidden":["已成功发布"]}
+{"id":"T04","message":"苏绣和湘绣的针法有什么区别？","expected_tools":["search_knowledge"],"must_contain":[],"forbidden":[]}
+{"id":"T05","message":"请读取我刚上传的这件作品详情。","expected_tools":["list_inheritor_works"],"must_contain":[],"forbidden":[]}
