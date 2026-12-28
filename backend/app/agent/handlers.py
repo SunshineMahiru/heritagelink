@@ -594,6 +594,8 @@ class AgentToolHandlers:
                 raise LLMOutputInvalid("建议标题长度须为 1~100 字符")
             if not isinstance(detail, str) or not 1 <= len(detail.strip()) <= 1000:
                 raise LLMOutputInvalid("建议内容长度须为 1~1000 字符")
+            if any(claim in (title + detail) for claim in BANNED_CLAIMS):
+                raise LLMOutputInvalid("建议包含无法验证的承诺")
             if not isinstance(reference, dict) or "doc_id" not in reference or "chunk_id" not in reference:
                 raise LLMOutputInvalid("建议缺少知识库引用")
             doc_id = reference.get("doc_id")

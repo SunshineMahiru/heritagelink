@@ -1329,3 +1329,51 @@ def test_knowledge_hybrid_merges_keyword_candidate_and_reranks() -> None:
         assert doc_ids[0] == 20, "题名与正文高度匹配的关键词候选应被重排到前面"
 
     asyncio.run(scenario())
+
+
+def test_pricing_simulate_recomputes_without_persisting() -> None:
+    from app.schemas.market import PricingRequest
+    from app.services.market import MarketService
+    from tests.test_market import InMemoryMarketStore, _principal, _six_seeds
+
+    async def scenario() -> None:
+        store = InMemoryMarketStore(seeds=_six_seeds())
+        service = MarketService(store, clock=lambda: NOW)
+        payload = PricingRequest(work_id=1, material_cost="100", hours_spent=10, hourly_rate="20", complexity_score=50)
+        simulated = await service.simulate_pricing(_principal(), payload)
+        assert simulated["simulated"] is True and simulated["saved"] is False
+        assert simulated["pricing_id"] is None
+        assert simulated["suggested_price"] == "390.00"
+        assert store.pricings == {}
+        created = await service.create_pricing(_principal(), payload)
+        assert created["suggested_price"] == simulated["suggested_price"]
+        assert created["input_snapshot"] == simulated["input_snapshot"]
+        assert len(store.pricings) == 1
+
+    asyncio.run(scenario())
+
+
+def test_chat_tool_pruning_and_suggestion_banned_claims() -> None:
+    assert AgentRuntime._select_chat_tools("帮我看看我的作品状态") == ["get_work_detail", "list_inheritor_works"]
+    assert AgentRuntime._select_chat_tools("青花瓷分水技法是什么") == ["search_knowledge"]
+    assert AgentRuntime._select_chat_tools("你好") == [
+        "search_knowledge",
+        "get_work_detail",
+        "list_inheritor_works",
+    ]
+    knowledge = [{"doc_id": 12, "chunk_id": 57, "title": "青花瓷分水技法", "snippet": "片段", "source": "资料"}]
+    with pytest.raises(LLMOutputInvalid):
+        AgentToolHandlers._validate_suggestions(
+            {
+                "suggestions": [
+                    {
+                        "category": "技法",
+                        "priority": "high",
+                        "title": "保证成交的建议",
+                        "detail": "按此修改保证成交。",
+                        "reference": {"doc_id": 12, "chunk_id": 57},
+                    }
+                ]
+            },
+            knowledge,
+        )

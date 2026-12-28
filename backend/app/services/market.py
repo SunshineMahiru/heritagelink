@@ -442,7 +442,11 @@ class MarketService:
         return {"items": items, "total": total, "page": page, "page_size": page_size, "total_pages": total_pages}
 
     # ------------------------------------------------------------------ 定价
-    async def create_pricing(self, principal: Any, payload: PricingRequest) -> dict[str, Any]:
+    async def _compute_pricing(
+        self, principal: Any, payload: PricingRequest
+    ) -> tuple[PricingSuggestionRecord, Decimal, list[str]]:
+        """按 pricing-v1 公式计算定价建议草稿（不落库），供正式定价与情景模拟复用。"""
+
         require_inheritor(principal)
         work = await self._store.get_work(payload.work_id)
         if work is None or work.deleted_at is not None:
@@ -570,9 +574,14 @@ class MarketService:
             disclaimer=DISCLAIMER,
             created_at=now,
         )
-        saved = await self._store.save_pricing(draft)
+        return draft, cost_target, limitations
+
+    @staticmethod
+    def _serialize_pricing(
+        saved: PricingSuggestionRecord, cost_target: Decimal, limitations: list[str], *, pricing_id: int | None
+    ) -> dict[str, Any]:
         return {
-            "pricing_id": saved.id,
+            "pricing_id": pricing_id,
             "work_id": saved.work_id,
             "currency": "CNY",
             "amount_unit": "yuan",
@@ -594,6 +603,19 @@ class MarketService:
             "disclaimer": saved.disclaimer,
             "created_at": format_time(saved.created_at),
         }
+
+    async def create_pricing(self, principal: Any, payload: PricingRequest) -> dict[str, Any]:
+        draft, cost_target, limitations = await self._compute_pricing(principal, payload)
+        saved = await self._store.save_pricing(draft)
+        return self._serialize_pricing(saved, cost_target, limitations, pricing_id=saved.id)
+
+    async def simulate_pricing(self, principal: Any, payload: PricingRequest) -> dict[str, Any]:
+        """情景模拟：按相同公式实时重算，不写入 pricing_suggestions，不产生副作用。"""
+
+        draft, cost_target, limitations = await self._compute_pricing(principal, payload)
+        result = self._serialize_pricing(draft, cost_target, limitations, pricing_id=None)
+        result.update({"simulated": True, "saved": False})
+        return result
 
     async def confirm_pricing(self, principal: Any, pricing_id: int, payload: ConfirmPricingRequest) -> dict[str, Any]:
         require_inheritor(principal)

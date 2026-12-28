@@ -35,6 +35,31 @@ from app.services.publish import content_hash
 from app.services.ws_events import WsEventPublisher, iso_time, sanitize_summary
 
 ALL_VERSIONS = ["ecommerce", "social", "exhibition"]
+CHAT_HISTORY_LIMIT = 24
+CHAT_HISTORY_CHAR_BUDGET = 6000
+CHAT_OBSERVATION_CHAR_LIMIT = 1800
+CHAT_STEP_MAX_TOKENS = 600
+CHAT_FINAL_MAX_TOKENS = 700
+CHAT_WORK_KEYWORDS = ("作品", "我的", "分析", "文案", "发布", "草稿", "定价", "匹配", "收藏", "状态", "价格")
+CHAT_KNOWLEDGE_KEYWORDS = (
+    "技法",
+    "工艺",
+    "历史",
+    "文化",
+    "材料",
+    "政策",
+    "非遗",
+    "陶瓷",
+    "刺绣",
+    "青花",
+    "粉彩",
+    "苏绣",
+    "湘绣",
+    "区别",
+    "特点",
+    "介绍",
+    "知识",
+)
 
 
 def _phase_error_code(code: str) -> int:
@@ -1255,6 +1280,19 @@ class AgentRuntime:
 
     # ------------------------------------------------------------------ 通用对话
     @staticmethod
+    def _select_chat_tools(message: str) -> list[str]:
+        """按问题意图裁剪工具清单，减少无关工具 schema 与错误调用带来的 token 开销。"""
+
+        text = str(message or "")
+        wants_work = any(keyword in text for keyword in CHAT_WORK_KEYWORDS)
+        wants_knowledge = any(keyword in text for keyword in CHAT_KNOWLEDGE_KEYWORDS)
+        if wants_work and not wants_knowledge:
+            return ["get_work_detail", "list_inheritor_works"]
+        if wants_knowledge and not wants_work:
+            return ["search_knowledge"]
+        return ["search_knowledge", "get_work_detail", "list_inheritor_works"]
+
+    @staticmethod
     def _collect_knowledge_refs(output: dict[str, Any], observed: set[str]) -> None:
         for field in ("results", "items"):
             rows = output.get(field)
@@ -1291,27 +1329,26 @@ class AgentRuntime:
 
         recent_getter = getattr(self._store, "list_recent_messages", None)
         if callable(recent_getter):
-            rows = list(await recent_getter(session_id=session.id, limit=60))
+            rows = list(await recent_getter(session_id=session.id, limit=CHAT_HISTORY_LIMIT))
         else:
+            page_size = CHAT_HISTORY_LIMIT
             first, total = await self._store.list_messages(
-                session_id=session.id, after_sequence=0, page=1, page_size=50
+                session_id=session.id, after_sequence=0, page=1, page_size=page_size
             )
             rows = list(first)
-            if total > 50:
-                page_size = 50
+            if total > page_size:
                 last_page = (total + page_size - 1) // page_size
                 tail, _ = await self._store.list_messages(
                     session_id=session.id, after_sequence=0, page=last_page, page_size=page_size
                 )
                 rows = list(tail)
-        budget = 12000  # 约 6000 tokens 的中文上下文预算
         picked: list[tuple[str, str]] = []
         used = 0
-        for item in reversed(rows[-60:]):
+        for item in reversed(rows[-CHAT_HISTORY_LIMIT:]):
             content = str(item.content or "")
             if not content:
                 continue
-            if picked and used + len(content) > budget:
+            if picked and used + len(content) > CHAT_HISTORY_CHAR_BUDGET:
                 break
             picked.append((item.sender, content))
             used += len(content)
@@ -1335,7 +1372,7 @@ class AgentRuntime:
             messages.append({"role": role, "content": content})
         if message and (not messages or messages[-1].get("role") != "user" or messages[-1].get("content") != message):
             messages.append({"role": "user", "content": message})
-        allowed_tools = ["search_knowledge", "get_work_detail", "list_inheritor_works"]
+        allowed_tools = self._select_chat_tools(message)
         tool_specs = [
             {
                 "type": "function",
@@ -1365,7 +1402,7 @@ class AgentRuntime:
                     tools=tool_specs,
                     tool_choice="auto",
                     temperature=0.2,
-                    max_tokens=1000,
+                    max_tokens=CHAT_STEP_MAX_TOKENS,
                 )
                 state["token_usage"] = int(state["token_usage"]) + handlers._usage_tokens(result)
                 if not result.tool_calls:
@@ -1405,7 +1442,13 @@ class AgentRuntime:
                         content_text = json.dumps(sanitize_summary(output), ensure_ascii=False)
                     except ToolError as exc:
                         content_text = json.dumps({"error": exc.code, "message": exc.message}, ensure_ascii=False)
-                    messages.append({"role": "tool", "tool_call_id": call_id, "content": content_text[:4000]})
+                    messages.append(
+                        {
+                            "role": "tool",
+                            "tool_call_id": call_id,
+                            "content": content_text[:CHAT_OBSERVATION_CHAR_LIMIT],
+                        }
+                    )
                 if tool_calls_used >= 4:
                     break
             if not assistant_text:
@@ -1416,7 +1459,7 @@ class AgentRuntime:
                         session_id=session.id,
                         user_id=session.user_id,
                         temperature=0.2,
-                        max_tokens=800,
+                        max_tokens=CHAT_FINAL_MAX_TOKENS,
                     )
                     state["token_usage"] = int(state["token_usage"]) + handlers._usage_tokens(final)
                     assistant_text = (final.content or "").strip() or "已达到对话步骤上限，请缩小问题范围。"
