@@ -42,12 +42,12 @@
 
 | 项 | 值 |
 | --- | --- |
-| 市场种子总量 | **261** 条（v2 130 + batch3 **131**） |
-| 子类分布 | {'blue_and_white': 60, 'famille_rose': 71, 'su_xiu': 125, 'xiang_xiu': 5} |
-| 真实成交子类分布 | {'blue_and_white': 25, 'famille_rose': 28, 'su_xiu': 23, 'xiang_xiu': 1} |
-| 价格语义 | {'estimate': 3, 'transaction': 77, 'unsold_starting_bid': 181} |
+| 市场种子总量 | **316** 条（v2 130 + batch3 131 + batch4 **55**；版本 market-seed-v4-2026-12-28） |
+| 子类分布 | {'blue_and_white': 82, 'famille_rose': 91, 'su_xiu': 125, 'xiang_xiu': 18} |
+| 真实成交子类分布 | {'blue_and_white': 45, 'famille_rose': 44, 'su_xiu': 23, 'xiang_xiu': 8} |
+| 价格语义 | {'estimate': 3, 'transaction': 120, 'unsold_starting_bid': 193} |
 | 目标检查 | {'total_ge_240': True, 'blue_and_white_ge_50': True, 'famille_rose_ge_50': True, 'su_xiu_ge_50': True, 'xiang_xiu_ge_50': False, 'all_transactions_ge_20': False, 'all_styles_ge_5': False} |
-| 缺口 | 湘绣总数缺 45、成交缺 19；风格 <5：['modern_minimalist', 'antique_replica'] |
+| 缺口 | 湘绣总数缺 32、成交缺 12；风格 <5：['modern_minimalist'] |
 | 买家档案种子 | **30** 个（{'brand': 6, 'collector': 6, 'designer': 6, 'other': 6, 'platform': 6}；预算与兴趣覆盖见 JSON），生产入库待执行 |
 
 ## 5. 评测与性能证据
@@ -62,7 +62,7 @@
 ## 6. 未达标与待闭环（如实声明）
 
 1. P2-08 子类一致率 62.5%/75.0% 与风格 78.9% 未达 90%（整体），共签待 C，教师口径待队长上报；不改分数。
-2. 湘绣市场种子仅 5 条（成交 1），距 ≥50 条/成交 ≥20 缺口 45/19；antique_replica、modern_minimalist 风格 0 条；真实补采未完成，不伪造。
+2. 湘绣市场种子 18 条（成交 8），距 ≥50 条/成交 ≥20 仍缺 32/12；antique_replica 已由 batch4 补至 42 条，modern_minimalist 仍 0 条；孔网艺拍「湘绣」检索仅 31 条且可确定价格口径 13 条，未伪造凑数。
 3. 知识库 81 篇数据与切片已离线就绪（50 篇新增/250 块），但生产入库与扩库后检索回归待队长/A 执行；旧 31 篇中 17 篇 sub_type 仍为 null。
 4. 买家档案 30 个种子与初始化脚本已就绪，生产库执行待队长/A 迁移窗口；生产 `market_matches` 非空复核待 A-BE-01 部署。
 5. v3 数据重训/子类指标（Top-1 ≥85%、刺绣 ≥75%、湘绣召回 ≥70%、ECE ≤0.08）待成员A执行；v4 0.8148 仍仅作 v2 口径历史结果。

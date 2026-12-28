@@ -117,3 +117,11 @@ JSONL 每行一个对象，两批字段与顺序完全一致，导入时合并�
   - 青花 +35 → 60（成交 25）、粉彩 +46 → 71（成交 28）、苏绣 +50 → 125（成交 23）、湘绣 +0 → 5（成交 1）。
 - 达标情况（manifest `checks`）：总量 261 **≥240 达标**；青花/粉彩/苏绣各 ≥50 且成交各 ≥20 **达标**；**湘绣 5 条（缺 45、成交缺 19）未达标**；10 风格中 8 个 ≥5（`functional_ware` 34、`double_sided` 7、`artistic_innovation` 12、`realistic_delicate` 5、`freehand_abstract` 9、`traditional_pattern` 85、`traditional_theme` 88、`modern_theme` 21），**`antique_replica` 与 `modern_minimalist` 真实拍品 0 条未达标**——均如实写入 manifest `gaps`，未伪造凑数。
 - 买家档案扩充种子：`buyer_profiles_expansion_2026-12-28.jsonl`（30 个：brand/platform/collector/designer/other 各 6；兴趣覆盖陶瓷 10/刺绣 10/两者 10；预算 300～50,000 元）；初始化脚本 `data/scripts/seed_buyer_profiles_expansion.py`（`--dry-run` 可离线校验；正式执行需 `DATABASE_URL + TEST_DATA_PASSWORD`，幂等且不改既有账号密码），**生产入库待队长/A 执行**。
+
+## 9. v4 补充版（316 条，2026-12-28 晚，孔网艺拍真实补采）
+
+- 文件：`market_seed_data_v4_2026-12-28.jsonl` / `market_seed_data_v4_2026-12-28_sources.csv` / `market_seed_v4_manifest_2026-12-28.json`；v3 冻结保留不再改。
+- 来源：在 v3 261 条基础上新增 **batch4 55 条**（`collect_market_seed_batch4_kongpm_2026-12-28.py`，孔网艺拍公开拍品检索接口 `frame?keyword=` + `item/search/list/yp_search`）：
+  - 湘绣：关键词「湘绣」命中 31 条，只收录可确定价格口径的 **13 条**（成交 7：分别为落槌价或起拍价-落槌价；流拍 6：仅起拍价 `起拍价=结拍价（流拍）`）；**排除**线下拍结果未公开 10 条、画稿/织锦 5 条（非绣品）、已收录 1 条、无价格 2 条。湘绣累计 **18 条（成交 8）**。
+  - 青花 +22 → 82、粉彩 +20 → 91：检索「仿古/仿乾隆/仿康熙/仿明/仿雍正 + 青花/粉彩」89 条候选，剔除无仿古线索 11 条、口径不明 20 条、非瓷（安徽泾县四尺宣纸等）16 条，新增 **`antique_replica` 42 条**。
+- 达标情况（manifest `checks`）：总量 **316 ≥240**；青花 82 / 粉彩 91 / 苏绣 125 各 ≥50 且成交 45/44/23 ≥20 达标；**湘绣 18 条（成交 8）仍缺 32/12 未达标**；10 风格中 9 个 ≥5（`antique_replica` 42、`functional_ware` 34、`artistic_innovation` 12、`realistic_delicate` 9、`freehand_abstract` 10、`double_sided` 7、`traditional_pattern` 85、`traditional_theme` 96、`modern_theme` 21），**`modern_minimalist` 仍 0 条未达标**——均如实写入 manifest `gaps`，未伪造凑数。
