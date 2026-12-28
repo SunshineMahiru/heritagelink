@@ -1,0 +1,12 @@
+{
+  "scope": "full raw image package for v2/v3 reconstruction (1565 files); NOT committed to Git",
+  "raw_files": 1565,
+  "raw_bytes": 297362783,
+  "zip_name": "raw_images_2026-12-25.zip",
+  "zip_bytes": 297648139,
+  "zip_sha256": "2d8e42d2f5a19a990744636fa6057017210492ed5ca0c09e0da3b98c617790dd",
+  "images_sha256_file": "images_sha256.csv",
+  "images_sha256_rows": 1565,
+  "upload_status": "not_uploaded",
+  "note": "本地备份位于 backup/2026-12-25/；未上传云存储/网盘/公开 Release。待队长提供团队私有网盘或私有 Release 渠道后上传，并做异机下载+哈希复现（B-DT-06 未闭环）。"
+}
