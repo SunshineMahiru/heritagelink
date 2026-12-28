@@ -1,0 +1,79 @@
+{
+  "version": "market-seed-v3-2026-12-28",
+  "total": 261,
+  "added_in_batch3": 131,
+  "by_sub_type": {
+    "blue_and_white": 60,
+    "famille_rose": 71,
+    "su_xiu": 125,
+    "xiang_xiu": 5
+  },
+  "by_sub_type_transaction": {
+    "blue_and_white": 25,
+    "famille_rose": 28,
+    "su_xiu": 23,
+    "xiang_xiu": 1
+  },
+  "by_price_basis": {
+    "estimate": 3,
+    "transaction": 77,
+    "unsold_starting_bid": 181
+  },
+  "by_sale_status": {
+    "sold": 77,
+    "unknown": 3,
+    "unsold": 181
+  },
+  "by_style_tag": {
+    "artistic_innovation": 12,
+    "double_sided": 7,
+    "freehand_abstract": 9,
+    "functional_ware": 34,
+    "modern_theme": 21,
+    "realistic_delicate": 5,
+    "traditional_pattern": 85,
+    "traditional_theme": 88
+  },
+  "style_matrix": {
+    "ceramic": {
+      "traditional_pattern": 85,
+      "modern_minimalist": 0,
+      "antique_replica": 0,
+      "artistic_innovation": 12,
+      "functional_ware": 34
+    },
+    "embroidery": {
+      "traditional_theme": 88,
+      "realistic_delicate": 5,
+      "freehand_abstract": 9,
+      "double_sided": 7,
+      "modern_theme": 21
+    }
+  },
+  "by_source_granularity": {
+    "lot_page": 212,
+    "special_list_page": 49
+  },
+  "checks": {
+    "total_ge_240": true,
+    "blue_and_white_ge_50": true,
+    "famille_rose_ge_50": true,
+    "su_xiu_ge_50": true,
+    "xiang_xiu_ge_50": false,
+    "all_transactions_ge_20": false,
+    "all_styles_ge_5": false
+  },
+  "gaps": {
+    "xiang_xiu_total_missing": 45,
+    "xiang_xiu_transaction_missing": 19,
+    "styles_below_5": [
+      "modern_minimalist",
+      "antique_replica"
+    ],
+    "note": "湘绣仅既有 5 条（含 1 条成交、3 条估价、1 条流拍）；雅昌 12 个可访问专场中无新增湘绣拍品；antique_replica / modern_minimalist 两类在真实拍品名称中无足够样本（0 条）——未伪造凑数，需后续真实补采。"
+  },
+  "files": {
+    "market_seed_data_v3_2026-12-28.jsonl": "f074e70fd45e49731be4ad5ed5e84c45ac54eec342a543237927f6e3c6763e6d",
+    "market_seed_data_v3_2026-12-28_sources.csv": "fc6f80152a3b6ec69d39750ec8d37e9114ca695f36082156633afd8cc56e4382"
+  }
+}

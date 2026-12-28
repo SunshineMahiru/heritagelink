@@ -109,3 +109,11 @@ JSONL 每行一个对象，两批字段与顺序完全一致，导入时合并�
 
 - 总量仍 130 条（目标 ≥240）；子类失衡：湘绣仅 5 条（目标 ≥50，成交 1/20）、苏绣成交 13（目标 ≥20）、10 个风格编码仅覆盖 6 个（缺 青花/粉彩的 `modern_minimalist`/`antique_replica`/`functional_ware`，刺绣 `double_sided`）。
 - 以上须 B 本人在遵守 `data_deadline <= collected_at` 与来源可核验前提下真实补采；本版仅完成语义字段与来源粒度整改，不将“已完成语义补全”表述为“扩充达标”。
+
+## 8. v3 扩量版（261 条，2026-12-28，90+ P0-5）
+
+- 文件：`market_seed_data_v3_2026-12-28.jsonl` / `market_seed_data_v3_2026-12-28_sources.csv` / `market_seed_v3_manifest_2026-12-28.json`
+- 来源：在 v2 130 条基础上新增 **batch3 131 条**（`market_seed_data_batch3_2026-12-28.jsonl`，由 `collect_market_seed_batch3_2026-12-28.py` 从雅昌得藏 12 个公开专场接口补采，全部为旧种子未收录拍品，info_date 取专场拍卖日期且 ≤2026-12-14）：
+  - 青花 +35 → 60（成交 25）、粉彩 +46 → 71（成交 28）、苏绣 +50 → 125（成交 23）、湘绣 +0 → 5（成交 1）。
+- 达标情况（manifest `checks`）：总量 261 **≥240 达标**；青花/粉彩/苏绣各 ≥50 且成交各 ≥20 **达标**；**湘绣 5 条（缺 45、成交缺 19）未达标**；10 风格中 8 个 ≥5（`functional_ware` 34、`double_sided` 7、`artistic_innovation` 12、`realistic_delicate` 5、`freehand_abstract` 9、`traditional_pattern` 85、`traditional_theme` 88、`modern_theme` 21），**`antique_replica` 与 `modern_minimalist` 真实拍品 0 条未达标**——均如实写入 manifest `gaps`，未伪造凑数。
+- 买家档案扩充种子：`buyer_profiles_expansion_2026-12-28.jsonl`（30 个：brand/platform/collector/designer/other 各 6；兴趣覆盖陶瓷 10/刺绣 10/两者 10；预算 300～50,000 元）；初始化脚本 `data/scripts/seed_buyer_profiles_expansion.py`（`--dry-run` 可离线校验；正式执行需 `DATABASE_URL + TEST_DATA_PASSWORD`，幂等且不改既有账号密码），**生产入库待队长/A 执行**。
