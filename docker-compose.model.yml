@@ -29,8 +29,9 @@ services:
 
   model-inference:
     environment:
-      INFERENCE_ALLOWED_HOSTS: ${INFERENCE_ALLOWED_HOSTS:-minio}
+      INFERENCE_ALLOWED_HOSTS: ${INFERENCE_ALLOWED_HOSTS:-minio,backend,8.166.120.59}
       INFERENCE_API_TOKEN: ${INFERENCE_API_TOKEN:-}
+      INFERENCE_CA_BUNDLE: ${INFERENCE_CA_BUNDLE:-}
 
   model-embedding:
     environment:

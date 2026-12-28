@@ -379,9 +379,13 @@ services:
       MKL_NUM_THREADS: ${MKL_NUM_THREADS:-1}
       INFERENCE_TIMEOUT_SECONDS: ${INFERENCE_TIMEOUT_SECONDS:-25}
       INFERENCE_API_TOKEN: ${INFERENCE_API_TOKEN:-}
-      INFERENCE_ALLOWED_HOSTS: ${INFERENCE_ALLOWED_HOSTS:-minio}
+      # 生产通过 HTTPS 公网域名/内网服务拉图：默认放行 minio/backend 与生产 ECS 地址，
+      # 自签证书场景通过 INFERENCE_CA_BUNDLE 指定挂载的 CA 证书（目录挂载避免单文件 inode 失效）。
+      INFERENCE_ALLOWED_HOSTS: ${INFERENCE_ALLOWED_HOSTS:-minio,backend,8.166.120.59}
+      INFERENCE_CA_BUNDLE: ${INFERENCE_CA_BUNDLE:-}
     volumes:
       - ${INFERENCE_WEIGHTS_HOST_DIR:-./model/artifacts/weights}:/models:ro
+      - ${INFERENCE_CA_HOST_DIR:-./deploy/secrets/tls}:/certs:ro
     expose:
       - "8100"
     depends_on:

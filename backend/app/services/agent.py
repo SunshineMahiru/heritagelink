@@ -7,6 +7,7 @@
 from __future__ import annotations
 
 import asyncio
+import contextlib
 import json
 import re
 from collections.abc import Awaitable, Callable
@@ -282,6 +283,16 @@ class AgentStore(Protocol):
         self, session_id: int, changes: dict[str, Any], *, now: datetime
     ) -> AgentSessionRecord: ...
 
+    async def cas_update_session(
+        self,
+        session_id: int,
+        *,
+        expected_status: str,
+        expected_phase: str,
+        changes: dict[str, Any],
+        now: datetime,
+    ) -> AgentSessionRecord | None: ...
+
     async def update_session_title(self, session_id: int, title: str, *, now: datetime) -> AgentSessionRecord: ...
 
     async def save_checkpoint(self, session_id: int, state: dict[str, Any]) -> None: ...
@@ -427,6 +438,7 @@ class AgentService:
         clock: Callable[[], datetime] | None = None,
         background: bool = True,
         quota: Any | None = None,
+        task_store: Any | None = None,
     ) -> None:
         self._store = store
         self._executor = executor
@@ -434,19 +446,63 @@ class AgentService:
         self._clock = clock or (lambda: datetime.now(UTC))
         self._background = background
         self._quota = quota
+        self._task_store = task_store
         self._tasks: set[asyncio.Task[Any]] = set()
+        self._session_tasks: dict[int, asyncio.Task[Any]] = {}
 
-    # ------------------------------------------------------------------ 任务调度
+    # ------------------------------------------------------------------ 任务调度与配额
+    def _schedule_for(self, session_id: int, coro: Awaitable[None]) -> None:
+        self._scheduling_session = session_id
+        try:
+            self._schedule(coro)
+        finally:
+            self._scheduling_session = None
+
     def _schedule(self, coro: Awaitable[None]) -> None:
+        session_id = getattr(self, "_scheduling_session", None)
         if self._background:
             task = asyncio.get_running_loop().create_task(coro)
             self._tasks.add(task)
-            task.add_done_callback(self._tasks.discard)
+            if session_id is not None:
+                self._session_tasks[session_id] = task
+
+            def _cleanup(done: asyncio.Task[Any], sid: int | None = session_id) -> None:
+                self._tasks.discard(done)
+                if sid is not None and self._session_tasks.get(sid) is done:
+                    self._session_tasks.pop(sid, None)
+
+            task.add_done_callback(_cleanup)
         else:
             try:
                 asyncio.get_running_loop().create_task(coro)
             except RuntimeError:
                 asyncio.run(coro)
+
+    async def _reserve_quota(self, user_id: int) -> Any:
+        if self._quota is None:
+            return None
+        reserve = getattr(self._quota, "reserve", None)
+        if callable(reserve):
+            return await reserve(user_id)
+        await self._quota.check(user_id)
+        return ("legacy", user_id)
+
+    async def _commit_quota(self, token: Any) -> None:
+        if token is None or self._quota is None:
+            return
+        if isinstance(token, tuple) and token and token[0] == "legacy":
+            await self._quota.record(token[1])
+            return
+        commit = getattr(self._quota, "commit", None)
+        if callable(commit):
+            await commit(token)
+
+    async def _release_quota(self, token: Any) -> None:
+        if token is None or self._quota is None or (isinstance(token, tuple) and token and token[0] == "legacy"):
+            return
+        release = getattr(self._quota, "release", None)
+        if callable(release):
+            await release(token)
 
     async def drain(self) -> None:
         """等待所有后台会话任务结束（测试与优雅关闭使用）。"""
@@ -454,6 +510,39 @@ class AgentService:
         while self._tasks:
             tasks = list(self._tasks)
             await asyncio.gather(*tasks, return_exceptions=True)
+
+    async def _rollback_analysis_work(self, session_id: int) -> None:
+        try:
+            session = await self._store.get_session(session_id)
+            if session is None or session.session_type != "analysis" or session.work_id is None:
+                return
+            target = str((session.context or {}).get("previous_work_status") or "draft")
+            if target not in {"draft", "analyzed"}:
+                target = "draft"
+            work = await self._store.get_work(session.work_id)
+            if work is not None and work.status == "analyzing":
+                await self._store.transition_work_status(
+                    work_id=session.work_id, expected_status="analyzing", new_status=target
+                )
+        except Exception:  # noqa: BLE001 - 回滚失败不覆盖原始异常
+            return
+
+    async def _finalize_waiting_task(
+        self, session_id: int, *, succeeded: bool, error_code: str | None = None, error_message: str | None = None
+    ) -> None:
+        if self._task_store is None:
+            return
+        try:
+            session = await self._store.get_session(session_id)
+            task_id = ((session.context if session else None) or {}).get("task_id")
+            finalize = getattr(self._task_store, "finalize_resumed_task", None)
+            if not isinstance(task_id, int) or not callable(finalize):
+                return
+            await finalize(
+                task_id, self._clock(), succeeded=succeeded, error_code=error_code, error_message=error_message
+            )
+        except Exception:  # noqa: BLE001 - 任务收尾失败不覆盖原始异常
+            return
 
     # ------------------------------------------------------------------ 权限与校验
     async def _require_certified(self, principal: Any) -> tuple[int, bool]:
@@ -489,9 +578,12 @@ class AgentService:
     async def create_session(self, principal: Any, payload: AgentSessionCreateRequest) -> dict[str, Any]:
         now = self._clock()
         session_type = payload.session_type
+        if session_type == "analysis":
+            # 分析会话必须经 /works/{id}/analysis 正规入口（建任务+置 analyzing+并发配额）。
+            raise ApiError(400, 40001, "analysis 会话请通过 /works/{id}/analysis 提交分析任务")
         work: WorkRecord | None = None
         context_init: dict[str, Any] = {"role": principal.user.role}
-        if session_type in {"analysis", "market_match", "copywriting"}:
+        if session_type in {"market_match", "copywriting"}:
             _, certified = await self._require_certified(principal)
             context_init["is_certified"] = certified
             assert payload.work_id is not None
@@ -512,35 +604,37 @@ class AgentService:
                 raise ApiError(404, 40401, "资源不存在")
             require_owner(principal, work.inheritor_user_id)
 
-        if self._quota is not None:
-            await self._quota.check(principal.user.id)
-        from app.agent.prompt_registry import get_prompt
+        quota_token = await self._reserve_quota(principal.user.id)
+        try:
+            from app.agent.prompt_registry import get_prompt
 
-        prompt_version = get_prompt(session_type).prompt_version
-        if session_type == "chat" and payload.message:
-            context_init["session_title"] = _derive_chat_title(payload.message)
-        session = await self._store.create_session(
-            user_id=principal.user.id,
-            work_id=work.id if work else None,
-            session_type=session_type,
-            status="active",
-            phase="queued",
-            context=context_init,
-            current_step="排队中",
-            prompt_version=prompt_version,
-            now=now,
-        )
-        if payload.message is not None:
-            await self._store.add_message(
-                session_id=session.id, sender="user", content=payload.message, content_type="text", now=now
+            prompt_version = get_prompt(session_type).prompt_version
+            if session_type == "chat" and payload.message:
+                context_init["session_title"] = _derive_chat_title(payload.message)
+            session = await self._store.create_session(
+                user_id=principal.user.id,
+                work_id=work.id if work else None,
+                session_type=session_type,
+                status="active",
+                phase="queued",
+                context=context_init,
+                current_step="排队中",
+                prompt_version=prompt_version,
+                now=now,
             )
-            session = await self._store.update_session(
-                session.id, {"last_message_preview": payload.message[:100]}, now=now
-            )
-        await self._publish_progress(session, status="active", phase="queued", current_step="排队中", progress=0.0)
-        if self._quota is not None:
-            await self._quota.record(principal.user.id)
-        self._schedule(self._run_safe(session.id, {"message": payload.message}))
+            if payload.message is not None:
+                await self._store.add_message(
+                    session_id=session.id, sender="user", content=payload.message, content_type="text", now=now
+                )
+                session = await self._store.update_session(
+                    session.id, {"last_message_preview": payload.message[:100]}, now=now
+                )
+            await self._publish_progress(session, status="active", phase="queued", current_step="排队中", progress=0.0)
+            await self._commit_quota(quota_token)
+        except Exception:
+            await self._release_quota(quota_token)
+            raise
+        self._schedule_for(session.id, self._run_safe(session.id, {"message": payload.message}))
         return serialize_session(session)
 
     async def start_copywriting_session(
@@ -555,33 +649,37 @@ class AgentService:
         require_owner(principal, work.inheritor_user_id)
         if work.status != "matched":
             raise ApiError(409, 40903, "作品当前状态不允许生成文案")
-        if self._quota is not None:
-            await self._quota.check(principal.user.id)
-        from app.agent.prompt_registry import get_prompt
+        quota_token = await self._reserve_quota(principal.user.id)
+        try:
+            from app.agent.prompt_registry import get_prompt
 
-        now = self._clock()
-        session = await self._store.create_session(
-            user_id=principal.user.id,
-            work_id=work.id,
-            session_type="copywriting",
-            status="active",
-            phase="copywriting",
-            context={
-                "role": "inheritor",
-                "is_certified": True,
-                "requested_versions": list(versions),
-                "instructions": instructions,
-            },
-            current_step="准备生成文案",
-            prompt_version=get_prompt("copywriting").prompt_version,
-            now=now,
+            now = self._clock()
+            session = await self._store.create_session(
+                user_id=principal.user.id,
+                work_id=work.id,
+                session_type="copywriting",
+                status="active",
+                phase="copywriting",
+                context={
+                    "role": "inheritor",
+                    "is_certified": True,
+                    "requested_versions": list(versions),
+                    "instructions": instructions,
+                },
+                current_step="准备生成文案",
+                prompt_version=get_prompt("copywriting").prompt_version,
+                now=now,
+            )
+            await self._publish_progress(
+                session, status="active", phase="copywriting", current_step="准备生成文案", progress=0.05
+            )
+            await self._commit_quota(quota_token)
+        except Exception:
+            await self._release_quota(quota_token)
+            raise
+        self._schedule_for(
+            session.id, self._run_safe(session.id, {"versions": list(versions), "instructions": instructions})
         )
-        await self._publish_progress(
-            session, status="active", phase="copywriting", current_step="准备生成文案", progress=0.05
-        )
-        if self._quota is not None:
-            await self._quota.record(principal.user.id)
-        self._schedule(self._run_safe(session.id, {"versions": list(versions), "instructions": instructions}))
         return serialize_session(session)
 
     async def _run_safe(self, session_id: int, input_data: dict[str, Any] | None) -> None:
@@ -596,6 +694,10 @@ class AgentService:
                     {"status": "failed", "phase": "failed", "current_step": "执行失败", "total_latency": 0.0},
                     now=now,
                 )
+            await self._rollback_analysis_work(session_id)
+            await self._finalize_waiting_task(
+                session_id, succeeded=False, error_code=type(exc).__name__, error_message=str(exc)[:500]
+            )
             raise exc
 
     async def _publish_progress(
@@ -705,27 +807,39 @@ class AgentService:
             raise ApiError(409, 40903, "仅 active 会话可发送消息")
         if payload.expected_phase is not None and payload.expected_phase != session.phase:
             raise ApiError(409, 40903, "会话阶段已变化，请刷新后重试")
-        if self._quota is not None:
-            await self._quota.check(principal.user.id)
+
+        # 所有阶段/参数校验必须在写入消息之前完成，失败请求不得在聊天历史留下脏消息。
+        parsed_pricing: dict[str, Any] | None = None
+        parsed_craft: dict[str, Any] | None = None
+        followup_kind: str | None = None
+        if session.session_type == "chat":
+            followup_kind = "chat"
+        elif session.phase == "waiting_pricing_inputs":
+            parsed_pricing = parse_pricing_inputs(payload.message)
+            followup_kind = "pricing_inputs"
+        elif session.phase == "waiting_craft_confirmation":
+            parsed_craft = parse_craft_confirmation(payload.message)
+            followup_kind = "craft_confirmation"
+        else:
+            raise ApiError(409, 40903, "当前会话阶段不支持发送自由消息")
+
         now = self._clock()
         message = await self._store.add_message(
             session_id=session.id, sender="user", content=payload.message, content_type="text", now=now
         )
         updates: dict[str, Any] = {"last_message_preview": payload.message[:100]}
         context = dict(session.context or {})
-        if session.session_type == "chat":
+        if followup_kind == "chat":
             updates.update({"phase": "generating", "current_step": "生成回复"})
             if session.status == "completed":
                 # 重新激活会话；消息历史保留在同一 session_id 下，供下一次模型调用读取上下文。
                 updates.update({"status": "active", "progress": 0.0})
             updated = await self._store.update_session(session.id, updates, now=now)
-            if self._quota is not None:
-                await self._quota.record(principal.user.id)
-            self._schedule(self._run_safe(session.id, {"message": payload.message}))
+            self._schedule_for(session.id, self._run_safe(session.id, {"message": payload.message}))
             return {"message": serialize_message(message), "session": serialize_session(updated)}
-        if session.phase == "waiting_pricing_inputs":
-            inputs = parse_pricing_inputs(payload.message)
-            context["pricing_inputs"] = inputs
+        if followup_kind == "pricing_inputs":
+            assert parsed_pricing is not None
+            context["pricing_inputs"] = parsed_pricing
             updates.update(
                 {
                     "context": context,
@@ -735,28 +849,24 @@ class AgentService:
                 }
             )
             updated = await self._store.update_session(session.id, updates, now=now)
-            if self._quota is not None:
-                await self._quota.record(principal.user.id)
-            self._schedule(self._resume_safe(session.id, {"action": "submit_pricing_inputs", "pricing_inputs": inputs}))
-            return {"message": serialize_message(message), "session": serialize_session(updated)}
-        if session.phase == "waiting_craft_confirmation":
-            craft = parse_craft_confirmation(payload.message)
-            context["confirmed_craft"] = craft
-            updates.update(
-                {
-                    "context": context,
-                    "phase": "searching",
-                    "current_step": "检索知识库",
-                    "progress": 0.55,
-                }
+            self._schedule_for(
+                session.id,
+                self._resume_safe(session.id, {"action": "submit_pricing_inputs", "pricing_inputs": parsed_pricing}),
             )
-            updated = await self._store.update_session(session.id, updates, now=now)
-            if self._quota is not None:
-                await self._quota.record(principal.user.id)
-            self._schedule(self._resume_safe(session.id, {"action": "confirm_craft", **craft}))
             return {"message": serialize_message(message), "session": serialize_session(updated)}
-        await self._store.update_session(session.id, {"last_message_preview": payload.message[:100]}, now=now)
-        raise ApiError(409, 40903, "当前会话阶段不支持发送自由消息")
+        assert parsed_craft is not None
+        context["confirmed_craft"] = parsed_craft
+        updates.update(
+            {
+                "context": context,
+                "phase": "searching",
+                "current_step": "检索知识库",
+                "progress": 0.55,
+            }
+        )
+        updated = await self._store.update_session(session.id, updates, now=now)
+        self._schedule_for(session.id, self._resume_safe(session.id, {"action": "confirm_craft", **parsed_craft}))
+        return {"message": serialize_message(message), "session": serialize_session(updated)}
 
     async def _resume_safe(self, session_id: int, human_input: dict[str, Any] | None) -> None:
         try:
@@ -764,6 +874,8 @@ class AgentService:
                 await self._executor.run(session_id, input_data=None)
             else:
                 await self._executor.resume(session_id, human_input)
+        except asyncio.CancelledError:
+            raise
         except Exception as exc:  # noqa: BLE001
             now = self._clock()
             session = await self._store.get_session(session_id)
@@ -771,6 +883,10 @@ class AgentService:
                 await self._store.update_session(
                     session_id, {"status": "failed", "phase": "failed", "current_step": "执行失败"}, now=now
                 )
+            await self._rollback_analysis_work(session_id)
+            await self._finalize_waiting_task(
+                session_id, succeeded=False, error_code=type(exc).__name__, error_message=str(exc)[:500]
+            )
             raise exc
 
     # ------------------------------------------------------------------ 人工确认
@@ -844,6 +960,29 @@ class AgentService:
             return {"draft_id": draft_id, "content": content.strip(), "platform": platform}
         raise ApiError(400, 40001, "确认类型不合法")
 
+    async def _transition_session(
+        self,
+        session_id: int,
+        *,
+        expected_status: str,
+        expected_phase: str,
+        changes: dict[str, Any],
+        now: datetime,
+    ) -> AgentSessionRecord | None:
+        cas = getattr(self._store, "cas_update_session", None)
+        if callable(cas):
+            return await cas(
+                session_id,
+                expected_status=expected_status,
+                expected_phase=expected_phase,
+                changes=changes,
+                now=now,
+            )
+        current = await self._store.get_session(session_id)
+        if current is None or current.status != expected_status or current.phase != expected_phase:
+            return None
+        return await self._store.update_session(session_id, changes, now=now)
+
     async def confirm(self, principal: Any, session_id: int, payload: AgentConfirmRequest) -> dict[str, Any]:
         session = await self._load_session(principal, session_id, allow_admin=False)
         if session.status != "active":
@@ -861,9 +1000,19 @@ class AgentService:
                 raise ApiError(400, 40001, "定价确认通过时必须明确 needs_copywriting")
         elif payload.needs_copywriting is not None:
             raise ApiError(400, 40001, "仅定价确认通过时可提供 needs_copywriting")
-        if self._quota is not None:
-            await self._quota.check(principal.user.id)
         now = self._clock()
+        original_phase = session.phase
+        processing_phase = f"{original_phase}_processing"
+        # 原子状态迁移：并发/重复 confirm 只允许一个请求推进状态机，避免重复工具副作用。
+        claimed = await self._transition_session(
+            session.id,
+            expected_status="active",
+            expected_phase=original_phase,
+            changes={"phase": processing_phase, "current_step": "处理人工确认"},
+            now=now,
+        )
+        if claimed is None:
+            raise ApiError(409, 40903, "确认已处理或会话阶段已变化，请刷新后重试")
         human_input = {
             "action": payload.action,
             "modifications": modifications,
@@ -871,11 +1020,24 @@ class AgentService:
             "confirmed_by": principal.user.id,
             "confirmed_at": iso_time(now),
         }
-        result = await self._executor.resume(session_id, human_input)
+        try:
+            result = await self._executor.resume(session_id, human_input)
+        except Exception:
+            latest = await self._store.get_session(session_id)
+            if latest is not None and latest.phase == processing_phase and latest.status == "active":
+                await self._store.update_session(
+                    session.id,
+                    {"phase": original_phase, "current_step": "等待确认"},
+                    now=self._clock(),
+                )
+            raise
         if result is None:
+            latest = await self._store.get_session(session_id)
+            if latest is not None and latest.phase == processing_phase and latest.status == "active":
+                await self._store.update_session(
+                    session.id, {"phase": original_phase, "current_step": "等待确认"}, now=self._clock()
+                )
             raise ApiError(500, 50001, "确认处理失败")
-        if self._quota is not None:
-            await self._quota.record(principal.user.id)
         updated = await self._store.get_session(session_id)
         assert updated is not None
         return {
@@ -893,6 +1055,17 @@ class AgentService:
         if session.status != "active":
             raise ApiError(409, 40903, "仅 active 会话可中断")
         now = self._clock()
+        task = self._session_tasks.get(session.id)
+        waiting_human = session.phase in {
+            "waiting_craft_confirmation",
+            "waiting_pricing_inputs",
+            "confirming",
+            "reviewing",
+        }
+        if task is not None and not task.done() and not waiting_human:
+            task.cancel()
+            with contextlib.suppress(asyncio.CancelledError, Exception):
+                await task
         updated = await self._store.update_session(
             session.id,
             {
@@ -920,10 +1093,29 @@ class AgentService:
         session = await self._load_session(principal, session_id, allow_admin=False)
         if session.status not in {"interrupted", "paused"}:
             raise ApiError(409, 40903, "仅 interrupted 或 paused 会话可恢复")
-        if self._quota is not None:
-            await self._quota.check(principal.user.id)
         phase = session.resumable_phase or session.phase
+        context = dict(session.context or {})
         now = self._clock()
+        pending_interrupt = context.get("pending_interrupt")
+        waiting_phase = phase in {
+            "waiting_craft_confirmation",
+            "waiting_pricing_inputs",
+            "confirming",
+            "reviewing",
+        }
+        if isinstance(pending_interrupt, dict) or waiting_phase:
+            # 中断发生在等待人工输入阶段：恢复为可继续交互的等待态，不再向确认节点硬塞 "resume" 动作。
+            updated = await self._store.update_session(
+                session.id,
+                {
+                    "status": "active",
+                    "phase": phase,
+                    "resumable_phase": None,
+                    "current_step": "已恢复，等待用户操作",
+                },
+                now=now,
+            )
+            return serialize_session(updated)
         updated = await self._store.update_session(
             session.id,
             {
@@ -934,9 +1126,7 @@ class AgentService:
             },
             now=now,
         )
-        if self._quota is not None:
-            await self._quota.record(principal.user.id)
-        self._schedule(self._resume_safe(session.id, {"action": "resume"}))
+        self._schedule_for(session.id, self._resume_safe(session.id, None))
         return serialize_session(updated)
 
     @staticmethod

@@ -17,10 +17,12 @@
   "embedding": {
     "enabled": false,
     "model": null,
-    "note": "仅切分；向量化由 embed 步骤按 BGE 配置另行执行"
+    "note": "仅切分；向量化由 index_knowledge_vectors.py 按 BGE 配置另行执行"
   },
-  "generated_at": "2026-12-24T06:12:52.386574+00:00",
-  "output_file": "knowledge_chunks_2026-12-24.jsonl",
-  "output_sha256": "1041d315c8ee0b815834ec09ea6d55e32597388a94900f3bc714de7308fb638e",
-  "note": "切片正文不入库；仅提交统计清单与校验值，正文可按 data/README.md 的切片命令从本地处理后数据重建。"
+  "generated_at": "2026-12-25T05:30:37.117730+00:00",
+  "output_file": "knowledge_chunks_2026-12-25.jsonl",
+  "output_sha256": "e2b164c9a16141f12e612a62976ec1e592bebc93385076706da2a488874d3dc7",
+  "source_documents": "knowledge_docs_2026-12-16.jsonl",
+  "source_documents_sha256": "c9f3d6539697da6201f726229dece9cbc7ef2f40f0de595d41b039dc9ca1e988",
+  "note": "历史文件名保留；内容已与 data/processed/knowledge_chunks_manifest_2026-12-25.json 对齐（A-ML-10），实际产物为 knowledge_chunks_2026-12-25.jsonl。"
 }

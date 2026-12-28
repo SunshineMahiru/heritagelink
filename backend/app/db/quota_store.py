@@ -10,9 +10,11 @@ from app.db.session import Database
 
 _ACTIVE_QUERY = text(
     "SELECT "
-    "(SELECT COUNT(*) FROM async_tasks WHERE requester_id = :user_id AND status IN ('queued', 'running')) + "
-    "(SELECT COUNT(*) FROM agent_sessions WHERE user_id = :user_id "
-    "AND session_type <> 'analysis' AND status = 'active')"
+    "(SELECT COUNT(*) FROM async_tasks WHERE requester_id = :user_id "
+    "AND task_type <> 'work_analysis' AND status IN ('queued', 'running')) + "
+    "(SELECT COUNT(*) FROM agent_sessions WHERE user_id = :user_id AND status = 'active' "
+    "AND phase NOT IN ('waiting_craft_confirmation', 'waiting_pricing_inputs', "
+    "'confirming', 'reviewing', 'completed', 'failed'))"
 )
 
 

@@ -46,6 +46,7 @@ class InferenceSettings:
     device: str = "cpu"
     gradcam_dir: str | None = None
     public_base_url: str | None = None
+    ca_bundle: str | None = None
     service_name: str = "heritagelink-model-inference"
     extra: dict[str, Any] = field(default_factory=dict)
 
@@ -71,6 +72,7 @@ class InferenceSettings:
             device=env.get("INFERENCE_DEVICE", "cpu"),
             gradcam_dir=env.get("INFERENCE_GRADCAM_DIR") or None,
             public_base_url=(env.get("INFERENCE_PUBLIC_BASE_URL") or "").strip() or None,
+            ca_bundle=(env.get("INFERENCE_CA_BUNDLE") or "").strip() or None,
         )
 
 
@@ -86,11 +88,17 @@ class HttpImageFetcher:
     """只访问配置白名单主机的图片获取器；禁止重定向、凭据与超限响应。"""
 
     def __init__(
-        self, *, allowed_hosts: tuple[str, ...], timeout_seconds: float, max_bytes: int
+        self,
+        *,
+        allowed_hosts: tuple[str, ...],
+        timeout_seconds: float,
+        max_bytes: int,
+        ca_bundle: str | None = None,
     ) -> None:
         self._allowed_hosts = {host.lower() for host in allowed_hosts}
         self._timeout = timeout_seconds
         self._max_bytes = max_bytes
+        self._verify: bool | str = ca_bundle or True
 
     async def __call__(self, url: str) -> bytes:
         parsed = urlsplit(url)
@@ -110,7 +118,7 @@ class HttpImageFetcher:
             )
         try:
             async with httpx.AsyncClient(
-                timeout=self._timeout, follow_redirects=False
+                timeout=self._timeout, follow_redirects=False, verify=self._verify
             ) as client, client.stream("GET", url) as response:
                 if response.status_code != 200:
                     raise ImageFetchError(400, "IMAGE_FETCH_FAILED", "图片获取失败")
@@ -266,6 +274,7 @@ def create_app(
         allowed_hosts=resolved.allowed_hosts,
         timeout_seconds=resolved.fetch_timeout_seconds,
         max_bytes=resolved.max_image_bytes,
+        ca_bundle=resolved.ca_bundle,
     )
 
     class _Unauthorized(Exception):

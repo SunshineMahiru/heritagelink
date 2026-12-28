@@ -70,7 +70,11 @@ async def generate_copy(
     )
     if replay is not None:
         return _replay_response(replay)
-    data = await service.generate_copy(principal, payload)
+    try:
+        data = await service.generate_copy(principal, payload)
+    except Exception:
+        await idempotency.release(user_id=principal.user.id, method="POST", route=_GENERATE_ROUTE, key=idempotency_key)
+        raise
     response = success_response(request, data, status_code=202)
     await idempotency.complete(
         user_id=principal.user.id,
@@ -125,7 +129,13 @@ async def create_draft(
     )
     if replay is not None:
         return _replay_response(replay)
-    data = await service.create_draft(principal, payload)
+    try:
+        data = await service.create_draft(principal, payload)
+    except Exception:
+        await idempotency.release(
+            user_id=principal.user.id, method="POST", route=_DRAFT_CREATE_ROUTE, key=idempotency_key
+        )
+        raise
     response = success_response(request, data, status_code=201)
     await idempotency.complete(
         user_id=principal.user.id,
@@ -191,7 +201,11 @@ async def confirm_publish(
     )
     if replay is not None:
         return _replay_response(replay)
-    data = await service.confirm_publish(principal, payload)
+    try:
+        data = await service.confirm_publish(principal, payload)
+    except Exception:
+        await idempotency.release(user_id=principal.user.id, method="POST", route=_CONFIRM_ROUTE, key=idempotency_key)
+        raise
     response = success_response(request, data, status_code=201)
     await idempotency.complete(
         user_id=principal.user.id,

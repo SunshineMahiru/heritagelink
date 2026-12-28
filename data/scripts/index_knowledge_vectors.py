@@ -156,7 +156,9 @@ def embed_chunks(
             content = str(chunk.get("content") or "").strip()
             if not content:
                 raise ValueError(f"切片缺少 content：{chunk.get('chunk_id', '<unknown>')}")
-            texts.append(content)
+            title = str(chunk.get("title") or "").strip()
+            # 编码时拼接标题作为上下文，缓解“它/该工艺”等指代在脱离父文档后语义漂移（A-ML-10）。
+            texts.append(f"{title}\n{content}" if title else content)
         vectors, batch_meta = embed_texts(
             base_url,
             texts,
@@ -219,25 +221,54 @@ def import_to_postgres(
     chunks: list[dict[str, Any]],
     *,
     documents_path: str | Path | None = None,
+    rebuild_all: bool = False,
 ) -> dict[str, Any]:
-    """幂等写入 knowledge_docs（父文档 + 带向量子分块）；不提交任何正文到 Git。"""
+    """幂等写入 knowledge_docs（父文档 + 带向量子分块）；不提交任何正文到 Git。
+
+    - 子块按 ``UNIQUE(parent_doc_id, chunk_index)`` UPSERT，保留既有自增 ``id``，历史引用不失效；
+    - 父文档按稳定来源键 ``source_url`` 匹配，避免标题微调产生孤儿行；
+    - 写入前校验向量模型版本与库内已存向量一致，不一致须显式 ``rebuild_all=True`` 全量重建。
+    """
 
     import psycopg
 
     documents = _load_document_contents(documents_path)
     groups: OrderedDict[str, list[dict[str, Any]]] = OrderedDict()
+    signatures: set[tuple[str, str]] = set()
     for chunk in chunks:
         if "embedding" not in chunk or not isinstance(chunk["embedding"], list):
             raise ValueError("切片缺少 embedding，需先执行向量化")
+        model = str(chunk.get("embedding_model") or "").strip()
+        version = str(chunk.get("embedding_model_version") or "").strip()
+        if not model or not version:
+            raise RuntimeError("切片缺少 embedding_model 或 embedding_model_version，无法校验向量空间一致性")
+        signatures.add((model, version))
         parent_doc_id = str(chunk.get("parent_doc_id") or chunk.get("doc_id") or "").strip()
         if not parent_doc_id:
             raise ValueError("切片缺少 parent_doc_id")
         groups.setdefault(parent_doc_id, []).append(chunk)
+    if len(signatures) != 1:
+        raise RuntimeError(f"本批切片包含多个向量模型版本：{sorted(signatures)}，拒绝混写")
+    expected_signature = next(iter(signatures))
 
     parent_count = 0
     chunk_count = 0
     with psycopg.connect(_sync_database_url(database_url)) as connection:
         with connection.cursor() as cursor:
+            cursor.execute(
+                "SELECT DISTINCT embedding_model, embedding_model_version FROM knowledge_docs "
+                "WHERE embedding IS NOT NULL AND embedding_model IS NOT NULL LIMIT 3"
+            )
+            existing_signatures = {(str(row[0]), str(row[1])) for row in cursor.fetchall()}
+            if existing_signatures and existing_signatures != {expected_signature}:
+                if not rebuild_all:
+                    raise RuntimeError(
+                        "知识库已有向量模型版本与本次导入不一致（"
+                        f"existing={sorted(existing_signatures)}, incoming={expected_signature}），"
+                        "拒绝混用不同向量空间；确认全量重建请显式传入 --rebuild-all"
+                    )
+                if rebuild_all:
+                    cursor.execute("DELETE FROM knowledge_docs WHERE parent_doc_id IS NOT NULL")
             for parent_doc_id, items in groups.items():
                 items.sort(key=lambda item: int(item.get("chunk_index") or 0))
                 first = items[0]
@@ -254,8 +285,8 @@ def import_to_postgres(
                     raise ValueError(f"文档 {parent_doc_id} 缺少 title/source_url/collected_at")
                 cursor.execute(
                     "SELECT id FROM knowledge_docs WHERE parent_doc_id IS NULL "
-                    "AND source_url = %s AND title = %s ORDER BY id LIMIT 1",
-                    (source_url, title),
+                    "AND source_url = %s ORDER BY id LIMIT 1",
+                    (source_url,),
                 )
                 existing = cursor.fetchone()
                 if existing is not None:
@@ -265,7 +296,6 @@ def import_to_postgres(
                         "source=%s, doc_type=%s, collected_at=%s, index_status='indexed' WHERE id=%s",
                         (craft_type, sub_type, title, content, source, doc_type, collected_at, parent_id),
                     )
-                    cursor.execute("DELETE FROM knowledge_docs WHERE parent_doc_id=%s", (parent_id,))
                 else:
                     cursor.execute(
                         "INSERT INTO knowledge_docs "
@@ -283,7 +313,14 @@ def import_to_postgres(
                         "(craft_type, sub_type, title, content, source, source_url, doc_type, "
                         "embedding, embedding_model, embedding_model_version, chunk_index, parent_doc_id, "
                         "collected_at, index_status) "
-                        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s::vector, %s, %s, %s, %s, %s, 'indexed')",
+                        "VALUES (%s, %s, %s, %s, %s, %s, %s, %s::vector, %s, %s, %s, %s, %s, 'indexed') "
+                        "ON CONFLICT (parent_doc_id, chunk_index) DO UPDATE SET "
+                        "craft_type = EXCLUDED.craft_type, sub_type = EXCLUDED.sub_type, "
+                        "title = EXCLUDED.title, content = EXCLUDED.content, source = EXCLUDED.source, "
+                        "source_url = EXCLUDED.source_url, doc_type = EXCLUDED.doc_type, "
+                        "embedding = EXCLUDED.embedding, embedding_model = EXCLUDED.embedding_model, "
+                        "embedding_model_version = EXCLUDED.embedding_model_version, "
+                        "collected_at = EXCLUDED.collected_at, index_status = 'indexed'",
                         (
                             str(item.get("craft_type") or craft_type),
                             item.get("sub_type", sub_type),
@@ -293,16 +330,21 @@ def import_to_postgres(
                             str(item.get("source_url") or source_url),
                             str(item.get("doc_type") or doc_type),
                             vector,
-                            str(item.get("embedding_model") or ""),
-                            str(item.get("embedding_model_version") or ""),
+                            expected_signature[0],
+                            expected_signature[1],
                             int(item.get("chunk_index") or 0),
                             parent_id,
                             str(item.get("collected_at") or collected_at),
                         ),
                     )
                     chunk_count += 1
+                # 只删除本次分块数量变少后多出的末尾子块，保留其余既有主键。
+                cursor.execute(
+                    "DELETE FROM knowledge_docs WHERE parent_doc_id = %s AND chunk_index >= %s",
+                    (parent_id, len(items)),
+                )
         connection.commit()
-    return {"documents": parent_count, "chunks": chunk_count}
+    return {"documents": parent_count, "chunks": chunk_count, "embedding_model": expected_signature[0]}
 
 
 def verify_vector_search(
@@ -364,6 +406,11 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - CLI 入口
     parser.add_argument("--database-url", default=None, help="PostgreSQL/PgVector 连接串；提供则落库")
     parser.add_argument("--verify-query", default=None, help="落库后用真实查询向量执行检索自检")
     parser.add_argument("--top-k", type=int, default=3)
+    parser.add_argument(
+        "--rebuild-all",
+        action="store_true",
+        help="库内已有向量模型版本与本次不一致时，显式删除全部子块后全量重建（会重建子块主键）",
+    )
     args = parser.parse_args(argv)
 
     started = time.time()
@@ -384,9 +431,12 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - CLI 入口
         record["embedding_model"] = meta["model"]
         record["embedding_model_version"] = meta["model_version"]
     output = write_embedded_chunks(args.out, embedded)
+    chunks_path = Path(args.chunks)
     summary: dict[str, Any] = {
         "generated_at": datetime.now(UTC).isoformat(),
-        "source_chunks": Path(args.chunks).name,
+        "source_chunks": chunks_path.name,
+        "source_chunks_sha256": hashlib.sha256(chunks_path.read_bytes()).hexdigest(),
+        "embedding_template": "title_newline_content_v2",
         "chunk_count": len(embedded),
         "model": meta["model"],
         "model_version": meta["model_version"],
@@ -398,7 +448,9 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - CLI 入口
         "embedding_seconds": round(time.time() - started, 2),
     }
     if args.database_url:
-        summary["database_import"] = import_to_postgres(args.database_url, embedded, documents_path=args.documents)
+        summary["database_import"] = import_to_postgres(
+            args.database_url, embedded, documents_path=args.documents, rebuild_all=args.rebuild_all
+        )
     if args.verify_query and args.database_url:
         verified = verify_vector_search(
             args.database_url,

@@ -162,6 +162,25 @@ class InferenceClient(Protocol):
     ) -> InferencePrediction: ...
 
 
+def _response_error(response: httpx.Response) -> tuple[str | None, str | None]:
+    """解析推理服务统一错误体 ``{"error": {"code", "message"}}``。"""
+
+    try:
+        body = response.json()
+    except ValueError:
+        return None, None
+    if not isinstance(body, dict):
+        return None, None
+    error = body.get("error")
+    if isinstance(error, dict):
+        code = error.get("code")
+        message = error.get("message")
+        return (str(code) if code else None, str(message) if message else None)
+    code = body.get("code")
+    message = body.get("message")
+    return (str(code) if code else None, str(message) if message else None)
+
+
 class HttpInferenceClient:
     def __init__(
         self,
@@ -205,8 +224,24 @@ class HttpInferenceClient:
             prediction = parse_prediction(body)
             await self._attach_grad_cam_images(prediction)
             return prediction
-        if response.status_code in {400, 413, 422}:
-            raise InferenceError("INVALID_IMAGE", "推理服务拒绝图片输入", retryable=False)
+        error_code, error_message = _response_error(response)
+        if error_code == "MODEL_TIMEOUT" or response.status_code == 504:
+            raise InferenceError("MODEL_TIMEOUT", error_message or "模型推理超时", retryable=True)
+        if error_code == "MODEL_NOT_READY":
+            raise InferenceError("MODEL_NOT_READY", error_message or "模型推理服务尚未就绪", retryable=True)
+        if error_code == "IMAGE_SOURCE_NOT_ALLOWED":
+            raise InferenceError(
+                "IMAGE_SOURCE_NOT_ALLOWED",
+                "图片地址来源不在模型服务允许列表内，请检查图片来源配置后重试",
+                retryable=False,
+            )
+        if error_code == "IMAGE_FETCH_FAILED":
+            raise InferenceError("IMAGE_FETCH_FAILED", "推理服务拉取作品图片失败", retryable=True)
+        if error_code == "IMAGE_TOO_LARGE" or response.status_code == 413:
+            raise InferenceError("IMAGE_TOO_LARGE", "作品图片大小超过推理服务限制", retryable=False)
+        if response.status_code in {400, 422}:
+            message = error_message or "推理服务拒绝图片输入"
+            raise InferenceError("INVALID_IMAGE", message, retryable=False)
         if response.status_code in {408, 429} or response.status_code >= 500:
             raise InferenceError("MODEL_UNAVAILABLE", "模型推理服务暂时不可用", retryable=True)
         raise InferenceError("MODEL_UNAVAILABLE", f"模型推理服务返回异常状态 {response.status_code}", retryable=False)

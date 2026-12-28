@@ -43,8 +43,10 @@ def test_chunk_text_respects_size_and_overlap() -> None:
     chunks = chunks_module.chunk_text(text, chunk_size=80, overlap=20)
     assert len(chunks) > 3
     assert all(0 < len(chunk) <= 80 + 10 for chunk in chunks)
-    # 相邻切片保留上下文重叠（尾部片段出现在下一块中）
-    assert chunks[0][-20:] in chunks[1]
+    # 相邻切片按完整句子保留上下文重叠（上一块最后一句作为下一块开头，不出现半句残片）
+    last_sentence = chunks[0].split("。")[-2] + "。"
+    assert chunks[0].endswith("。")
+    assert chunks[1].startswith(last_sentence)
     assert chunks_module.chunk_text("   \n  ") == []
     with pytest.raises(ValueError):
         chunks_module.chunk_text(text, chunk_size=20)

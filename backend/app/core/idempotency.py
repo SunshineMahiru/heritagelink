@@ -78,6 +78,8 @@ class IdempotencyStore(Protocol):
         body: dict[str, Any],
     ) -> None: ...
 
+    async def release(self, user_id: int, method: str, route: str, key: str) -> None: ...
+
 
 class InMemoryIdempotencyStore:
     """进程内实现，仅用于无数据库的开发与单元测试。"""
@@ -117,6 +119,9 @@ class InMemoryIdempotencyStore:
         record.status = "completed"
         record.response_status = status_code
         record.response_body = body
+
+    async def release(self, user_id: int, method: str, route: str, key: str) -> None:
+        self._records.pop((user_id, method, route, key), None)
 
 
 class SqlAlchemyIdempotencyStore:
@@ -165,6 +170,17 @@ class SqlAlchemyIdempotencyStore:
                 if constraint == "uq_idempotency_records_scope":
                     raise ApiError(409, 40901, "相同幂等键的请求正在处理中") from exc
                 raise
+
+    async def release(self, user_id: int, method: str, route: str, key: str) -> None:
+        """失败释放：仅删除仍在 processing 的占位，已完成的幂等响应不受影响。"""
+
+        query = text(
+            "DELETE FROM idempotency_records WHERE user_id = :user_id AND method = :method "
+            "AND route = :route AND idempotency_key = :key AND status = 'processing'"
+        )
+        async with self._database.session_factory() as session:
+            await session.execute(query, {"user_id": user_id, "method": method, "route": route, "key": key})
+            await session.commit()
 
     async def get(self, user_id: int, method: str, route: str, key: str) -> IdempotencyRecord | None:
         query = text(
@@ -281,3 +297,11 @@ class IdempotencyService:
             status_code=status_code,
             body=body,
         )
+
+    async def release(self, *, user_id: int, method: str, route: str, key: str | None) -> None:
+        """业务失败时释放 processing 占位，使同一幂等键可立即重试。"""
+
+        if key is None:
+            return
+        valid_key = validate_idempotency_key(key)
+        await self._store.release(user_id, method.upper(), route, valid_key)

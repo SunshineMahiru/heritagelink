@@ -14,6 +14,7 @@ from app.core.errors import ApiError
 from app.db.session import Database
 from app.db.works_store import SqlAlchemyWorksStore
 from app.services.market import (
+    BuyerProfileRecord,
     MarketMatchRecord,
     PricingConfirmationRecord,
     PricingSuggestionRecord,
@@ -101,6 +102,68 @@ class SqlAlchemyMarketStore:
             total = int((await session.execute(count_query, params)).scalar_one())
             rows = (await session.execute(data_query, params)).mappings().all()
         return [MarketMatchRecord(**dict(row)) for row in rows], total
+
+    async def list_buyers(self) -> list[BuyerProfileRecord]:
+        query = text(
+            "SELECT id AS buyer_id, buyer_type, company_name, interested_crafts, budget_min, budget_max "
+            "FROM buyer_profiles ORDER BY id ASC"
+        )
+        async with self._database.session_factory() as session:
+            rows = (await session.execute(query)).mappings().all()
+        return [
+            BuyerProfileRecord(
+                buyer_id=int(row["buyer_id"]),
+                buyer_type=str(row["buyer_type"]),
+                company_name=row["company_name"],
+                interested_crafts=list(row["interested_crafts"] or []),
+                budget_min=row["budget_min"],
+                budget_max=row["budget_max"],
+            )
+            for row in rows
+        ]
+
+    async def upsert_matches(
+        self, *, work_id: int, entries: list[dict[str, Any]], algorithm_version: str, data_deadline: date
+    ) -> list[int]:
+        if not entries:
+            return []
+        query = text(
+            "INSERT INTO market_matches "
+            "(work_id, buyer_id, match_score, match_reason, algorithm_version, data_deadline, status) "
+            "VALUES (:work_id, :buyer_id, :match_score, :match_reason, :algorithm_version, :data_deadline, 'pending') "
+            "ON CONFLICT (work_id, buyer_id) DO UPDATE SET "
+            "match_score = EXCLUDED.match_score, match_reason = EXCLUDED.match_reason, "
+            "algorithm_version = EXCLUDED.algorithm_version, data_deadline = EXCLUDED.data_deadline, "
+            "updated_at = now() RETURNING id"
+        )
+        ids: list[int] = []
+        async with self._database.session_factory() as session:
+            for entry in entries:
+                row = (
+                    await session.execute(
+                        query,
+                        {
+                            "work_id": work_id,
+                            "buyer_id": entry["buyer_id"],
+                            "match_score": entry["match_score"],
+                            "match_reason": entry["match_reason"],
+                            "algorithm_version": algorithm_version,
+                            "data_deadline": data_deadline,
+                        },
+                    )
+                ).scalar_one()
+                ids.append(int(row))
+            await session.commit()
+        return ids
+
+    async def latest_pricing_confirmation(self, work_id: int) -> PricingConfirmationRecord | None:
+        query = text(
+            "SELECT id, pricing_id, work_id, price_min, price_max, currency, note, confirmed_by, confirmed_at "
+            "FROM pricing_confirmations WHERE work_id = :work_id ORDER BY confirmed_at DESC, id DESC LIMIT 1"
+        )
+        async with self._database.session_factory() as session:
+            row = (await session.execute(query, {"work_id": work_id})).mappings().one_or_none()
+        return PricingConfirmationRecord(**dict(row)) if row else None
 
     async def save_pricing(self, record: PricingSuggestionRecord) -> PricingSuggestionRecord:
         query = text(
