@@ -62,6 +62,12 @@ const user = computed<AuthUser | null>(() => profileData.value?.user ?? null);
 const role = computed<AuthUser["role"] | null>(() => user.value?.role ?? null);
 const isInheritor = computed(() => role.value === "inheritor");
 const isBuyer = computed(() => role.value === "buyer");
+const isAdmin = computed(() => role.value === "admin");
+const accountReadonlyNote = computed(() =>
+  isAdmin.value
+    ? "登录账号、绑定手机号与邮箱的变更暂未开放。"
+    : "登录账号、绑定手机号与邮箱的变更暂未开放，当前可修改下方基础资料",
+);
 const editableRole = computed<"inheritor" | "buyer" | null>(() => {
   if (isInheritor.value) {
     return "inheritor";
@@ -289,7 +295,7 @@ async function loadProfile(): Promise<void> {
 }
 
 async function handleSave(): Promise<void> {
-  if (saving.value || loading.value || !profileData.value) {
+  if (saving.value || loading.value || !profileData.value || !editableRole.value) {
     return;
   }
   submitError.value = "";
@@ -354,13 +360,13 @@ onMounted(() => {
           <div class="profile-info-item">
             <dt>账号角色</dt>
             <dd>
-              <ElTag size="small" type="info" effect="plain">{{ roleLabel }}</ElTag>
+              <ElTag size="small" type="info">{{ roleLabel }}</ElTag>
             </dd>
           </div>
           <div class="profile-info-item">
             <dt>认证状态</dt>
             <dd>
-              <ElTag size="small" :type="certTagType" effect="plain">{{ certLabel }}</ElTag>
+              <ElTag size="small" :type="certTagType">{{ certLabel }}</ElTag>
             </dd>
           </div>
           <div class="profile-info-item">
@@ -375,10 +381,22 @@ onMounted(() => {
             </dd>
           </div>
         </dl>
-        <p class="profile-readonly-note">登录账号、绑定手机号与邮箱的变更暂未开放，当前可修改下方基础资料</p>
+        <p class="profile-readonly-note">{{ accountReadonlyNote }}</p>
       </section>
 
-      <section class="card profile-card" aria-labelledby="profile-basic-heading">
+      <section
+        v-if="isAdmin"
+        class="card profile-card admin-readonly-card"
+        aria-labelledby="profile-admin-readonly-heading"
+        data-testid="profile-admin-readonly-card"
+      >
+        <h2 id="profile-admin-readonly-heading" class="card-title">管理员账号说明</h2>
+        <p class="profile-admin-readonly-text">
+          平台管理员账号用于全平台监管与只读查看，无传承人/买家业务档案；账号安全与凭证由平台运维统一维护。
+        </p>
+      </section>
+
+      <section v-else class="card profile-card" aria-labelledby="profile-basic-heading">
         <h2 id="profile-basic-heading" class="card-title">基础资料</h2>
         <p class="card-subtitle">
           {{
@@ -555,6 +573,11 @@ onMounted(() => {
   line-height: 1.5;
 }
 
+.profile-info-item :deep(.el-tag) {
+  color: var(--hl-text);
+  font-weight: 600;
+}
+
 .profile-value-break {
   overflow-wrap: anywhere;
   word-break: break-word;
@@ -580,6 +603,17 @@ onMounted(() => {
   color: var(--hl-text-secondary);
   font-size: 12.5px;
   line-height: 1.6;
+}
+
+.profile-admin-readonly-card {
+  border-color: var(--hl-line-strong);
+}
+
+.profile-admin-readonly-text {
+  margin: 14px 0 0;
+  color: var(--hl-text);
+  font-size: 13.5px;
+  line-height: 1.75;
 }
 
 .profile-form {

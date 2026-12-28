@@ -12,26 +12,26 @@ interface NavItem {
   label: string;
   routeName: string;
   icon: AppIconName;
-  showDot?: boolean;
 }
 
 const NAV_ITEMS_BY_ROLE: Record<AuthUser["role"], NavItem[]> = {
   inheritor: [
     { key: "works", label: "作品管理", routeName: "works", icon: "grid" },
-    { key: "ai-assistant", label: "AI 助手", routeName: "ai-assistant", icon: "sparkles", showDot: true },
+    { key: "ai-assistant", label: "AI 助手", routeName: "ai-assistant", icon: "sparkles" },
     { key: "work-upload", label: "上传作品", routeName: "work-upload", icon: "upload" },
     { key: "interests", label: "对接意向", routeName: "interests", icon: "link" },
     { key: "notifications", label: "通知", routeName: "notifications", icon: "bell" },
   ],
   buyer: [
     { key: "buyer-browse", label: "作品浏览", routeName: "buyer-browse", icon: "grid" },
-    { key: "ai-assistant", label: "AI 助手", routeName: "ai-assistant", icon: "sparkles", showDot: true },
+    { key: "ai-assistant", label: "AI 助手", routeName: "ai-assistant", icon: "sparkles" },
     { key: "interests", label: "对接意向", routeName: "interests", icon: "link" },
     { key: "notifications", label: "通知", routeName: "notifications", icon: "bell" },
   ],
   admin: [
     { key: "works", label: "作品管理", routeName: "works", icon: "grid" },
-    { key: "ai-assistant", label: "AI 助手", routeName: "ai-assistant", icon: "sparkles", showDot: true },
+    { key: "ai-assistant", label: "AI 助手", routeName: "ai-assistant", icon: "sparkles" },
+    { key: "notifications", label: "通知", routeName: "notifications", icon: "bell" },
   ],
 };
 
@@ -279,7 +279,6 @@ onBeforeUnmount(() => {
           >
             <AppIcon :name="item.icon" class="nav-icon" :size="16" />
             <span class="nav-link-label">{{ item.label }}</span>
-            <span v-if="item.showDot" class="nav-dot" aria-hidden="true"></span>
           </router-link>
         </nav>
       </div>
@@ -488,14 +487,6 @@ onBeforeUnmount(() => {
   height: 2px;
   background: var(--hl-vermilion);
   border-radius: 2px 2px 0 0;
-}
-
-.nav-dot {
-  width: 5px;
-  height: 5px;
-  margin-left: -2px;
-  background: var(--hl-vermilion);
-  border-radius: 50%;
 }
 
 .header-right {

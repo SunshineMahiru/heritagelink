@@ -82,6 +82,23 @@ function createBuyerMe(overrides: Partial<MeResponse> = {}): MeResponse {
   };
 }
 
+function createAdminMe(overrides: Partial<MeResponse> = {}): MeResponse {
+  const user = createUser({
+    id: 303,
+    username: "hl_admin_ops",
+    phone: "139****0000",
+    email: "admin@example.invalid",
+    role: "admin",
+    cert_status: null,
+  });
+  return {
+    user,
+    inheritor_profile: null,
+    buyer_profile: null,
+    ...overrides,
+  };
+}
+
 async function mountProfile(initialUser: AuthUser | null = null): Promise<{
   wrapper: VueWrapper;
   auth: ReturnType<typeof useAuthStore>;
@@ -144,6 +161,33 @@ describe("profile-view", () => {
     expect(wrapper.find('[data-testid="profile-bio-counter"]').text()).toBe("6 / 1000");
     expect(wrapper.find(".profile-save-btn").attributes("disabled")).toBeDefined();
     expect(wrapper.text()).toContain("暂无修改");
+  });
+
+  it("renders admin read-only account info and explanation card without edit form or PATCH", async () => {
+    const adminMe = createAdminMe();
+    vi.mocked(authApi.me).mockResolvedValue(adminMe);
+    const { wrapper } = await mountProfile(adminMe.user);
+
+    expect(wrapper.find('[data-testid="profile-username"]').text()).toBe("hl_admin_ops");
+    expect(wrapper.text()).toContain("平台管理员");
+    expect(wrapper.text()).toContain("未认证");
+    expect(wrapper.find('[data-testid="profile-phone"]').text()).toBe("139****0000");
+    expect(wrapper.find('[data-testid="profile-email"]').text()).toBe("admin@example.invalid");
+    expect(wrapper.findAll(".profile-info-item .el-tag--plain")).toHaveLength(0);
+    expect(wrapper.find(".profile-readonly-note").text()).toBe("登录账号、绑定手机号与邮箱的变更暂未开放。");
+
+    const adminCard = wrapper.find('[data-testid="profile-admin-readonly-card"]');
+    expect(adminCard.exists()).toBe(true);
+    expect(adminCard.text()).toContain(
+      "平台管理员账号用于全平台监管与只读查看，无传承人/买家业务档案；账号安全与凭证由平台运维统一维护。",
+    );
+    expect(wrapper.find('[data-testid="profile-basic-heading"]').exists()).toBe(false);
+    expect(wrapper.find(".profile-form").exists()).toBe(false);
+    expect(wrapper.find(".profile-save-btn").exists()).toBe(false);
+    expect(wrapper.find('input[name="real_name"]').exists()).toBe(false);
+    expect(wrapper.find('input[name="company_name"]').exists()).toBe(false);
+    expect(wrapper.find('textarea[name="bio"]').exists()).toBe(false);
+    expect(authApi.updateMe).not.toHaveBeenCalled();
   });
 
   it("submits only changed inheritor fields, clears nullable values with null and refreshes baseline/store", async () => {
