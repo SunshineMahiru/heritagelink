@@ -181,7 +181,23 @@
       }
     },
     "legacy_null_sub_type_note": "既有 31 篇中 17 篇 general/陶瓷类历史文档 sub_type 为 null，本轮不改历史数据；新增 50 篇 100% 非空。",
-    "import_status": "offline_ready_pending_production_import"
+    "import_status": "production_imported_81_docs_916_chunks_pending_fenshui_supplement_3",
+    "production_import": {
+      "imported_at": "2026-12-28 evening",
+      "docs_total": 81,
+      "chunks_total": 916,
+      "legacy_chunk_ids_unchanged": true,
+      "embedding_model": "BAAI/bge-base-zh-v1.5",
+      "post_import_retrieval": "苏绣针法、湘绣鬅毛针 Top-5 由全错配转为 5/5 命中专题文章（队长实测）；青花分水技法仍缺专题文章"
+    },
+    "fenshui_supplement": {
+      "docs": 3,
+      "chunks": 17,
+      "status": "ready_pending_incremental_import",
+      "expected_total_after_import": 84,
+      "expected_chunks_after_import": 933,
+      "package": "data/knowledge/supplement_fenshui_2026-12-28/"
+    }
   },
   "market_seed": {
     "v1_records": 130,
@@ -297,7 +313,7 @@
   "gaps_and_limitations": [
     "P2-08 子类一致率 62.5%/75.0% 与风格 78.9% 未达 90%（整体），共签待 C，教师口径待队长上报；不改分数。",
     "已知局限：湘绣样本偏少（18 条，成交 8），距 ≥50 条/成交 ≥20 仍缺 32/12；antique_replica 已由 batch4 补至 42 条，modern_minimalist 仍 0 条；孔网艺拍「湘绣」检索仅 31 条且可确定价格口径 13 条，未伪造凑数；代码统计门槛 5 条，湘绣 8 条成交已可正常显示趋势页。",
-    "知识库 81 篇数据与切片已离线就绪（50 篇新增/250 块），但生产入库与扩库后检索回归待队长/A 执行；旧 31 篇中 17 篇 sub_type 仍为 null。",
+    "知识库 81 篇/916 子块已由队长 2026-12-28 晚正式导入生产（旧 666 子块 ID 100% 不变、同 bge-base-zh-v1.5；苏绣/湘绣检索恢复）；青花分水技法仍缺专题文章，已补 3 篇权威短文/17 块（`data/knowledge/supplement_fenshui_2026-12-28/`）待增量导入至 84 篇/933 块；旧 31 篇中 17 篇 sub_type 仍为 null。",
     "买家档案 30 个种子与初始化脚本已就绪，生产库执行待队长/A 迁移窗口；生产 `market_matches` 非空复核待 A-BE-01 部署。",
     "v3 数据重训/子类指标（Top-1 ≥85%、刺绣 ≥75%、湘绣召回 ≥70%、ECE ≤0.08）待成员A执行；v4 0.8148 仍仅作 v2 口径历史结果。",
     "10 条检索相关性抽检（TC-AC-05-02）：成员C 已于 2026-12-28 独立盲评完成，逐行 33/50=66.0%（P@5=0.66）、查询级至少 1 条相关 7/10（未达 ≥8 阈值），与 B 初判查询级 Top-1 一致 9/10（分歧 Q02）；知识库扩至 81 篇后需复评，TC-AC-05-05 提示注入专测未单独留证。",
