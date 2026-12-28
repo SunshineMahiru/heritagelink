@@ -1,0 +1,40 @@
+{
+  "generated_at": "2026-12-28T06:20:19+00:00",
+  "batch": "batch4",
+  "date": "2026-12-28",
+  "source": "孔网艺拍 kongpm.com 公开拍品检索接口",
+  "total": 55,
+  "by_sub_type": {
+    "blue_and_white": 22,
+    "famille_rose": 20,
+    "xiang_xiu": 13
+  },
+  "by_style_tag": {
+    "antique_replica": 42,
+    "freehand_abstract": 1,
+    "realistic_delicate": 4,
+    "traditional_theme": 8
+  },
+  "by_price_basis": {
+    "落槌价（已成交，起拍价未公开）": 17,
+    "起拍价-落槌价（已成交）": 26,
+    "起拍价=结拍价（流拍）": 12
+  },
+  "stats": {
+    "replica_added": 42,
+    "replica_candidates": 89,
+    "replica_skipped_no_clue": 11,
+    "replica_skipped_non_porcelain": 16,
+    "replica_skipped_unknown_or_no_price": 20,
+    "xiang_added": 13,
+    "xiang_skipped_existing": 1,
+    "xiang_skipped_non_embroidery": 5,
+    "xiang_skipped_unknown_or_no_price": 12,
+    "xiang_total_found": 31
+  },
+  "files": {
+    "market_seed_data_batch4_2026-12-28.jsonl": "d4fffdd299f7e79b540f40f0ed74a6029ae0c122eeb444cd4f7656b78698f2e5",
+    "market_seed_data_batch4_2026-12-28_sources.csv": "8c64f1d39076cde474000e734f12511f9012e8551fed12816ee935dad513087e"
+  },
+  "note": "只收录可确定价格口径的拍品；线下拍结果未公开、画稿、织锦与宣纸均不收录；未伪造凑数。"
+}
