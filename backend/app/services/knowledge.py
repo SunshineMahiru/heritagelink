@@ -45,6 +45,7 @@ class KnowledgeChunk:
     collected_at: datetime | None
     chunk_index: int
     similarity: float = 0.0
+    rerank_score: float = 0.0
 
 
 class Embedder(Protocol):
@@ -191,7 +192,17 @@ class KnowledgeService:
                         doc_type=doc_type,
                         top_k=max(top_k * 4, 20),
                     )
-                chunks = self._filter_and_diversify(raw_chunks, top_k, min_similarity=VECTOR_MIN_SIMILARITY)
+                candidates = self._filter_by_threshold(raw_chunks, min_similarity=VECTOR_MIN_SIMILARITY)
+                candidates = self._rule_rerank(normalized, candidates)
+                candidates = await self._merge_keyword_candidates(
+                    normalized,
+                    candidates,
+                    craft_type=craft_type,
+                    sub_type=sub_type,
+                    doc_type=doc_type,
+                    top_k=top_k,
+                )
+                chunks = self._diversify(candidates, top_k)
             except ApiError:
                 raise
             except Exception:  # noqa: BLE001 - 向量服务异常降级关键词检索，不向用户暴露细节
@@ -258,11 +269,7 @@ class KnowledgeService:
         }
 
     @staticmethod
-    def _filter_and_diversify(
-        candidates: list[KnowledgeChunk], top_k: int, *, min_similarity: float
-    ) -> list[KnowledgeChunk]:
-        """过滤低于阈值的候选并限制同一父文档最多保留 2 条，避免 Top-K 被同一篇文章占满。"""
-
+    def _filter_by_threshold(candidates: list[KnowledgeChunk], *, min_similarity: float) -> list[KnowledgeChunk]:
         filtered: list[KnowledgeChunk] = []
         for chunk in candidates:
             similarity = max(0.0, min(float(chunk.similarity), 1.0))
@@ -270,10 +277,72 @@ class KnowledgeService:
                 continue
             chunk.similarity = similarity
             filtered.append(chunk)
-        filtered.sort(key=lambda item: (-item.similarity, -item.doc_id))
+        return filtered
+
+    @staticmethod
+    def _rule_rerank(query: str, candidates: list[KnowledgeChunk]) -> list[KnowledgeChunk]:
+        """轻量可解释重排：向量相似度 0.7 + 题名/正文词法匹配 0.3，不引入额外模型依赖。"""
+
+        for chunk in candidates:
+            lexical = keyword_similarity(query, chunk.title, chunk.content)
+            chunk.rerank_score = round(0.7 * chunk.similarity + 0.3 * lexical, 6)
+        candidates.sort(key=lambda item: (-item.rerank_score, -item.similarity, -item.doc_id))
+        return candidates
+
+    async def _merge_keyword_candidates(
+        self,
+        query: str,
+        vector_candidates: list[KnowledgeChunk],
+        *,
+        craft_type: str | None,
+        sub_type: str | None,
+        doc_type: str | None,
+        top_k: int,
+    ) -> list[KnowledgeChunk]:
+        """混合检索：若存储支持数据库关键词检索，将其结果与向量候选融合补召回。"""
+
+        keyword_search = getattr(self._store, "keyword_search", None)
+        if not callable(keyword_search):
+            return vector_candidates
+        try:
+            keyword_rows = await keyword_search(
+                query=query,
+                terms=_query_terms(query),
+                craft_type=craft_type,
+                sub_type=sub_type,
+                doc_type=doc_type,
+                limit=max(top_k * 10, 50),
+            )
+        except Exception:  # noqa: BLE001 - 关键词补召回失败不影响向量主路径
+            return vector_candidates
+        merged: dict[int, KnowledgeChunk] = {item.doc_id: item for item in vector_candidates}
+        for item in keyword_rows:
+            lexical = max(0.0, min(float(item.similarity) if item.similarity else 0.0, 1.0))
+            computed = keyword_similarity(query, item.title, item.content)
+            lexical = max(lexical, computed)
+            if lexical < 0.25:
+                continue
+            existing = merged.get(item.doc_id)
+            if existing is not None:
+                # 已命中的向量候选：用词法分修正重排分，原 similarity 保留向量值。
+                existing.rerank_score = max(existing.rerank_score, round(0.7 * existing.similarity + 0.3 * lexical, 6))
+                continue
+            if lexical < 0.45:
+                continue
+            item.similarity = round(lexical, 4)
+            item.rerank_score = round(0.5 * lexical, 6)
+            merged[item.doc_id] = item
+        ordered = list(merged.values())
+        ordered.sort(key=lambda item: (-item.rerank_score, -item.similarity, -item.doc_id))
+        return ordered
+
+    @staticmethod
+    def _diversify(candidates: list[KnowledgeChunk], top_k: int) -> list[KnowledgeChunk]:
+        """限制同一父文档最多保留 2 条，避免 Top-K 被同一篇文章占满。"""
+
         selected: list[KnowledgeChunk] = []
         per_parent: dict[int, int] = {}
-        for chunk in filtered:
+        for chunk in candidates:
             parent = chunk.parent_doc_id if chunk.parent_doc_id is not None else chunk.doc_id
             if per_parent.get(parent, 0) >= MAX_CHUNKS_PER_PARENT:
                 continue
@@ -282,6 +351,15 @@ class KnowledgeService:
             if len(selected) >= top_k:
                 break
         return selected
+
+    def _filter_and_diversify(
+        self, candidates: list[KnowledgeChunk], top_k: int, *, min_similarity: float
+    ) -> list[KnowledgeChunk]:
+        """关键词降级路径：阈值过滤 + 相似度排序 + 父文档多样性限制。"""
+
+        filtered = self._filter_by_threshold(candidates, min_similarity=min_similarity)
+        filtered.sort(key=lambda item: (-item.similarity, -item.doc_id))
+        return self._diversify(filtered, top_k)
 
     async def _assert_embedding_consistency(self) -> None:
         """在线查询前校验 Embedding 模型与库内向量模型版本一致，防止不同模型空间混算余弦。"""
