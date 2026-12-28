@@ -1377,3 +1377,22 @@ def test_chat_tool_pruning_and_suggestion_banned_claims() -> None:
             },
             knowledge,
         )
+
+
+def test_chat_plan_routes_policy_question_to_knowledge_search() -> None:
+    plan = AgentRuntime._chat_plan("国家级非遗代表性项目名录是如何分类的？")
+    assert plan["intent"] == "knowledge"
+    assert plan["tools"] == ["search_knowledge"]
+    assert "必须先调用 search_knowledge" in plan["directive"]
+
+    work_plan = AgentRuntime._chat_plan("帮我看看作品 2 现在是什么状态")
+    assert work_plan["intent"] == "work"
+    assert work_plan["tools"] == ["get_work_detail", "list_inheritor_works"]
+
+    both = AgentRuntime._chat_plan("我作品 2 用的青花分水技法有什么特点")
+    assert both["intent"] == "knowledge_and_work"
+    assert set(both["tools"]) == {"search_knowledge", "get_work_detail", "list_inheritor_works"}
+
+    general = AgentRuntime._chat_plan("你好")
+    assert general["intent"] == "general"
+    assert "仍须先检索知识库" in general["directive"]
