@@ -215,6 +215,7 @@ async function handleSaveDraft() {
       version: draft.version,
     });
     drafts.value = drafts.value.map((item) => (item.draft_id === updated.draft_id ? updated : item));
+    editTitle.value = updated.title;
     editMessage.value = `已保存，当前版本 v${updated.version}`;
     ElMessage.success("文案已保存");
   } catch (error) {
