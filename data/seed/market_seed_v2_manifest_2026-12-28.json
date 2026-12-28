@@ -1,0 +1,64 @@
+{
+  "version": "market-seed-v2-2026-12-28",
+  "source_files": [
+    "market_seed_data_batch1.jsonl",
+    "market_seed_data_batch2.jsonl",
+    "market_seed_data_batch1_sources.csv",
+    "market_seed_data_batch2_sources.csv"
+  ],
+  "total": 130,
+  "by_price_basis": {
+    "estimate": 3,
+    "transaction": 64,
+    "unsold_starting_bid": 63
+  },
+  "by_sale_status": {
+    "sold": 64,
+    "unknown": 3,
+    "unsold": 63
+  },
+  "by_sub_type": {
+    "blue_and_white": 25,
+    "famille_rose": 25,
+    "su_xiu": 75,
+    "xiang_xiu": 5
+  },
+  "by_sub_type_x_price_basis": {
+    "blue_and_white|transaction": 25,
+    "famille_rose|transaction": 25,
+    "su_xiu|transaction": 13,
+    "su_xiu|unsold_starting_bid": 62,
+    "xiang_xiu|estimate": 3,
+    "xiang_xiu|transaction": 1,
+    "xiang_xiu|unsold_starting_bid": 1
+  },
+  "by_style_tag": {
+    "artistic_innovation": 4,
+    "freehand_abstract": 3,
+    "modern_theme": 21,
+    "realistic_delicate": 1,
+    "traditional_pattern": 46,
+    "traditional_theme": 55
+  },
+  "by_source_granularity": {
+    "lot_page": 81,
+    "special_list_page": 49
+  },
+  "flags": {
+    "single_point_transaction": 1,
+    "wide_gt_10x": 1
+  },
+  "uniqueness": {
+    "title_price_max_source_url_unique": true,
+    "source_url_unique": 83
+  },
+  "files": {
+    "market_seed_data_v2_2026-12-28.jsonl": "df3665bf368920dc69973697216597955aa44374b0aa25b98cf08c392c2b13e1",
+    "market_seed_data_v2_2026-12-28_sources.csv": "150f088be16aaf6cc9813f755d0b91eb82862d71d7c7ab323cb98894c46e26e4"
+  },
+  "limitations": [
+    "全国拍卖样本均来自公开页面人工摘录（雅昌得藏/雅昌拍卖结果/孔网艺拍），非实时行情",
+    "49 条来源为专场列表页（showspecial/309、2718），未定位到单拍品详情页，已标记 special_list_page 与权重 0.5",
+    "扩充至 ≥240 条、四子类各 ≥50 与真实成交各 ≥20、10 风格全覆盖尚未完成（需真实补采，禁止伪造凑数）"
+  ]
+}

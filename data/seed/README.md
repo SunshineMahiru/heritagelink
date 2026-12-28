@@ -78,3 +78,34 @@ JSONL 每行一个对象，两批字段与顺序完全一致，导入时合并�
 - 仅用于课程非商业研究与演示；引用时注明来源站点与链接。
 - 价格单位为人民币元；页面展示口径（起拍价/成交价/落槌价/估价）以 CSV 为准。
 - 本数据集为人工摘录样本，不代表市场总体，不可当作实时价格或投资依据。
+
+## 7. v2 语义补全版（2026-12-28，B-DT-08/09 数据侧整改）
+
+> 本版**不新增样本**（仍为 130 条），只对既有 130 条补齐价格语义与来源粒度字段；目标规模（≥240 条、四子类各 ≥50 且真实成交各 ≥20、10 个风格编码各 ≥5）**尚未达成**，须真实补采，禁止伪造凑数。
+
+- 文件：
+  - `market_seed_data_v2_2026-12-28.jsonl`（130 条，在 v1 字段基础上新增 `price_basis`、`sale_status`、`price_note`、`price_interval_flag`、`source_granularity`、`source_quality_weight`、`title`、`info_date`、`raw_price_basis`、`verification`；保留原导入字段 `craft_type`/`sub_type`/`style_tag`/`price_min`/`price_max`/`channel`/`source_url`/`collected_at`/`data_deadline` 不变）
+  - `market_seed_data_v2_2026-12-28_sources.csv`（同字段逐条明细）
+  - `market_seed_v2_manifest_2026-12-28.json`（计数统计、唯一性、文件 SHA-256、未完成项）
+  - 生成脚本：`data/scripts/build_market_seed_v2.py`；校验测试：`tests/data/test_market_seed_v2.py`
+
+### 7.1 价格语义（B-DT-08）
+
+| `price_basis` | `sale_status` | 条数 | 含义与统计口径 |
+| --- | --- | --- | --- |
+| `transaction` | `sold` | 64 | 真实成交（`price_min` 起拍价、`price_max` 落槌/成交价；含 1 条单点成交 `price_min=price_max=400`） |
+| `unsold_starting_bid` | `unsold` | 63 | 流拍，仅记录起拍价（`price_min=price_max`），**不是成交价，不得计入成交价中位数/分位数** |
+| `estimate` | `unknown` | 3 | 拍卖估价区间，非成交价，单独列示 |
+
+- 分工艺：陶瓷 50 条全部为 `transaction`（青花 25、粉彩 25）；刺绣 80 条中 `transaction` 14（苏绣 13、湘绣 1）、`unsold_starting_bid` 63（全部苏绣）、`estimate` 3（湘绣）。**任何趋势/定价统计必须按 `price_basis='transaction'` 过滤成交价样本**，流拍起拍价与估价仅作单列参考；该过滤逻辑属后端 A 侧改动，需协同。
+
+### 7.2 来源粒度与异常区间（B-DT-09）
+
+- `source_granularity`：`lot_page` 81 条（单拍品详情/结果页，权重 1.0）；`special_list_page` 49 条（`showspecial/309` 30 条、`showspecial/2718` 19 条，未定位到单拍品详情页，权重 0.5，`price_note` 已注明）。
+- `price_interval_flag`：`wide_gt_10x` 1 条（batch 39，青花，200~5700，28.5 倍），已写明系起拍价与估价/成交价口径拼合，仅作宽范围参考；`single_point_transaction` 1 条（落槌价 400 单点成交）。
+- 专业局限：49 条专场列表页来源未伪造具体拍品链接，需后续补采时替换为可定位单拍品页；20 条 URL 浏览器抽查待复核人执行。
+
+### 7.3 未完成项（如实声明）
+
+- 总量仍 130 条（目标 ≥240）；子类失衡：湘绣仅 5 条（目标 ≥50，成交 1/20）、苏绣成交 13（目标 ≥20）、10 个风格编码仅覆盖 6 个（缺 青花/粉彩的 `modern_minimalist`/`antique_replica`/`functional_ware`，刺绣 `double_sided`）。
+- 以上须 B 本人在遵守 `data_deadline <= collected_at` 与来源可核验前提下真实补采；本版仅完成语义字段与来源粒度整改，不将“已完成语义补全”表述为“扩充达标”。
