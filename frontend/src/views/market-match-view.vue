@@ -6,6 +6,7 @@ import { ElMessage } from "element-plus";
 import { marketApi } from "../api/market";
 import { worksApi } from "../api/works";
 import type { MarketMatch, MarketTrend, PricingSuggestion, WorkDetail } from "../api/types";
+import { useAuthStore } from "../stores/auth";
 import { toUserMessage } from "../utils/error";
 import { formatDateTime, formatPercent, formatPrice } from "../utils/format";
 import { isValidDecimalMoney, isValidPriceRange } from "../utils/publish";
@@ -14,7 +15,9 @@ import { getWorkStatusMeta } from "../utils/status";
 
 const route = useRoute();
 const router = useRouter();
+const auth = useAuthStore();
 const workId = computed(() => Number(route.params.workId));
+const isAdmin = computed(() => auth.user?.role === "admin");
 
 const work = ref<WorkDetail | null>(null);
 const trend = ref<MarketTrend | null>(null);
@@ -57,6 +60,21 @@ const trendEmpty = computed(() => {
     return true;
   }
   return trend.value.sample_count === 0 || (!trend.value.price_range.min && !trend.value.price_range.max);
+});
+const adminReferencePrice = computed(() => {
+  const currentWork = work.value;
+  if (!currentWork) {
+    return "—";
+  }
+  const min = typeof currentWork.price_min === "string" ? currentWork.price_min.trim() : "";
+  const max = typeof currentWork.price_max === "string" ? currentWork.price_max.trim() : "";
+  if (!min && !max) {
+    return "—";
+  }
+  if (min && max) {
+    return `${formatPrice(min)} – ${formatPrice(max)}`;
+  }
+  return min ? `${formatPrice(min)} 起` : `至 ${formatPrice(max)}`;
 });
 
 async function loadWork() {
@@ -109,6 +127,9 @@ async function initialize() {
 }
 
 async function handleCreatePricing() {
+  if (isAdmin.value) {
+    return;
+  }
   const materialCost = pricingForm.materialCost.trim();
   if (!isValidDecimalMoney(materialCost)) {
     ElMessage.warning("请填写有效的材料成本（非负金额，最多两位小数）");
@@ -162,7 +183,7 @@ async function handleCreatePricing() {
 }
 
 async function handleConfirmPricing() {
-  if (!pricing.value) {
+  if (isAdmin.value || !pricing.value) {
     return;
   }
   const priceMin = confirmForm.priceMin.trim();
@@ -221,7 +242,7 @@ onMounted(() => {
       <div class="flex-row">
         <el-button @click="goReport">返回分析报告</el-button>
         <el-button v-if="work && ['matched', 'published'].includes(work.status)" type="primary" @click="goPublish">
-          去确认文案与发布
+          {{ isAdmin ? "查看文案" : "去确认文案与发布" }}
         </el-button>
       </div>
     </div>
@@ -338,7 +359,8 @@ onMounted(() => {
             <div>
               <strong>暂未生成买家匹配记录</strong>
               <p class="small">
-                当前作品尚未生成已计算的买家匹配结果；左侧参考价格区间来自同工艺历史行情样本统计，不受影响。您仍可继续使用下方定价建议与确认功能。
+                当前作品尚未生成已计算的买家匹配结果；左侧参考价格区间来自同工艺历史行情样本统计，不受影响。
+                <template v-if="!isAdmin">您仍可继续使用下方定价建议与确认功能。</template>
               </p>
             </div>
           </div>
@@ -367,98 +389,108 @@ onMounted(() => {
         </section>
       </div>
 
-      <section class="card mt-16 market-form-section">
-        <h2 class="card-title">成本与工时输入</h2>
-        <el-form class="grid-3 market-form-grid" label-position="top">
-          <el-form-item label="材料成本（元，必填）" required>
-            <el-input v-model="pricingForm.materialCost" data-testid="material-cost-input" placeholder="如：320.00" />
-          </el-form-item>
-          <el-form-item label="已投入工时（小时，必填）" required>
-            <el-input v-model="pricingForm.hoursSpent" data-testid="hours-spent-input" placeholder="如：36" />
-          </el-form-item>
-          <el-form-item label="小时工资（元/小时，选填）">
-            <el-input v-model="pricingForm.hourlyRate" placeholder="未填写时按平台默认费率计算" />
-          </el-form-item>
-          <el-form-item label="复杂度评分（0–100，选填，默认使用最近分析结果）">
-            <el-input v-model="pricingForm.complexityScore" placeholder="如：72" />
-          </el-form-item>
-        </el-form>
-        <div class="flex-row market-actions-row">
-          <el-button
-            type="primary"
-            data-testid="create-pricing-button"
-            :loading="pricingLoading"
-            @click="handleCreatePricing"
-          >
-            生成定价建议
-          </el-button>
-          <span class="small muted">若缺少材料成本或工时，页面将提示补充输入；本步骤不会生成文案内容。</span>
-        </div>
+      <section v-if="isAdmin" class="card mt-16 admin-market-readonly-card" data-testid="market-admin-readonly-card">
+        <h2 class="card-title">管理员只读视图</h2>
+        <p class="admin-market-price">
+          作品参考价区间：<strong class="tabular-nums">{{ adminReferencePrice }}</strong>
+        </p>
+        <p class="admin-market-note">行情趋势与买家匹配仅供监管参考，定价计算与价格确认由作品归属传承人操作。</p>
+      </section>
 
-        <el-alert v-if="pricingError" type="error" :closable="false" class="mt-16" :title="pricingError" />
+      <template v-else>
+        <section class="card mt-16 market-form-section">
+          <h2 class="card-title">成本与工时输入</h2>
+          <el-form class="grid-3 market-form-grid" label-position="top">
+            <el-form-item label="材料成本（元，必填）" required>
+              <el-input v-model="pricingForm.materialCost" data-testid="material-cost-input" placeholder="如：320.00" />
+            </el-form-item>
+            <el-form-item label="已投入工时（小时，必填）" required>
+              <el-input v-model="pricingForm.hoursSpent" data-testid="hours-spent-input" placeholder="如：36" />
+            </el-form-item>
+            <el-form-item label="小时工资（元/小时，选填）">
+              <el-input v-model="pricingForm.hourlyRate" placeholder="未填写时按平台默认费率计算" />
+            </el-form-item>
+            <el-form-item label="复杂度评分（0–100，选填，默认使用最近分析结果）">
+              <el-input v-model="pricingForm.complexityScore" placeholder="如：72" />
+            </el-form-item>
+          </el-form>
+          <div class="flex-row market-actions-row">
+            <el-button
+              type="primary"
+              data-testid="create-pricing-button"
+              :loading="pricingLoading"
+              @click="handleCreatePricing"
+            >
+              生成定价建议
+            </el-button>
+            <span class="small muted">若缺少材料成本或工时，页面将提示补充输入；本步骤不会生成文案内容。</span>
+          </div>
 
-        <template v-if="pricing">
-          <el-alert
-            v-if="pricing.limitations?.length"
-            type="warning"
-            :closable="false"
-            class="mt-16"
-            :title="`计算限制：${pricing.limitations.join('；')}`"
-          />
-          <div class="pricing-result mt-16">
-            <div class="inset-box">
-              <div class="metric-label">建议定价</div>
-              <div class="metric-value tabular-nums">{{ formatPrice(pricing.suggested_price) }}</div>
-              <div class="small muted tabular-nums">
-                建议区间 {{ formatPrice(pricing.suggested_min) }} – {{ formatPrice(pricing.suggested_max) }}
+          <el-alert v-if="pricingError" type="error" :closable="false" class="mt-16" :title="pricingError" />
+
+          <template v-if="pricing">
+            <el-alert
+              v-if="pricing.limitations?.length"
+              type="warning"
+              :closable="false"
+              class="mt-16"
+              :title="`计算限制：${pricing.limitations.join('；')}`"
+            />
+            <div class="pricing-result mt-16">
+              <div class="inset-box">
+                <div class="metric-label">建议定价</div>
+                <div class="metric-value tabular-nums">{{ formatPrice(pricing.suggested_price) }}</div>
+                <div class="small muted tabular-nums">
+                  建议区间 {{ formatPrice(pricing.suggested_min) }} – {{ formatPrice(pricing.suggested_max) }}
+                </div>
+              </div>
+              <div class="inset-box">
+                <div class="metric-label">定价依据</div>
+                <p class="small">{{ pricing.pricing_logic || "—" }}</p>
+                <p class="small muted">
+                  数据截止 {{ pricing.data_deadline }} · {{ pricing.disclaimer || "基于人工整理样本，非实时行情" }}
+                </p>
               </div>
             </div>
-            <div class="inset-box">
-              <div class="metric-label">定价依据</div>
-              <p class="small">{{ pricing.pricing_logic || "—" }}</p>
-              <p class="small muted">
-                数据截止 {{ pricing.data_deadline }} · {{ pricing.disclaimer || "基于人工整理样本，非实时行情" }}
-              </p>
-            </div>
-          </div>
-          <el-table v-if="pricing.factors?.length" :data="pricing.factors" size="small" class="mt-12 factors-table">
-            <el-table-column prop="factor" label="因素" />
-            <el-table-column prop="weight" label="权重" width="120" align="right" />
-            <el-table-column prop="impact" label="影响说明" />
-          </el-table>
-        </template>
-      </section>
+            <el-table v-if="pricing.factors?.length" :data="pricing.factors" size="small" class="mt-12 factors-table">
+              <el-table-column prop="factor" label="因素" />
+              <el-table-column prop="weight" label="权重" width="120" align="right" />
+              <el-table-column prop="impact" label="影响说明" />
+            </el-table>
+          </template>
+        </section>
 
-      <section v-if="pricing" class="card mt-16 market-form-section">
-        <h2 class="card-title">确认定价区间</h2>
-        <p class="card-subtitle">确认后作品将进入已定价状态，确认人按当前登录身份自动记录。</p>
-        <el-form class="grid-3 market-form-grid mt-16" label-position="top">
-          <el-form-item label="最低价（元）" required>
-            <el-input v-model="confirmForm.priceMin" data-testid="confirm-price-min" />
-          </el-form-item>
-          <el-form-item label="最高价（元）" required>
-            <el-input v-model="confirmForm.priceMax" data-testid="confirm-price-max" />
-          </el-form-item>
-          <el-form-item label="备注（选填，≤1000 字）">
-            <el-input v-model="confirmForm.note" maxlength="1000" />
-          </el-form-item>
-        </el-form>
-        <el-alert v-if="confirmError" type="error" :closable="false" class="mb-12" :title="confirmError" />
-        <div class="flex-row market-actions-row">
-          <el-button
-            type="primary"
-            data-testid="confirm-pricing-button"
-            :loading="confirming"
-            :disabled="work?.status !== 'analyzed'"
-            @click="handleConfirmPricing"
-          >
-            确认定价区间
-          </el-button>
-          <span v-if="confirmationId" class="small success-text">
-            定价已确认（记录编号 #{{ confirmationId }}），可继续确认文案与发布。
-          </span>
-        </div>
-      </section>
+        <section v-if="pricing" class="card mt-16 market-form-section">
+          <h2 class="card-title">确认定价区间</h2>
+          <p class="card-subtitle">确认后作品将进入已定价状态，确认人按当前登录身份自动记录。</p>
+          <el-form class="grid-3 market-form-grid mt-16" label-position="top">
+            <el-form-item label="最低价（元）" required>
+              <el-input v-model="confirmForm.priceMin" data-testid="confirm-price-min" />
+            </el-form-item>
+            <el-form-item label="最高价（元）" required>
+              <el-input v-model="confirmForm.priceMax" data-testid="confirm-price-max" />
+            </el-form-item>
+            <el-form-item label="备注（选填，≤1000 字）">
+              <el-input v-model="confirmForm.note" maxlength="1000" />
+            </el-form-item>
+          </el-form>
+          <el-alert v-if="confirmError" type="error" :closable="false" class="mb-12" :title="confirmError" />
+          <div class="flex-row market-actions-row">
+            <el-button
+              type="primary"
+              data-testid="confirm-pricing-button"
+              :loading="confirming"
+              :disabled="work?.status !== 'analyzed'"
+              @click="handleConfirmPricing"
+            >
+              确认定价区间
+            </el-button>
+            <span v-if="confirmationId" class="small success-text">
+              定价已确认（记录编号 #{{ confirmationId }}），可继续确认文案与发布。
+            </span>
+          </div>
+        </section>
+      </template>
     </template>
   </div>
 </template>
@@ -605,5 +637,29 @@ onMounted(() => {
 
 .success-text {
   color: var(--hl-success);
+}
+
+.admin-market-readonly-card {
+  display: flex;
+  flex-direction: column;
+  gap: 10px;
+}
+
+.admin-market-price {
+  margin: 0;
+  color: var(--hl-text);
+  font-size: 14px;
+  line-height: 1.6;
+}
+
+.admin-market-price strong {
+  color: var(--hl-primary);
+}
+
+.admin-market-note {
+  margin: 0;
+  color: var(--hl-text-secondary);
+  font-size: 13px;
+  line-height: 1.7;
 }
 </style>

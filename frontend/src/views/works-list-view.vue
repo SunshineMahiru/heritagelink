@@ -30,6 +30,12 @@ const filters = reactive({
 });
 
 const isBuyer = computed(() => auth.user?.role === "buyer");
+const isAdmin = computed(() => auth.user?.role === "admin");
+const pageDescription = computed(() =>
+  isAdmin.value
+    ? "平台管理员只读视角：可查看全部作品、分析报告与市场匹配数据，上传与发起识别由归属传承人执行。"
+    : "集中管理非遗工艺作品档案，跟进图像分析、市场匹配与发布进度",
+);
 
 const STATUS_OPTIONS = [
   { value: "", label: "全部状态" },
@@ -49,13 +55,14 @@ async function loadWorks() {
   errorMessage.value = "";
   startAnalysisError.value = "";
   try {
-    const result = await worksApi.listMyWorks({
+    const query = {
       keyword: filters.keyword.trim() || undefined,
       status: filters.status || undefined,
       craft_type: filters.craftType || undefined,
       page: filters.page,
       page_size: filters.pageSize,
-    });
+    };
+    const result = isAdmin.value ? await worksApi.listPublicWorks(query) : await worksApi.listMyWorks(query);
     works.value = result.items ?? [];
     total.value = result.total ?? works.value.length;
   } catch (error) {
@@ -141,7 +148,7 @@ onMounted(() => {
     <div class="page-header page-head">
       <div>
         <h1 class="page-title">作品管理</h1>
-        <p class="page-desc">集中管理非遗工艺作品档案，跟进图像分析、市场匹配与发布进度</p>
+        <p class="page-desc">{{ pageDescription }}</p>
       </div>
       <div class="page-head-actions">
         <router-link :to="{ name: 'ai-assistant' }" class="btn-ghost">
@@ -165,7 +172,7 @@ onMounted(() => {
           </svg>
           <span>向 AI 助手问艺</span>
         </router-link>
-        <el-button v-if="!isBuyer" type="primary" class="upload-btn" @click="goUpload">
+        <el-button v-if="!isBuyer && !isAdmin" type="primary" class="upload-btn" @click="goUpload">
           <svg
             class="btn-ic"
             viewBox="0 0 24 24"
@@ -312,6 +319,7 @@ onMounted(() => {
                 <div class="work-actions">
                   <template v-if="row.status === 'draft'">
                     <el-button
+                      v-if="!isAdmin"
                       size="small"
                       type="primary"
                       plain
@@ -332,7 +340,7 @@ onMounted(() => {
                       市场匹配
                     </el-button>
                     <el-button
-                      v-if="row.status === 'analyzed'"
+                      v-if="row.status === 'analyzed' && !isAdmin"
                       size="small"
                       link
                       type="primary"
@@ -360,7 +368,9 @@ onMounted(() => {
 
         <div v-if="!loading && !works.length && !errorMessage" class="card empty-card">
           <div class="placeholder-box">
-            <span>尚无作品记录，可通过右上角「上传作品」建立首份工艺档案。</span>
+            <span>{{
+              isAdmin ? "当前平台暂无作品记录" : "尚无作品记录，可通过右上角「上传作品」建立首份工艺档案。"
+            }}</span>
           </div>
         </div>
 

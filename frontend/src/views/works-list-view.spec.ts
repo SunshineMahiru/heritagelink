@@ -1,17 +1,19 @@
 import { flushPromises, mount, type VueWrapper } from "@vue/test-utils";
 import { ElAlert, ElButton, ElImage, ElInput, ElMessage, ElOption, ElPagination, ElSelect, ElTag } from "element-plus";
-import { createPinia } from "pinia";
+import { createPinia, setActivePinia } from "pinia";
 import { h } from "vue";
 import { createMemoryHistory, createRouter, type RouteRecordRaw } from "vue-router";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 
-import type { AnalysisTask, Page, WorkListItem } from "../api/types";
+import type { AnalysisTask, AuthUser, Page, WorkListItem } from "../api/types";
+import { useAuthStore } from "../stores/auth";
 import { ApiError } from "../utils/error";
 import WorksListView from "./works-list-view.vue";
 
 vi.mock("../api/works", () => ({
   worksApi: {
     listMyWorks: vi.fn(),
+    listPublicWorks: vi.fn(),
     createAnalysisTask: vi.fn(),
   },
 }));
@@ -51,6 +53,22 @@ function makeWork(overrides: Partial<WorkListItem> = {}): WorkListItem {
   };
 }
 
+function createUser(role: AuthUser["role"] = "inheritor"): AuthUser {
+  return {
+    id: role === "admin" ? 303 : 101,
+    username: role === "admin" ? "hl_admin_ops" : "lin_master",
+    phone: null,
+    email: null,
+    role,
+    avatar_url: null,
+    is_active: true,
+    is_verified: true,
+    cert_status: role === "inheritor" ? "verified" : null,
+    created_at: "2026-12-01T08:00:00+08:00",
+    updated_at: "2026-12-01T08:00:00+08:00",
+  };
+}
+
 function makeTask(workId = 1): AnalysisTask {
   return {
     task_id: 901,
@@ -80,13 +98,17 @@ const works = [
 
 const wrappers: VueWrapper[] = [];
 
-async function mountWorks() {
+async function mountWorks(role: AuthUser["role"] = "inheritor") {
+  const pinia = createPinia();
+  setActivePinia(pinia);
+  const auth = useAuthStore();
+  auth.$patch({ accessToken: "test-token", user: createUser(role) });
   const router = createRouter({ history: createMemoryHistory(), routes });
   await router.push("/works");
   await router.isReady();
   const wrapper = mount(WorksListView, {
     global: {
-      plugins: [createPinia(), router],
+      plugins: [pinia, router],
       components: { ElAlert, ElButton, ElImage, ElInput, ElOption, ElPagination, ElSelect, ElTag },
       directives: {
         loading: { mounted() {}, updated() {} },
@@ -110,9 +132,11 @@ function findCard(wrapper: VueWrapper, title: string) {
 describe("works-list-view", () => {
   beforeEach(() => {
     vi.mocked(worksApi.listMyWorks).mockResolvedValue(makePage(works));
+    vi.mocked(worksApi.listPublicWorks).mockResolvedValue(makePage(works));
     vi.mocked(worksApi.createAnalysisTask).mockResolvedValue(makeTask());
     vi.spyOn(ElMessage, "success").mockImplementation(() => ({ close: () => undefined }) as never);
     vi.spyOn(ElMessage, "error").mockImplementation(() => ({ close: () => undefined }) as never);
+    vi.spyOn(ElMessage, "info").mockImplementation(() => ({ close: () => undefined }) as never);
   });
 
   afterEach(() => {
@@ -238,5 +262,58 @@ describe("works-list-view", () => {
     await wrapper.find(".query-btn").trigger("click");
     await flushPromises();
     expect(wrapper.find(".start-analysis-alert").exists()).toBe(false);
+  });
+
+  it("loads public works for admin, hides upload and task buttons, and keeps read-only navigation", async () => {
+    const { wrapper, router } = await mountWorks("admin");
+
+    expect(worksApi.listPublicWorks).toHaveBeenCalledTimes(1);
+    expect(worksApi.listPublicWorks).toHaveBeenCalledWith({
+      keyword: undefined,
+      status: undefined,
+      craft_type: undefined,
+      page: 1,
+      page_size: 10,
+    });
+    expect(worksApi.listMyWorks).not.toHaveBeenCalled();
+    expect(worksApi.createAnalysisTask).not.toHaveBeenCalled();
+    expect(ElMessage.info).not.toHaveBeenCalled();
+    expect(wrapper.find(".upload-btn").exists()).toBe(false);
+    expect(wrapper.find(".start-analysis-btn").exists()).toBe(false);
+    expect(wrapper.text()).not.toContain("发起工艺识别");
+    expect(wrapper.text()).not.toContain("重新识别");
+    expect(wrapper.findAll("button, a").filter((node) => node.text().includes("上传作品"))).toHaveLength(0);
+    expect(wrapper.text()).toContain(
+      "平台管理员只读视角：可查看全部作品、分析报告与市场匹配数据，上传与发起识别由归属传承人执行。",
+    );
+
+    const draftCard = findCard(wrapper, "草稿青花梅瓶");
+    expect(draftCard.findAll("button")).toHaveLength(0);
+    expect(draftCard.text()).toContain("草稿");
+
+    const analyzedCard = findCard(wrapper, "已分析青花玉壶春瓶");
+    expect(analyzedCard.text()).toContain("查看报告");
+    expect(analyzedCard.text()).toContain("市场匹配");
+    expect(analyzedCard.find(".start-analysis-btn").exists()).toBe(false);
+
+    const publishedCard = findCard(wrapper, "已发布苏绣屏心");
+    expect(publishedCard.text()).toContain("查看报告");
+    expect(publishedCard.text()).toContain("文案发布");
+
+    const pushSpy = vi.spyOn(router, "push");
+    const marketButton = analyzedCard.findAll("button").find((button) => button.text().includes("市场匹配"));
+    expect(marketButton).toBeDefined();
+    await marketButton?.trigger("click");
+    await flushPromises();
+    expect(pushSpy).toHaveBeenCalledWith({ name: "market-match", params: { workId: 2 } });
+  });
+
+  it("shows the admin empty-state copy without an upload hint", async () => {
+    vi.mocked(worksApi.listPublicWorks).mockResolvedValue(makePage([]));
+    const { wrapper } = await mountWorks("admin");
+
+    expect(wrapper.find(".empty-card").text()).toContain("当前平台暂无作品记录");
+    expect(wrapper.find(".empty-card").text()).not.toContain("上传作品");
+    expect(wrapper.find(".upload-btn").exists()).toBe(false);
   });
 });

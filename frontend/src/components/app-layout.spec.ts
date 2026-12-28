@@ -118,7 +118,8 @@ describe("app-layout navigation", () => {
     expect(aiLink.text()).not.toContain("AI AI 助手");
     expect(aiLink.find("svg.nav-icon").exists()).toBe(true);
     expect(aiLink.find("svg.nav-icon").attributes("aria-hidden")).toBe("true");
-    expect(aiLink.find(".nav-dot").exists()).toBe(true);
+    expect(aiLink.find(".nav-dot").exists()).toBe(false);
+    expect(wrapper.findAll(".nav-dot")).toHaveLength(0);
     expect(aiLink.find(".ai-badge").exists()).toBe(false);
     expect(wrapper.find(".ai-badge").exists()).toBe(false);
   });
@@ -131,16 +132,35 @@ describe("app-layout navigation", () => {
     expect(wrapper.text()).not.toContain("作品管理");
     expect(wrapper.text()).not.toContain("上传作品");
     expect(wrapper.find('a[href="/works/upload"]').exists()).toBe(false);
+    expect(wrapper.findAll(".nav-dot")).toHaveLength(0);
     expect(wrapper.findAll(".nav-link.active")).toHaveLength(1);
   });
 
-  it("renders works and ai-assistant links for admin instead of an empty menu", async () => {
+  it("renders works, ai-assistant and notifications links for admin without fake red dots", async () => {
     const { wrapper } = await mountLayout("admin", "/works");
 
-    expect(navLabels(wrapper)).toEqual(["作品管理", "AI 助手"]);
+    expect(navLabels(wrapper)).toEqual(["作品管理", "AI 助手", "通知"]);
     expect(wrapper.find('a[href="/works"]').exists()).toBe(true);
     expect(wrapper.find('a[href="/assistant"]').exists()).toBe(true);
+    expect(wrapper.find('a[href="/notifications"]').exists()).toBe(true);
+    expect(wrapper.findAll(".nav-dot")).toHaveLength(0);
     expect(wrapper.find(".icon-btn").exists()).toBe(false);
+  });
+
+  it("navigates admin from the user menu to profile without highlighting any main nav item", async () => {
+    const { wrapper, router } = await mountLayout("admin", "/works", true);
+    await wrapper.find("button.user-pill").trigger("click");
+    await nextTick();
+    const profileItem = wrapper
+      .findAll('#user-menu-panel [role="menuitem"]')
+      .find((item) => item.text().trim() === "个人资料");
+    expect(profileItem).toBeDefined();
+    await profileItem?.trigger("click");
+    await flushPromises();
+    await nextTick();
+
+    expect(router.currentRoute.value.path).toBe("/profile");
+    expect(activeLabels(wrapper)).toEqual([]);
   });
 
   it("highlights only works for nested work flow routes", async () => {

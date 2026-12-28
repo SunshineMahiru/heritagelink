@@ -8,13 +8,16 @@ import { publishApi } from "../api/publish";
 import { worksApi } from "../api/works";
 import type { CopyDraft, PublishRecord, WorkDetail } from "../api/types";
 import { useAgentSessionProgress } from "../composables/useAgentSessionProgress";
+import { useAuthStore } from "../stores/auth";
 import { formatDateTime } from "../utils/format";
 import { copyTextToClipboard, getContentTypeLabel, getDraftStatusLabel, PLATFORM_OPTIONS } from "../utils/publish";
 import { getTaskPhaseLabel, getWorkStatusMeta, PUBLISH_STATUS_META } from "../utils/status";
 
 const route = useRoute();
 const router = useRouter();
+const auth = useAuthStore();
 const workId = computed(() => Number(route.params.workId));
+const isAdmin = computed(() => auth.user?.role === "admin");
 
 const work = ref<WorkDetail | null>(null);
 const drafts = ref<CopyDraft[]>([]);
@@ -23,6 +26,9 @@ const loading = ref(false);
 const draftsLoading = ref(false);
 const errorMessage = ref("");
 const draftsError = ref("");
+const records = ref<PublishRecord[]>([]);
+const recordsLoading = ref(false);
+const recordsError = ref("");
 
 const generatingError = ref("");
 const instructions = ref("");
@@ -137,16 +143,33 @@ async function loadDrafts() {
   }
 }
 
+async function loadRecords() {
+  recordsLoading.value = true;
+  recordsError.value = "";
+  try {
+    const result = await publishApi.listRecords({ work_id: workId.value, page: 1, page_size: 20 });
+    records.value = result.items ?? [];
+  } catch (error) {
+    records.value = [];
+    recordsError.value = toUserMessage(error);
+  } finally {
+    recordsLoading.value = false;
+  }
+}
+
 async function initialize() {
   loading.value = true;
   await loadWork();
   if (work.value && canUsePublishing.value) {
-    await loadDrafts();
+    await Promise.all([loadDrafts(), loadRecords()]);
   }
   loading.value = false;
 }
 
 async function handleGenerateCopy() {
+  if (isAdmin.value) {
+    return;
+  }
   if (!work.value || work.value.status !== "matched") {
     ElMessage.warning("仅已定价（matched）作品可生成营销文案");
     return;
@@ -166,6 +189,9 @@ async function handleGenerateCopy() {
 }
 
 async function handleSaveDraft() {
+  if (isAdmin.value) {
+    return;
+  }
   const draft = selectedDraft.value;
   if (!draft) {
     return;
@@ -203,6 +229,9 @@ async function handleSaveDraft() {
 }
 
 async function handleConfirmPublish() {
+  if (isAdmin.value) {
+    return;
+  }
   const draft = selectedDraft.value;
   if (!draft) {
     ElMessage.warning("请先选择要发布的文案版本");
@@ -236,7 +265,7 @@ async function handleConfirmPublish() {
     } else {
       ElMessage.success("已生成外部平台发布记录，请复制文案后自行粘贴发布");
     }
-    await loadDrafts();
+    await Promise.all([loadDrafts(), loadRecords()]);
   } catch (error) {
     if (isApiError(error) && error.code === 40903) {
       publishError.value = "草稿已被修改或状态不符（旧确认已失效），请刷新草稿列表后重新确认。";
@@ -299,8 +328,17 @@ function stopGeneration() {
       >
     </el-alert>
 
+    <el-alert
+      v-if="isAdmin && work && canUsePublishing"
+      type="info"
+      :closable="false"
+      class="mb-16"
+      data-testid="publish-admin-readonly-alert"
+      title="管理员只读预览：文案生成、修改与确认发布仅作品归属传承人可操作。"
+    />
+
     <template v-if="work && canUsePublishing">
-      <section class="card">
+      <section v-if="!isAdmin" class="card">
         <div class="flex-between">
           <div>
             <h2 class="card-title" style="margin: 0">生成多版本文案</h2>
@@ -366,15 +404,21 @@ function stopGeneration() {
         <div class="flex-between">
           <div>
             <h2 class="card-title" style="margin: 0">文案版本（共 {{ drafts.length }} 版）</h2>
-            <p class="card-subtitle">选择任一版本即可编辑标题与正文；外部平台仅提供文案复制，不会自动发布。</p>
+            <p class="card-subtitle">
+              {{
+                isAdmin
+                  ? "选择任一版本查看文案标题与正文（只读）。"
+                  : "选择任一版本即可编辑标题与正文；外部平台仅提供文案复制，不会自动发布。"
+              }}
+            </p>
           </div>
           <el-button size="small" @click="loadDrafts">刷新草稿</el-button>
         </div>
 
-        <div v-if="drafts.length === 0" class="placeholder-box mt-16">
+        <div v-if="drafts.length === 0" class="placeholder-box mt-16" data-testid="drafts-empty-state">
           <div>
-            <strong>暂无文案草稿</strong>
-            <p class="small">点击「生成文案」后，各版本文案将分别保存为草稿；生成完成后可刷新查看。</p>
+            <strong>{{ isAdmin ? "该作品暂无文案草稿" : "暂无文案草稿" }}</strong>
+            <p v-if="!isAdmin" class="small">点击「生成文案」后，各版本文案将分别保存为草稿；生成完成后可刷新查看。</p>
           </div>
         </div>
 
@@ -402,46 +446,68 @@ function stopGeneration() {
           </div>
 
           <div v-if="selectedDraft" class="edit-panel mt-16">
-            <div class="flex-between">
-              <h3 class="card-title" style="margin: 0">
-                编辑：{{ getContentTypeLabel(selectedDraft.content_type) }}（草稿 #{{ selectedDraft.draft_id }}，v{{
-                  selectedDraft.version
-                }}）
-              </h3>
-              <span v-if="isDirty" class="small warning-text">有未保存修改</span>
-            </div>
-            <el-form label-position="top" class="mt-12">
-              <el-form-item label="标题（1～200 个字符）" required>
-                <el-input v-model="editTitle" data-testid="draft-title-input" maxlength="200" show-word-limit />
-              </el-form-item>
-              <el-form-item label="正文（1～20000 个字符）" required>
-                <el-input
-                  v-model="editContent"
-                  data-testid="draft-content-input"
-                  type="textarea"
-                  :rows="10"
-                  maxlength="20000"
-                  show-word-limit
-                />
-              </el-form-item>
-            </el-form>
-            <el-alert v-if="editError" type="error" :closable="false" class="mb-12" :title="editError" />
-            <div class="flex-row">
-              <el-button
-                data-testid="save-draft-button"
-                :loading="savingEdit"
-                :disabled="!isDirty"
-                @click="handleSaveDraft"
-              >
-                保存编辑
-              </el-button>
-              <span v-if="editMessage" class="small success-text">{{ editMessage }}</span>
-            </div>
+            <template v-if="isAdmin">
+              <div class="flex-between">
+                <h3 class="card-title" style="margin: 0">
+                  只读预览：{{ getContentTypeLabel(selectedDraft.content_type) }}（草稿 #{{
+                    selectedDraft.draft_id
+                  }}，v{{ selectedDraft.version }}）
+                </h3>
+                <el-tag size="small" type="info">{{ getDraftStatusLabel(selectedDraft.status) }}</el-tag>
+              </div>
+              <div class="admin-draft-readonly mt-12" data-testid="admin-draft-readonly">
+                <div class="admin-draft-field">
+                  <span class="admin-draft-label">标题</span>
+                  <p class="admin-draft-title" data-testid="admin-draft-title">{{ selectedDraft.title }}</p>
+                </div>
+                <div class="admin-draft-field">
+                  <span class="admin-draft-label">正文</span>
+                  <p class="admin-draft-content" data-testid="admin-draft-content">{{ selectedDraft.content }}</p>
+                </div>
+              </div>
+            </template>
+            <template v-else>
+              <div class="flex-between">
+                <h3 class="card-title" style="margin: 0">
+                  编辑：{{ getContentTypeLabel(selectedDraft.content_type) }}（草稿 #{{ selectedDraft.draft_id }}，v{{
+                    selectedDraft.version
+                  }}）
+                </h3>
+                <span v-if="isDirty" class="small warning-text">有未保存修改</span>
+              </div>
+              <el-form label-position="top" class="mt-12">
+                <el-form-item label="标题（1～200 个字符）" required>
+                  <el-input v-model="editTitle" data-testid="draft-title-input" maxlength="200" show-word-limit />
+                </el-form-item>
+                <el-form-item label="正文（1～20000 个字符）" required>
+                  <el-input
+                    v-model="editContent"
+                    data-testid="draft-content-input"
+                    type="textarea"
+                    :rows="10"
+                    maxlength="20000"
+                    show-word-limit
+                  />
+                </el-form-item>
+              </el-form>
+              <el-alert v-if="editError" type="error" :closable="false" class="mb-12" :title="editError" />
+              <div class="flex-row">
+                <el-button
+                  data-testid="save-draft-button"
+                  :loading="savingEdit"
+                  :disabled="!isDirty"
+                  @click="handleSaveDraft"
+                >
+                  保存编辑
+                </el-button>
+                <span v-if="editMessage" class="small success-text">{{ editMessage }}</span>
+              </div>
+            </template>
           </div>
         </template>
       </section>
 
-      <section v-if="selectedDraft" class="card mt-16">
+      <section v-if="!isAdmin && selectedDraft" class="card mt-16">
         <h2 class="card-title">确认与发布</h2>
         <p class="card-subtitle">确认发布时将校验草稿版本与内容是否一致；若草稿有修改或确认已过期，需重新确认。</p>
 
@@ -504,6 +570,43 @@ function stopGeneration() {
               {{ publishResult.published_url || "由买家端公开列表查看" }}
             </p>
           </template>
+        </div>
+      </section>
+
+      <section v-loading="recordsLoading" class="card mt-16" data-testid="publish-records-section">
+        <div class="flex-between">
+          <div>
+            <h2 class="card-title" style="margin: 0">发布记录（共 {{ records.length }} 条）</h2>
+            <p class="card-subtitle">仅展示已确认发布的历史记录，按时间倒序排列。</p>
+          </div>
+          <el-button size="small" @click="loadRecords">刷新记录</el-button>
+        </div>
+
+        <el-alert v-if="recordsError" type="error" :closable="false" class="mt-12" :title="recordsError">
+          <template #default>
+            <el-button size="small" class="mt-8" @click="loadRecords">重新加载发布记录</el-button>
+          </template>
+        </el-alert>
+
+        <div v-else-if="records.length === 0" class="placeholder-box mt-16">
+          <div>
+            <strong>暂无发布记录</strong>
+          </div>
+        </div>
+
+        <div v-else class="publish-record-list mt-16">
+          <article v-for="record in records" :key="record.publish_record_id" class="publish-record-item">
+            <div class="flex-between">
+              <strong>{{ record.title }}</strong>
+              <el-tag size="small" type="info">{{ publishRecordStatusLabel(record) }}</el-tag>
+            </div>
+            <p class="small muted mt-8">
+              记录 #{{ record.publish_record_id }} ·
+              {{ record.platform === "heritage_link" ? "遗脉平台" : "外部手工" }} ·
+              {{ getContentTypeLabel(record.content_type) }} · 确认于 {{ formatDateTime(record.created_at) }}
+            </p>
+            <p class="publish-record-content">{{ record.content }}</p>
+          </article>
         </div>
       </section>
     </template>
@@ -583,6 +686,74 @@ function stopGeneration() {
   margin: 6px 0 0;
   font-family: inherit;
   font-size: 13px;
+  white-space: pre-wrap;
+}
+
+.admin-draft-readonly {
+  display: flex;
+  flex-direction: column;
+  gap: 14px;
+  padding: 16px;
+  background: var(--hl-paper-soft);
+  border: 1px solid var(--hl-border);
+  border-radius: 10px;
+}
+
+.admin-draft-field {
+  display: flex;
+  flex-direction: column;
+  gap: 6px;
+  min-width: 0;
+}
+
+.admin-draft-label {
+  color: var(--hl-muted);
+  font-size: 12px;
+  font-weight: 600;
+}
+
+.admin-draft-title {
+  margin: 0;
+  color: var(--hl-text);
+  font-size: 15px;
+  font-weight: 600;
+  line-height: 1.6;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.admin-draft-content {
+  margin: 0;
+  color: var(--hl-text);
+  font-size: 13.5px;
+  line-height: 1.8;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}
+
+.publish-record-list {
+  display: flex;
+  flex-direction: column;
+  gap: 12px;
+}
+
+.publish-record-item {
+  padding: 12px 14px;
+  background: #f8fafc;
+  border: 1px solid var(--hl-border);
+  border-radius: 8px;
+}
+
+.publish-record-item p {
+  margin: 0;
+}
+
+.publish-record-content {
+  margin-top: 8px !important;
+  color: var(--hl-text);
+  font-size: 13px;
+  line-height: 1.7;
+  overflow-wrap: anywhere;
   white-space: pre-wrap;
 }
 </style>
