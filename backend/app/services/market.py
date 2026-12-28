@@ -19,6 +19,7 @@ from app.core.errors import ApiError
 from app.core.permissions import require_inheritor, require_owner
 from app.schemas.market import ConfirmPricingRequest, PricingRequest
 from app.schemas.works import CRAFT_SUB_TYPES, STYLE_TAGS
+from app.services.evidence import build_evidence
 from app.services.works import WorkImageRecord, WorkRecord, format_time, serialize_work
 
 TWO = Decimal("0.01")
@@ -60,6 +61,7 @@ class SeedRecord:
     source_url: str
     collected_at: date
     data_deadline: date
+    price_basis: str = "transaction"
 
 
 @dataclass
@@ -134,12 +136,17 @@ class MarketStats:
     hot_styles: list[dict[str, Any]] = field(default_factory=list)
     sources: list[dict[str, Any]] = field(default_factory=list)
     data_deadline: date = DEFAULT_DATA_DEADLINE
+    n_sold: int = 0
+    n_unsold: int = 0
 
 
 def summarize_samples(samples: list[SeedRecord]) -> MarketStats:
-    """用样本价格区间中点统计分位数（min/max/median/q1/q3），空样本返回空统计。"""
+    """仅用真实成交价（price_basis=transaction）样本统计价格分位数，流拍起拍价单列计数不计入。"""
 
-    if not samples:
+    sold = [item for item in samples if item.price_basis == "transaction"]
+    n_unsold = sum(1 for item in samples if item.price_basis == "unsold_starting_bid")
+    if not sold:
+        fallback_deadline = max((item.data_deadline for item in samples), default=DEFAULT_DATA_DEADLINE)
         return MarketStats(
             sample_count=0,
             price_min=None,
@@ -147,7 +154,9 @@ def summarize_samples(samples: list[SeedRecord]) -> MarketStats:
             median=None,
             q1=None,
             q3=None,
-            data_deadline=DEFAULT_DATA_DEADLINE,
+            data_deadline=fallback_deadline,
+            n_sold=0,
+            n_unsold=n_unsold,
         )
 
     def quantile(points: list[Decimal], ratio: Decimal) -> Decimal:
@@ -160,23 +169,23 @@ def summarize_samples(samples: list[SeedRecord]) -> MarketStats:
         weight = position - Decimal(lower)
         return ordered[lower] + (ordered[upper] - ordered[lower]) * weight
 
-    midpoints = [(item.price_min + item.price_max) / Decimal(2) for item in samples]
-    style_counter = Counter(item.style_tag for item in samples if item.style_tag)
+    midpoints = [(item.price_min + item.price_max) / Decimal(2) for item in sold]
+    style_counter = Counter(item.style_tag for item in sold if item.style_tag)
     hot_styles = [
         {"code": code, "sample_count": count}
         for code, count in sorted(style_counter.items(), key=lambda pair: (-pair[1], pair[0]))
     ][:5]
     sources_map: dict[str, date] = {}
-    for item in samples:
+    for item in sold:
         current = sources_map.get(item.source_url)
         if current is None or item.collected_at < current:
             sources_map[item.source_url] = item.collected_at
     sources = [
         {"source_url": url, "collected_at": collected.isoformat()} for url, collected in sorted(sources_map.items())
     ]
-    deadline = max(item.data_deadline for item in samples)
+    deadline = max(item.data_deadline for item in sold)
     return MarketStats(
-        sample_count=len(samples),
+        sample_count=len(sold),
         price_min=min(midpoints),
         price_max=max(midpoints),
         median=quantile(midpoints, Decimal("0.5")),
@@ -185,6 +194,8 @@ def summarize_samples(samples: list[SeedRecord]) -> MarketStats:
         hot_styles=hot_styles,
         sources=sources,
         data_deadline=deadline,
+        n_sold=len(sold),
+        n_unsold=n_unsold,
     )
 
 
@@ -325,17 +336,18 @@ class MarketService:
         samples = await self._store.seed_records(craft_type=craft_type, sub_type=sub_type, style_tag=style, since=since)
         stats = summarize_samples(samples)
         demand = demand_level_of(stats.sample_count)
+        unsold_note = f"（另有 {stats.n_unsold} 条流拍起拍样本未计入成交价）" if stats.n_unsold else ""
         if stats.sample_count == 0:
-            summary = "当前筛选条件下暂无可用静态样本，不生成市场结论。"
+            summary = f"当前筛选条件下暂无可用静态样本（真实成交样本 0 条）{unsold_note}，不生成市场结论。"
         elif stats.sample_count < MIN_SAMPLES:
             summary = (
-                f"当前仅 {stats.sample_count} 条有效样本，低于最小样本量 {MIN_SAMPLES}，"
+                f"当前仅 {stats.sample_count} 条真实成交样本，低于最小样本量 {MIN_SAMPLES}{unsold_note}，"
                 "仅展示样本价格区间，不判断需求热度。"
             )
         else:
             summary = (
                 f"基于 {stats.sample_count} 条人工整理静态样本（数据截止 {stats.data_deadline.isoformat()}），"
-                f"样本价格区间中点中位数为 {_money(stats.median)} 元，价格分布仅供参考。"
+                f"真实成交样本价格区间中点中位数为 {_money(stats.median)} 元，仅供参考{unsold_note}。"
             )
         return {
             "trend_summary": summary,
@@ -349,6 +361,9 @@ class MarketService:
             "hot_styles": stats.hot_styles,
             "demand_level": demand,
             "sample_count": stats.sample_count,
+            "n_sold": stats.n_sold,
+            "n_unsold": stats.n_unsold,
+            "price_basis": "transaction",
             "data_deadline": stats.data_deadline.isoformat(),
             "disclaimer": DISCLAIMER,
             "sources": stats.sources,
@@ -435,6 +450,14 @@ class MarketService:
                 "created_at": format_time(record.created_at),
                 "updated_at": format_time(record.updated_at),
                 "data_deadline": record.data_deadline.isoformat(),
+                "evidence": build_evidence(
+                    rule={
+                        "match_score": float(record.match_score),
+                        "match_reason": record.match_reason,
+                        "algorithm_version": MATCH_ALGORITHM_VERSION,
+                        "data_deadline": record.data_deadline.isoformat(),
+                    }
+                ),
             }
             for record in records
         ]
@@ -602,6 +625,15 @@ class MarketService:
             "data_deadline": saved.data_deadline.isoformat(),
             "disclaimer": saved.disclaimer,
             "created_at": format_time(saved.created_at),
+            "evidence": build_evidence(
+                rule={
+                    "pricing_logic": saved.pricing_logic,
+                    "formula_version": saved.formula_version,
+                    "cost_target": _money(cost_target),
+                    "factors": saved.factors,
+                    "input_snapshot": saved.input_snapshot,
+                }
+            ),
         }
 
     async def create_pricing(self, principal: Any, payload: PricingRequest) -> dict[str, Any]:

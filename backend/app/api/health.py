@@ -10,13 +10,19 @@ router = APIRouter(tags=["health"])
 
 
 @router.get("/health/live")
+@router.get("/api/v1/health/live")
 async def health_live() -> dict[str, str]:
-    """存活探针：进程事件循环可响应即返回 ok，不依赖外部服务。"""
+    """存活探针：进程事件循环可响应即返回 ok，不依赖外部服务。
+
+    根路径供容器健康检查直连后端；`/api/v1/health/live` 走现有 `/api/` 反向代理，
+    公网探针无需改动 nginx 配置即可拿到 JSON。
+    """
 
     return {"status": "ok"}
 
 
 @router.get("/health/ready")
+@router.get("/api/v1/health/ready")
 async def health_ready(request: Request) -> JSONResponse:
     """就绪探针：数据库可达且可执行查询才返回 200。"""
 
