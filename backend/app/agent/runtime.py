@@ -79,6 +79,7 @@ class AgentRuntime:
         handlers: AgentToolHandlers | None = None,
         clock: Callable[[], datetime] | None = None,
         retry_backoff_seconds: float = 0.0,
+        task_store: Any | None = None,
     ) -> None:
         self._store = store
         self._registry = registry
@@ -88,6 +89,7 @@ class AgentRuntime:
         self._tool_handlers = handlers
         self._clock = clock or (lambda: datetime.now(UTC))
         self._retry_backoff = retry_backoff_seconds
+        self._task_store = task_store
 
     # ------------------------------------------------------------------ 入口
     async def run(self, session_id: int, *, input_data: dict[str, Any] | None = None) -> dict[str, Any] | None:
@@ -119,14 +121,21 @@ class AgentRuntime:
         graph = self._build_graph(session)
         checkpointer = _SessionCheckpointer(self._store, session.id)
         state = await checkpointer.load(str(session.id))
-        if state is None:
-            state = self._initial_state(session, {})
-        state = await graph.resume(
-            str(session.id),
-            human_input,
-            checkpointer=checkpointer,
-            retry_backoff_seconds=self._retry_backoff,
-        )
+        if state is not None and state.get("status") == "waiting_input":
+            state = await graph.resume(
+                str(session.id),
+                human_input,
+                checkpointer=checkpointer,
+                retry_backoff_seconds=self._retry_backoff,
+            )
+        else:
+            # 无挂起检查点（例如运行中被中断后取消）：从初始状态重新执行当前会话状态图。
+            state = await graph.run(
+                self._initial_state(session, {}),
+                session_id=str(session.id),
+                checkpointer=checkpointer,
+                retry_backoff_seconds=self._retry_backoff,
+            )
         elapsed = time.perf_counter() - started
         await self._handle_result(session, state, graph, elapsed)
         if state.get("status") == "failed":
@@ -306,7 +315,7 @@ class AgentRuntime:
         else:
             tokens = int(output.get("token_usage") or 0) if isinstance(output, dict) else 0
         state["token_usage"] = int(state.get("token_usage", 0)) + tokens
-        await self._record_tool_call(
+        record = await self._record_tool_call(
             session,
             state,
             name,
@@ -319,6 +328,8 @@ class AgentRuntime:
             estimated_cost=usage.cost_value,
             usage_detail=usage.detail(),
         )
+        if name == "analyze_work_image" and record is not None:
+            state["analyze_tool_call_id"] = record.id
         return output
 
     async def _record_tool_call(
@@ -335,7 +346,7 @@ class AgentRuntime:
         *,
         estimated_cost: float = 0.0,
         usage_detail: dict[str, Any] | None = None,
-    ) -> None:
+    ) -> Any:
         del state
         input_summary = sanitize_summary(arguments)
         output_summary = sanitize_summary(output) if output else None
@@ -358,7 +369,7 @@ class AgentRuntime:
             now=self._clock(),
         )
         if self._publisher is None:
-            return
+            return record
         task_id = self._task_id(session)
         try:
             await self._publisher.tool_call(
@@ -375,7 +386,8 @@ class AgentRuntime:
                 error_message=error_message,
             )
         except Exception:  # noqa: BLE001
-            return
+            return record
+        return record
 
     # ------------------------------------------------------------------ 结果处理
     @staticmethod
@@ -465,8 +477,10 @@ class AgentRuntime:
             )
             await self._update_session(session, {"total_tokens": total_tokens, "total_latency": total_latency})
             await self._save_agent_message(session, f"执行失败：{message}", sender="system")
+            await self._update_session(session, {}, context_updates={"last_error": {"code": code, "message": message}})
             if session.session_type == "analysis" and session.work_id is not None:
-                await self._rollback_work_to_draft(session.work_id)
+                await self._rollback_analysis_work(session)
+            await self._finalize_task(session, succeeded=False, error_code=code, error_message=message)
             if self._publisher is not None:
                 try:
                     await self._publisher.error(
@@ -493,8 +507,9 @@ class AgentRuntime:
             current_step="已完成",
             progress=1.0,
             status="completed",
-            context_updates={"confirmation_type": None, "pending_interrupt": None},
+            context_updates={"confirmation_type": None, "pending_interrupt": None, "last_error": None},
         )
+        await self._finalize_task(session, succeeded=True)
         await self._update_session(session, {"total_tokens": total_tokens, "total_latency": total_latency})
         await self._save_agent_message(
             session,
@@ -526,14 +541,47 @@ class AgentRuntime:
             except Exception:  # noqa: BLE001
                 pass
 
-    async def _rollback_work_to_draft(self, work_id: int) -> None:
+    async def _rollback_analysis_work(self, session: AgentSessionRecord) -> None:
+        """分析失败时按发起前的作品状态精确回滚，避免把已分析作品错误退回草稿。"""
+
         try:
-            work = await self._store.get_work(work_id)
+            if session.session_type != "analysis" or session.work_id is None:
+                return
+            latest = await self._store.get_session(session.id) or session
+            target = str((latest.context or {}).get("previous_work_status") or "draft")
+            if target not in {"draft", "analyzed"}:
+                target = "draft"
+            work = await self._store.get_work(session.work_id)
             if work is not None and work.status == "analyzing":
                 await self._store.transition_work_status(
-                    work_id=work_id, expected_status="analyzing", new_status="draft"
+                    work_id=session.work_id, expected_status="analyzing", new_status=target
                 )
         except Exception:  # noqa: BLE001 - 回退失败留给人工/运维处理，不覆盖原始错误
+            return
+
+    async def _finalize_task(
+        self,
+        session: AgentSessionRecord,
+        *,
+        succeeded: bool,
+        error_code: str | None = None,
+        error_message: str | None = None,
+    ) -> None:
+        task_id = self._task_id(session)
+        if task_id is None or self._task_store is None:
+            return
+        finalize = getattr(self._task_store, "finalize_resumed_task", None)
+        if not callable(finalize):
+            return
+        try:
+            await finalize(
+                task_id,
+                self._clock(),
+                succeeded=succeeded,
+                error_code=error_code,
+                error_message=error_message,
+            )
+        except Exception:  # noqa: BLE001 - 任务台账收尾失败不覆盖主流程结果
             return
 
     # ------------------------------------------------------------------ 分析状态图
@@ -566,8 +614,7 @@ class AgentRuntime:
                 "needs_craft_confirmation": uncertain,
                 "degraded": bool(state.get("degraded")) or bool(output.get("degraded")),
             }
-            analysis_id = await self._save_partial_analysis(session, next_state, output, transition_work=False)
-            next_state["analysis_id"] = analysis_id
+            # 中间分析只保存在图状态中，work_analysis 正式表在 generate_report 成功后一次性写入。
             return next_state
 
         def after_analyze(state: dict[str, Any]) -> str:
@@ -597,7 +644,7 @@ class AgentRuntime:
                 )
                 return state
             analysis = state.get("analysis") or {}
-            await self._save_partial_analysis(session, state, analysis, transition_work=True)
+            # 低置信度等待人工确认期间不写正式分析表、不置 analyzed，作品保持 analyzing。
             payload = {
                 "candidates": {
                     "craft_type": analysis.get("craft_type"),
@@ -656,15 +703,17 @@ class AgentRuntime:
             work = await self._store.get_work(state["work_id"])
             assert work is not None
             model_versions = analysis.get("model_versions") or {}
+            # 推理服务实际返回 image_model；优先读取真实键名，不再截断完整版本号。
             image_version = str(
-                model_versions.get("classifier")
+                model_versions.get("image_model")
+                or model_versions.get("classifier")
                 or model_versions.get("image")
                 or model_versions.get("classifier_version")
                 or "efficientnet-b0"
-            )[:20]
-            vl_version = str(model_versions.get("vl") or "unavailable")[:15]
-            text_version = str(output.get("model_version") or "template")[:15]
-            compact_version = f"{image_version};{vl_version};{text_version}"[:50]
+            )
+            vl_version = str(model_versions.get("vl") or "unavailable")
+            text_version = str(output.get("model_version") or "template")
+            compact_version = f"{image_version};{vl_version};{text_version}"
             record = WorkAnalysisRecord(
                 id=0,
                 work_id=work.id,
@@ -694,6 +743,7 @@ class AgentRuntime:
                 await self._store.transition_work_status(
                     work_id=work.id, expected_status="analyzing", new_status="analyzed"
                 )
+            await self._backfill_analysis_tool_call(state, saved.id)
             await self._set_phase(
                 session,
                 phase="generating",
@@ -724,54 +774,20 @@ class AgentRuntime:
         graph.add_edge("generate_report", END)
         return graph
 
-    async def _save_partial_analysis(
-        self,
-        session: AgentSessionRecord,
-        state: dict[str, Any],
-        analysis: dict[str, Any],
-        *,
-        transition_work: bool = False,
-    ) -> int:
-        work_id = state.get("work_id") or session.work_id
-        if not isinstance(work_id, int):
-            return 0
-        existing = await self._store.get_work_analysis(work_id)
-        record = WorkAnalysisRecord(
-            id=existing.id if existing else 0,
-            work_id=work_id,
-            task_id=self._task_id(session),
-            analysis_version=str(analysis.get("analysis_version") or "analysis-v1")[:50],
-            craft_type_pred=str(analysis.get("craft_type")),
-            craft_confidence=float(analysis.get("craft_confidence") or 0.0),
-            sub_type_pred=analysis.get("sub_type"),
-            sub_confidence=analysis.get("sub_confidence"),
-            style_tags=list(analysis.get("style_tags") or []),
-            style_vector=analysis.get("style_vector"),
-            style_embedding_model=analysis.get("style_embedding_model"),
-            style_embedding_version=analysis.get("style_embedding_version"),
-            style_description=analysis.get("style_description"),
-            visible_details=list(analysis.get("visible_details") or []),
-            complexity_score=analysis.get("complexity_score"),
-            quality_score=analysis.get("quality_score"),
-            grad_cam_urls=list(analysis.get("grad_cam_urls") or []),
-            vl_review=analysis.get("vl_review"),
-            suggestions=existing.suggestions if existing else [],
-            model_version=str(existing.model_version if existing else "analysis-v1")[:50],
-            inference_time=float(analysis.get("inference_time") or 0.0),
-            token_usage=int(state.get("token_usage") or 0),
-        )
-        saved = await self._store.save_work_analysis(record)
-        if transition_work:
-            work = await self._store.get_work(work_id)
-            if work is not None and work.status == "analyzing":
-                try:
-                    await self._store.transition_work_status(
-                        work_id=work_id, expected_status="analyzing", new_status="analyzed"
-                    )
-                except ApiError:
-                    pass
-        state["analysis_id"] = saved.id
-        return saved.id
+    async def _backfill_analysis_tool_call(self, state: dict[str, Any], analysis_id: int) -> None:
+        """正式分析记录落库后回填 analyze_work_image 工具调用台账中的真实 analysis_id。"""
+
+        tool_call_id = state.get("analyze_tool_call_id")
+        updater = getattr(self._store, "update_tool_call_output", None)
+        if not isinstance(tool_call_id, int) or not callable(updater):
+            return
+        try:
+            await updater(
+                tool_call_id,
+                {"analysis_id": analysis_id, "style_vector_ref": f"work_analysis:{analysis_id}"},
+            )
+        except Exception:  # noqa: BLE001 - 回填失败不阻断分析完成
+            return
 
     # ------------------------------------------------------------------ 市场匹配状态图
     def _market_graph(self, session: AgentSessionRecord) -> StateGraph:
@@ -1237,16 +1253,53 @@ class AgentRuntime:
         raise ToolError("INVALID_ARGUMENTS", "不支持的确认动作")
 
     # ------------------------------------------------------------------ 通用对话
+    async def _load_chat_history(self, session: AgentSessionRecord) -> list[Any]:
+        """读取最近消息（按字符预算从最新往前裁剪），避免超长会话后模型“失忆”。"""
+
+        recent_getter = getattr(self._store, "list_recent_messages", None)
+        if callable(recent_getter):
+            rows = list(await recent_getter(session_id=session.id, limit=60))
+        else:
+            first, total = await self._store.list_messages(
+                session_id=session.id, after_sequence=0, page=1, page_size=50
+            )
+            rows = list(first)
+            if total > 50:
+                page_size = 50
+                last_page = (total + page_size - 1) // page_size
+                tail, _ = await self._store.list_messages(
+                    session_id=session.id, after_sequence=0, page=last_page, page_size=page_size
+                )
+                rows = list(tail)
+        budget = 12000  # 约 6000 tokens 的中文上下文预算
+        picked: list[tuple[str, str]] = []
+        used = 0
+        for item in reversed(rows[-60:]):
+            content = str(item.content or "")
+            if not content:
+                continue
+            if picked and used + len(content) > budget:
+                break
+            picked.append((item.sender, content))
+            used += len(content)
+        picked.reverse()
+        return picked
+
     async def _run_chat(self, session: AgentSessionRecord, payload: dict[str, Any]) -> dict[str, Any]:
         started = time.perf_counter()
         message = str(payload.get("message") or "").strip()
         await self._set_phase(session, phase="generating", current_step="生成回复", progress=0.2)
         prompt = get_prompt("chat")
-        history, _ = await self._store.list_messages(session_id=session.id, after_sequence=0, page=1, page_size=50)
-        messages: list[dict[str, Any]] = [{"role": "system", "content": prompt.content}]
-        for item in history[-20:]:
-            role = {"user": "user", "agent": "assistant", "system": "system"}.get(item.sender, "user")
-            messages.append({"role": role, "content": item.content})
+        system_content = prompt.content
+        if isinstance(session.work_id, int):
+            system_content += (
+                f"\n当前会话已绑定作品 work_id={session.work_id}，涉及作品详情、定价或匹配工具时默认使用该 work_id。"
+            )
+        history = await self._load_chat_history(session)
+        messages: list[dict[str, Any]] = [{"role": "system", "content": system_content}]
+        for sender, content in history:
+            role = {"user": "user", "agent": "assistant", "system": "system"}.get(sender, "user")
+            messages.append({"role": role, "content": content})
         if message and (not messages or messages[-1].get("role") != "user" or messages[-1].get("content") != message):
             messages.append({"role": "user", "content": message})
         allowed_tools = ["search_knowledge", "get_work_detail", "list_inheritor_works"]
@@ -1268,6 +1321,7 @@ class AgentRuntime:
         tool_calls_used = 0
         assistant_text = ""
         degraded = False
+        llm_error_message = "模型调用失败，请稍后重试。"
         try:
             for _step in range(6):
                 result = await handlers._chat_text(
@@ -1283,14 +1337,18 @@ class AgentRuntime:
                 if not result.tool_calls:
                     assistant_text = (result.content or "").strip() or "暂未生成有效回复，请补充问题后重试。"
                     break
-                messages.append({"role": "assistant", "content": result.content or "", "tool_calls": result.tool_calls})
-                for call in result.tool_calls:
-                    if tool_calls_used >= 4:
-                        break
+                remaining = 4 - tool_calls_used
+                if remaining <= 0:
+                    break
+                # 先按本轮可执行的调用数截断，再写 assistant.tool_calls，保证与后续 role=tool 消息严格配对。
+                calls = list(result.tool_calls)[:remaining]
+                messages.append({"role": "assistant", "content": result.content or "", "tool_calls": calls})
+                for call in calls:
                     function = call.get("function") or {}
                     name = function.get("name")
                     raw_args = function.get("arguments") or "{}"
                     call_id = call.get("id") or f"call_{tool_calls_used}"
+                    tool_calls_used += 1
                     if name not in allowed_tools:
                         messages.append(
                             {
@@ -1308,16 +1366,14 @@ class AgentRuntime:
                         arguments = {}
                     try:
                         output = await self._run_tool(session, state, name, arguments)
-                        tool_calls_used += 1
                         content_text = json.dumps(sanitize_summary(output), ensure_ascii=False)
                     except ToolError as exc:
-                        tool_calls_used += 1
                         content_text = json.dumps({"error": exc.code, "message": exc.message}, ensure_ascii=False)
                     messages.append({"role": "tool", "tool_call_id": call_id, "content": content_text[:4000]})
                 if tool_calls_used >= 4:
                     break
             if not assistant_text:
-                # 达到步骤/工具调用上限后，请求一次最终答复
+                # 达到步骤/工具调用上限后，请求一次最终答复；需区分真实步数耗尽与模型调用异常。
                 try:
                     final = await handlers._chat_text(
                         messages + [{"role": "user", "content": "请基于以上信息给出最终简洁回答。"}],
@@ -1328,8 +1384,12 @@ class AgentRuntime:
                     )
                     state["token_usage"] = int(state["token_usage"]) + handlers._usage_tokens(final)
                     assistant_text = (final.content or "").strip() or "已达到对话步骤上限，请缩小问题范围。"
-                except LLMUnavailable:
-                    assistant_text = "已达到对话步骤上限，请缩小问题范围。"
+                except LLMUnavailable as exc:
+                    degraded = True
+                    llm_error_message = str(exc)[:200]
+                    assistant_text = "模型调用失败，暂时无法生成回答，请稍后重试。"
+                except LLMBudgetExceeded:
+                    raise
         except LLMBudgetExceeded as exc:
             message_text = str(exc) or "会话预算已达上限"
             await self._save_agent_message(session, f"预算熔断：{message_text}", sender="system")
@@ -1348,14 +1408,24 @@ class AgentRuntime:
                 except Exception:  # noqa: BLE001
                     pass
             return {"status": "failed", "error": "BUDGET_EXCEEDED"}
-        except LLMUnavailable:
+        except LLMUnavailable as exc:
             degraded = True
-            assistant_text = "智能文本暂不可用，请稍后重试；您仍可通过页面查询作品与分析结果。"
+            llm_error_message = str(exc)[:200]
+            assistant_text = "模型调用失败，暂时无法生成回答，请稍后重试。"
         except ToolError as exc:
             assistant_text = f"查询未完成：{exc.message}"
         elapsed = time.perf_counter() - started
         await self._save_agent_message(session, assistant_text)
-        await self._set_phase(session, phase="completed", current_step="已完成", progress=1.0, status="completed")
+        await self._set_phase(
+            session,
+            phase="completed",
+            current_step="已完成",
+            progress=1.0,
+            status="completed",
+            context_updates={
+                "last_error": {"code": "LLM_UNAVAILABLE", "message": llm_error_message} if degraded else None
+            },
+        )
         await self._update_session(
             session,
             {

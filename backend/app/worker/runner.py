@@ -24,10 +24,23 @@ GROUP_NAME = "heritagelink-workers"
 class RedisStreamTaskQueue:
     """Redis Streams 任务队列（消费组 + ACK）。"""
 
-    def __init__(self, redis_url: str, *, stream: str = STREAM_NAME, group: str = GROUP_NAME) -> None:
+    def __init__(
+        self,
+        redis_url: str,
+        *,
+        stream: str = STREAM_NAME,
+        group: str = GROUP_NAME,
+        socket_timeout_seconds: float = 15.0,
+    ) -> None:
         from redis.asyncio import Redis
 
-        self._redis = Redis.from_url(redis_url, decode_responses=True)
+        # socket_timeout 必须严格大于 XREADGROUP 的 block 时间，避免正常空轮询被当成异常刷屏。
+        self._redis = Redis.from_url(
+            redis_url,
+            decode_responses=True,
+            socket_timeout=max(15.0, float(socket_timeout_seconds)),
+            socket_connect_timeout=5.0,
+        )
         self._stream = stream
         self._group = group
 
@@ -90,13 +103,20 @@ class WorkerRuntime:
 
     async def run_forever(self) -> None:
         await self._queue.ensure_group()
-        while self._running:
-            try:
-                await self.run_once()
-            except Exception:  # noqa: BLE001 - 单轮异常不能让 Worker 退出
-                self._logger.exception("worker_loop_error")
-                await asyncio.sleep(self._poll_interval)
-        await self._queue.close()
+        try:
+            while self._running:
+                try:
+                    await self.run_once()
+                except TimeoutError:
+                    # 阻塞读取超时是空闲轮询的正常路径：不打印堆栈、不额外 sleep。
+                    continue
+                except Exception as exc:  # noqa: BLE001 - 单轮异常不能让 Worker 退出
+                    if type(exc).__name__ == "TimeoutError":
+                        continue
+                    self._logger.exception("worker_loop_error")
+                    await asyncio.sleep(self._poll_interval)
+        finally:
+            await self._queue.close()
 
 
 def build_worker_from_settings(
@@ -112,7 +132,9 @@ def build_worker_from_settings(
     database = Database(settings.database_url)
     store = SqlAlchemyTaskStore(database)
     worker = TaskWorker(store, handlers, on_progress=on_progress)
-    return WorkerRuntime(worker, RedisStreamTaskQueue(settings.redis_url))
+    poll_interval = 5.0
+    queue = RedisStreamTaskQueue(settings.redis_url, socket_timeout_seconds=max(15.0, poll_interval * 2 + 5))
+    return WorkerRuntime(worker, queue, poll_interval_seconds=poll_interval)
 
 
 async def _main() -> None:  # pragma: no cover - 进程入口，依赖真实数据库与 Redis

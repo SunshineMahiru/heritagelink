@@ -142,6 +142,7 @@ def build_agent_stack(
     )
     registry = ToolRegistry.with_default_contracts()
     handlers.register(registry)
+    task_store = SqlAlchemyTaskStore(database)
     runtime = AgentRuntime(
         store,
         registry,
@@ -150,11 +151,18 @@ def build_agent_stack(
         market_service=market_service,
         handlers=handlers,
         clock=resolved_clock,
+        task_store=task_store,
     )
-    agent_service = AgentService(store, runtime, publisher=event_publisher, clock=resolved_clock, quota=task_quota)
+    agent_service = AgentService(
+        store,
+        runtime,
+        publisher=event_publisher,
+        clock=resolved_clock,
+        quota=task_quota,
+        task_store=task_store,
+    )
     resolved_publish_service.bind_session_starter(agent_service)
 
-    task_store = SqlAlchemyTaskStore(database)
     task_service = TaskService(task_store, clock=resolved_clock)
     task_queue = RedisStreamTaskQueue(settings.redis_url) if getattr(settings, "redis_url", None) else None
 

@@ -97,7 +97,11 @@ async def confirm_pricing(
             status_code=replay.status_code,
             media_type="application/json",
         )
-    data = await service.confirm_pricing(principal, pricing_id, payload)
+    try:
+        data = await service.confirm_pricing(principal, pricing_id, payload)
+    except Exception:
+        await idempotency.release(user_id=principal.user.id, method="POST", route=route, key=idempotency_key)
+        raise
     response = success_response(request, data, status_code=200)
     await idempotency.complete(
         user_id=principal.user.id,

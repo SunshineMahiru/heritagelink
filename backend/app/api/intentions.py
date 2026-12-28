@@ -58,7 +58,11 @@ async def _create_with_idempotency(
     )
     if replay is not None:
         return _replay_response(replay)
-    data = await creator()
+    try:
+        data = await creator()
+    except Exception:
+        await idempotency.release(user_id=principal.user.id, method="POST", route=route, key=idempotency_key)
+        raise
     response = success_response(request, data, status_code=201)
     await idempotency.complete(
         user_id=principal.user.id,

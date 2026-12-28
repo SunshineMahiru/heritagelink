@@ -58,7 +58,11 @@ async def create_analysis_task(
         return _replay_response(replay)
     # IdempotencyService 已完成键格式校验，这里传入规范化后的键
     assert idempotency_key is not None
-    data = await service.create_analysis_task(principal, work_id, payload, idempotency_key=idempotency_key.strip())
+    try:
+        data = await service.create_analysis_task(principal, work_id, payload, idempotency_key=idempotency_key.strip())
+    except Exception:
+        await idempotency.release(user_id=principal.user.id, method="POST", route=route, key=idempotency_key)
+        raise
     response = success_response(request, data, status_code=202)
     await idempotency.complete(
         user_id=principal.user.id,

@@ -105,8 +105,12 @@ async def create_work(
             status_code=replay.status_code,
             media_type="application/json",
         )
-    record, images = await service.create(principal, payload)
-    data = serialize_work(record, images, detail=True, url_signer=service.url_signer)
+    try:
+        record, images = await service.create(principal, payload)
+        data = serialize_work(record, images, detail=True, url_signer=service.url_signer)
+    except Exception:
+        await idempotency.release(user_id=principal.user.id, method="POST", route=_CREATE_ROUTE, key=idempotency_key)
+        raise
     response = success_response(request, data, status_code=201)
     await idempotency.complete(
         user_id=principal.user.id,
@@ -176,6 +180,18 @@ async def list_my_works(
         page=page,
         page_size=page_size,
     )
+    return success_response(request, data, status_code=200)
+
+
+@router.get("/{work_id}/similar-styles", status_code=200)
+async def similar_style_works(
+    work_id: int,
+    request: Request,
+    limit: Annotated[int, Query(ge=1, le=20)] = 5,
+    principal: Annotated[Principal, Depends(get_current_principal)] = ...,
+    service: Annotated[WorksService, Depends(get_works_service)] = ...,
+) -> Response:
+    data = await service.similar_style_works(principal, work_id, limit=limit)
     return success_response(request, data, status_code=200)
 
 

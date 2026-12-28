@@ -214,6 +214,8 @@ class WorksStore(Protocol):
 
     async def images_for_works(self, work_ids: list[int]) -> dict[int, list[WorkImageRecord]]: ...
 
+    async def similar_style_works(self, *, owner_user_id: int, work_id: int, limit: int) -> list[dict[str, Any]]: ...
+
 
 class WorksService:
     """作品创建、编辑、删除、下架、详情与列表查询。"""
@@ -286,6 +288,31 @@ class WorksService:
         if self._limiter is not None:
             await self._limiter.consume(limit_key, CREATE_WORK_HOURLY_LIMIT, CREATE_WORK_WINDOW_SECONDS)
         return record, await self._store.images_for_work(record.id)
+
+    async def similar_style_works(self, principal: Any, work_id: int, *, limit: int = 5) -> dict[str, Any]:
+        """基于 work_analysis.style_vector 的真实余弦相似度推荐同传承人相似风格作品。"""
+
+        work = await self._store.get_work(work_id)
+        if work is None or work.deleted_at is not None:
+            raise ApiError(404, 40401, "资源不存在")
+        require_owner(principal, work.inheritor_user_id)
+        getter = getattr(self._store, "similar_style_works", None)
+        rows = await getter(owner_user_id=principal.user.id, work_id=work_id, limit=limit) if callable(getter) else []
+        return {
+            "work_id": work_id,
+            "items": [
+                {
+                    "work_id": int(item["work_id"]),
+                    "title": item["title"],
+                    "craft_type": item["craft_type"],
+                    "sub_type": item.get("sub_type"),
+                    "similarity": round(float(item.get("similarity") or 0.0), 4),
+                }
+                for item in rows
+            ],
+            "total": len(rows),
+            "algorithm": "style_vector_cosine_v1",
+        }
 
     async def get_detail(self, principal: Any | None, work_id: int) -> tuple[WorkRecord, list[WorkImageRecord]]:
         work = await self._store.get_work(work_id)
