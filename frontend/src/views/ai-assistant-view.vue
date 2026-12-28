@@ -146,6 +146,10 @@ const exportDialogVisible = ref(false);
 const renameModalRef = ref<HTMLElement | null>(null);
 const exportModalRef = ref<HTMLElement | null>(null);
 let modalKeydownAttached = false;
+let pendingQuestionEl: HTMLElement | null = null;
+let userScrolledUp = false;
+let programmaticScrollTarget: number | null = null;
+let programmaticScrollTimer: ReturnType<typeof setTimeout> | null = null;
 
 const retryDraftChanged = computed(() => {
   const pendingMessage = retryableRequest.value?.message?.trim() ?? "";
@@ -271,11 +275,6 @@ const richBlocksByMessageId = computed(() => {
   }
   return blocksByMessageId;
 });
-
-const lastMessageId = computed(() =>
-  messages.value.length > 0 ? messages.value[messages.value.length - 1].message_id : null,
-);
-let previousLastMessageId: number | null = null;
 
 const hasDegradedSearch = computed(() =>
   toolCalls.value.some((call) => {
@@ -652,6 +651,22 @@ function handleTimeoutContinue(): void {
   void startNewSessionWithDraft();
 }
 
+function clearProgrammaticScrollTimer(): void {
+  if (programmaticScrollTimer !== null) {
+    clearTimeout(programmaticScrollTimer);
+    programmaticScrollTimer = null;
+  }
+}
+
+function markProgrammaticScroll(target: number): void {
+  programmaticScrollTarget = target;
+  clearProgrammaticScrollTimer();
+  programmaticScrollTimer = setTimeout(() => {
+    programmaticScrollTarget = null;
+    programmaticScrollTimer = null;
+  }, 150);
+}
+
 async function scrollChatToBottom(): Promise<void> {
   await nextTick();
   const container = chatScrollContainer.value;
@@ -659,6 +674,106 @@ async function scrollChatToBottom(): Promise<void> {
     return;
   }
   container.scrollTop = container.scrollHeight;
+  markProgrammaticScroll(container.scrollTop);
+}
+
+function capturePendingQuestionAnchor(): void {
+  const container = chatScrollContainer.value;
+  pendingQuestionEl = null;
+  if (!container) {
+    return;
+  }
+  const lastUserMessage = [...messages.value].reverse().find((message) => message.sender === "user");
+  if (lastUserMessage) {
+    const matched = container.querySelector<HTMLElement>(
+      `.chat-message-item[data-sender="user"][data-message-id="${lastUserMessage.message_id}"]`,
+    );
+    if (matched) {
+      pendingQuestionEl = matched;
+      return;
+    }
+  }
+  const userItems = container.querySelectorAll<HTMLElement>('.chat-message-item[data-sender="user"]');
+  pendingQuestionEl = userItems[userItems.length - 1] ?? null;
+}
+
+function handleChatScroll(): void {
+  const container = chatScrollContainer.value;
+  if (!container) {
+    return;
+  }
+  if (programmaticScrollTarget !== null) {
+    const matchesProgrammaticTarget = Math.abs(container.scrollTop - programmaticScrollTarget) <= 1;
+    programmaticScrollTarget = null;
+    clearProgrammaticScrollTimer();
+    if (matchesProgrammaticTarget) {
+      return;
+    }
+  }
+  if (!awaitingReply.value) {
+    return;
+  }
+  const distanceToBottom = container.scrollHeight - container.scrollTop - container.clientHeight;
+  if (distanceToBottom > 100) {
+    userScrolledUp = true;
+  } else if (distanceToBottom <= 80) {
+    userScrolledUp = false;
+  }
+}
+
+function locatePendingQuestionEl(container: HTMLElement): HTMLElement | null {
+  if (pendingQuestionEl && container.contains(pendingQuestionEl)) {
+    return pendingQuestionEl;
+  }
+  const userItems = container.querySelectorAll<HTMLElement>('.chat-message-item[data-sender="user"]');
+  return userItems[userItems.length - 1] ?? null;
+}
+
+async function positionAfterReplyCompletion(): Promise<void> {
+  await nextTick();
+  await nextTick();
+  const container = chatScrollContainer.value;
+  if (!container) {
+    pendingQuestionEl = null;
+    return;
+  }
+  if (userScrolledUp) {
+    pendingQuestionEl = null;
+    return;
+  }
+  capturePendingQuestionAnchor();
+  const agentItems = container.querySelectorAll<HTMLElement>('.chat-message-item[data-sender="agent"]');
+  const lastAgentItem = agentItems[agentItems.length - 1] ?? null;
+  const answerBody = lastAgentItem?.querySelector<HTMLElement>(".chat-bubble-text") ?? null;
+  const bodyRectHeight = answerBody?.getBoundingClientRect().height ?? 0;
+  const fallbackHeight = answerBody?.scrollHeight ?? lastAgentItem?.getBoundingClientRect().height ?? 0;
+  const answerHeight = bodyRectHeight > 0 ? bodyRectHeight : fallbackHeight;
+  if (answerHeight > container.clientHeight) {
+    const questionEl = locatePendingQuestionEl(container);
+    if (questionEl) {
+      const containerRect = container.getBoundingClientRect();
+      const questionRect = questionEl.getBoundingClientRect();
+      const maxScroll = Math.max(0, container.scrollHeight - container.clientHeight);
+      const targetScrollTop = Math.min(
+        Math.max(container.scrollTop + (questionRect.top - containerRect.top) - 16, 0),
+        maxScroll,
+      );
+      container.scrollTop = targetScrollTop;
+      markProgrammaticScroll(container.scrollTop);
+      pendingQuestionEl = null;
+      return;
+    }
+  }
+  pendingQuestionEl = null;
+  await scrollChatToBottom();
+}
+
+async function beginPendingReplyScroll(): Promise<void> {
+  userScrolledUp = false;
+  await nextTick();
+  capturePendingQuestionAnchor();
+  await scrollChatToBottom();
+  capturePendingQuestionAnchor();
 }
 
 let selectScrollSeq = 0;
@@ -671,6 +786,9 @@ async function handleSelectSession(sessionId: number): Promise<void> {
   }
   if (currentSession.value?.session_id === sessionId) {
     cacheFirstAskTitle(sessionId, messages.value);
+    userScrolledUp = false;
+    await nextTick();
+    capturePendingQuestionAnchor();
     await scrollChatToBottom();
   }
 }
@@ -681,21 +799,21 @@ async function handleSubmitDraft(): Promise<void> {
   }
   await submitDraft();
   if (awaitingReply.value) {
-    await scrollChatToBottom();
+    await beginPendingReplyScroll();
   }
 }
 
 async function handleRetryLastRequest(): Promise<void> {
   await retryLastRequest();
   if (awaitingReply.value) {
-    await scrollChatToBottom();
+    await beginPendingReplyScroll();
   }
 }
 
 async function handleSendCurrentInsteadOfRetry(): Promise<void> {
   await sendEditedDraftInsteadOfRetry();
   if (awaitingReply.value) {
-    await scrollChatToBottom();
+    await beginPendingReplyScroll();
   }
 }
 
@@ -740,22 +858,15 @@ watch(infoNotice, (value) => {
 
 watch(awaitingReply, (newValue, oldValue) => {
   if (oldValue && !newValue) {
-    void scrollChatToBottom();
-  }
-  if (oldValue && !newValue && currentSession.value?.status === "completed" && !docDrawerVisible.value) {
-    politeAnnouncement.value = "本轮 AI 回复已完成，可继续提问。";
+    if (currentSession.value?.status === "completed" && !docDrawerVisible.value) {
+      politeAnnouncement.value = "本轮 AI 回复已完成，可继续提问。";
+    }
+    void positionAfterReplyCompletion();
   }
 });
 
-watch(lastMessageId, async (newId) => {
-  const previous = previousLastMessageId;
-  previousLastMessageId = newId;
-  if (newId === null || (previous !== null && newId <= previous)) {
-    return;
-  }
-  if (!awaitingReply.value && !sending.value && currentSession.value?.status === "completed") {
-    await scrollChatToBottom();
-  }
+onScopeDispose(() => {
+  clearProgrammaticScrollTimer();
 });
 
 onMounted(() => {
@@ -1103,7 +1214,7 @@ onMounted(() => {
 
           <div v-if="detailLoading" class="chat-loading-state">正在加载历史会话…</div>
 
-          <div v-else ref="chatScrollContainer" class="chat-scroll">
+          <div v-else ref="chatScrollContainer" class="chat-scroll" @scroll="handleChatScroll">
             <template v-if="grouped.turns.length">
               <div v-for="group in grouped.turns" :key="group.key" class="chat-turn-group">
                 <div
@@ -1111,6 +1222,7 @@ onMounted(() => {
                   :key="msg.message_id"
                   class="chat-message-item"
                   :data-sender="msg.sender"
+                  :data-message-id="msg.message_id"
                 >
                   <template v-if="msg.sender === 'user'">
                     <div class="chat-bubble chat-bubble--user">
@@ -1272,7 +1384,7 @@ onMounted(() => {
                 class="send-btn"
                 :loading="sending"
                 :disabled="!canSubmit"
-                @click="submitDraft"
+                @click="handleSubmitDraft"
               >
                 发送
               </ElButton>
