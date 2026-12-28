@@ -74,5 +74,17 @@
         "similarity": 0.521551
       }
     ]
+  },
+  "source_chunks_sha256": "e2b164c9a16141f12e612a62976ec1e592bebc93385076706da2a488874d3dc7",
+  "source_documents": "knowledge_docs_2026-12-16.jsonl",
+  "source_documents_sha256": "c9f3d6539697da6201f726229dece9cbc7ef2f40f0de595d41b039dc9ca1e988",
+  "embedding_template": "content_only_v1",
+  "embedding_template_note": "本历史产物按纯子块正文编码；新入库脚本默认 title_newline_content_v2（标题+正文），重跑将生成新向量并保留子块主键。",
+  "counts": {
+    "parent_docs": 31,
+    "retrieval_chunks": 666,
+    "ceramic_chunks": 236,
+    "embroidery_chunks": 102,
+    "general_chunks": 328
   }
 }

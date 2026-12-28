@@ -20,11 +20,17 @@ NOW = datetime(2026, 12, 20, 10, 0, tzinfo=UTC)
 
 
 def _chunk(
-    doc_id: int, title: str, content: str, *, craft_type: str = "ceramic", sub_type: str | None = "blue_and_white"
+    doc_id: int,
+    title: str,
+    content: str,
+    *,
+    craft_type: str = "ceramic",
+    sub_type: str | None = "blue_and_white",
+    parent_doc_id: int | None = None,
 ) -> KnowledgeChunk:
     return KnowledgeChunk(
         doc_id=doc_id,
-        parent_doc_id=1,
+        parent_doc_id=parent_doc_id if parent_doc_id is not None else doc_id,
         title=title,
         content=content,
         craft_type=craft_type,
@@ -53,7 +59,7 @@ class InMemoryKnowledgeStore:
         ]
         return items[:limit]
 
-    async def vector_search(self, *, embedding, craft_type, sub_type, doc_type, top_k):
+    async def vector_search(self, *, embedding, craft_type, sub_type, doc_type, top_k, min_similarity=0.0):
         if self.fail_vector:
             raise RuntimeError("embedding timeout")
         self.vector_queries.append(embedding)

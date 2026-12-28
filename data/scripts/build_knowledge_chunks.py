@@ -22,15 +22,32 @@ from typing import Any
 DEFAULT_CHUNK_SIZE = 400
 DEFAULT_OVERLAP = 60
 MIN_CHUNK_SIZE = 60
-_SENTENCE_BREAK = re.compile(r"(?<=[。！？；!?;])|\n+")
+_SENTENCE_BREAK = re.compile(r"(?<=[。！？；!?;])")
+_PUNCT_END = ("。", "！", "？", "；", "!", "?", ";")
 
 
 def _normalize(text: str) -> str:
-    return re.sub(r"[ \t\r\f\v]+", " ", text.replace("\u3000", " ")).strip()
+    cleaned = re.sub(r"[ \t\r\f\v]+", " ", text.replace("\u3000", " ")).strip()
+    # 段落换行转为句末标点/空格，保留分隔避免段落直接粘连。
+    cleaned = re.sub(r"\s*\n+\s*", lambda m: "\n", cleaned)
+    return cleaned
+
+
+def _split_sentences(normalized: str) -> list[str]:
+    sentences: list[str] = []
+    for raw_line in normalized.split("\n"):
+        line = raw_line.strip()
+        if not line:
+            continue
+        for part in _SENTENCE_BREAK.split(line):
+            item = part.strip()
+            if item:
+                sentences.append(item)
+    return sentences
 
 
 def chunk_text(text: str, *, chunk_size: int = DEFAULT_CHUNK_SIZE, overlap: int = DEFAULT_OVERLAP) -> list[str]:
-    """按句子边界聚合切片，超长句强制切分；相邻块保留 ``overlap`` 字符上下文。"""
+    """按句子边界聚合切片，超长句强制切分；相邻块按完整句子保留 ``overlap`` 上下文。"""
 
     if chunk_size < MIN_CHUNK_SIZE:
         raise ValueError(f"chunk_size 不得小于 {MIN_CHUNK_SIZE}")
@@ -39,30 +56,48 @@ def chunk_text(text: str, *, chunk_size: int = DEFAULT_CHUNK_SIZE, overlap: int 
     normalized = _normalize(text)
     if not normalized:
         return []
-    sentences = [item.strip() for item in _SENTENCE_BREAK.split(normalized) if item and item.strip()]
+    sentences = _split_sentences(normalized)
     if not sentences:
         return []
+    # 超长句按上限硬切，但每段之间不人为拼入半句残片。
     pieces: list[str] = []
     for sentence in sentences:
-        while len(sentence) > chunk_size:
-            pieces.append(sentence[:chunk_size])
-            sentence = sentence[chunk_size - overlap :] if overlap else sentence[chunk_size:]
-        if sentence:
+        if len(sentence) <= chunk_size:
             pieces.append(sentence)
+            continue
+        start = 0
+        while start < len(sentence):
+            pieces.append(sentence[start : start + chunk_size])
+            start += chunk_size - overlap if overlap and start + chunk_size < len(sentence) else chunk_size
 
     chunks: list[str] = []
     current = ""
+    current_sentences: list[str] = []
     for piece in pieces:
         candidate = f"{current}{piece}" if current else piece
         if len(candidate) <= chunk_size:
             current = candidate
+            current_sentences.append(piece)
             continue
         if current:
             chunks.append(current.strip())
-            tail = current[-overlap:] if overlap else ""
-            current = f"{tail}{piece}" if len(tail) + len(piece) <= chunk_size else piece
+            tail_sentences: list[str] = []
+            tail_len = 0
+            for sentence in reversed(current_sentences):
+                if tail_len + len(sentence) > overlap:
+                    break
+                tail_sentences.insert(0, sentence)
+                tail_len += len(sentence)
+            tail = "".join(tail_sentences)
+            if tail and tail_len + len(piece) <= chunk_size:
+                current = f"{tail}{piece}"
+                current_sentences = tail_sentences + [piece]
+            else:
+                current = piece
+                current_sentences = [piece]
         else:
             current = piece
+            current_sentences = [piece]
     if current.strip():
         chunks.append(current.strip())
     return [chunk for chunk in chunks if chunk]
