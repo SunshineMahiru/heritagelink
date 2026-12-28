@@ -1,0 +1,82 @@
+{
+  "version": "market-seed-v4-2026-12-28",
+  "total": 316,
+  "added_batches": {
+    "market_seed_data_batch3_2026-12-28.jsonl": 131,
+    "market_seed_data_batch4_2026-12-28.jsonl": 55
+  },
+  "by_sub_type": {
+    "blue_and_white": 82,
+    "famille_rose": 91,
+    "su_xiu": 125,
+    "xiang_xiu": 18
+  },
+  "by_sub_type_transaction": {
+    "blue_and_white": 45,
+    "famille_rose": 44,
+    "su_xiu": 23,
+    "xiang_xiu": 8
+  },
+  "by_price_basis": {
+    "estimate": 3,
+    "transaction": 120,
+    "unsold_starting_bid": 193
+  },
+  "by_sale_status": {
+    "sold": 120,
+    "unknown": 3,
+    "unsold": 193
+  },
+  "by_style_tag": {
+    "antique_replica": 42,
+    "artistic_innovation": 12,
+    "double_sided": 7,
+    "freehand_abstract": 10,
+    "functional_ware": 34,
+    "modern_theme": 21,
+    "realistic_delicate": 9,
+    "traditional_pattern": 85,
+    "traditional_theme": 96
+  },
+  "style_matrix": {
+    "ceramic": {
+      "traditional_pattern": 85,
+      "modern_minimalist": 0,
+      "antique_replica": 42,
+      "artistic_innovation": 12,
+      "functional_ware": 34
+    },
+    "embroidery": {
+      "traditional_theme": 96,
+      "realistic_delicate": 9,
+      "freehand_abstract": 10,
+      "double_sided": 7,
+      "modern_theme": 21
+    }
+  },
+  "by_source_granularity": {
+    "lot_page": 267,
+    "special_list_page": 49
+  },
+  "checks": {
+    "total_ge_240": true,
+    "blue_and_white_ge_50": true,
+    "famille_rose_ge_50": true,
+    "su_xiu_ge_50": true,
+    "xiang_xiu_ge_50": false,
+    "all_transactions_ge_20": false,
+    "all_styles_ge_5": false
+  },
+  "gaps": {
+    "xiang_xiu_total_missing": 32,
+    "xiang_xiu_transaction_missing": 12,
+    "styles_below_5": [
+      "modern_minimalist"
+    ],
+    "note": "batch4 从孔网艺拍公开检索接口真实补采：湘绣检索命中 31 条，仅收录可确定口径的 13 条（线下拍结果未公开、画稿、织锦不收录），湘绣合计 18 条（成交 8）仍不足 50/20；antique_replica 补齐至 42 条；modern_minimalist 在青花/粉彩真实拍品中仍无足够样本（0 条）——均未伪造凑数。"
+  },
+  "files": {
+    "market_seed_data_v4_2026-12-28.jsonl": "b0cd689bec07fe9732fbdf16399c885c914abe0ae697154d8c2e3c4245d60ff4",
+    "market_seed_data_v4_2026-12-28_sources.csv": "e8c21a0587f47b5255da67758f34a724933a14a1a0cff910d50d7f1e587bc25a"
+  }
+}

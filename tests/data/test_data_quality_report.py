@@ -24,9 +24,11 @@ def test_quality_report_matches_source_manifests() -> None:
     assert report["knowledge_base"]["expansion_docs"] == 50
     assert report["knowledge_base"]["sub_type_completeness_new"] == 1.0
     ms = report["market_seed"]
-    assert ms["v3_records"] == 261
-    assert ms["by_sub_type"]["blue_and_white"] == 60
-    assert ms["by_sub_type"]["su_xiu"] == 125
+    assert ms["records"] == 316
+    assert ms["market_seed_version"] == "market-seed-v4-2026-12-28"
+    assert ms["by_sub_type"]["blue_and_white"] == 82
+    assert ms["by_sub_type"]["xiang_xiu"] == 18
+    assert ms["transactions_by_sub_type"]["xiang_xiu"] == 8
     assert ms["checks"]["total_ge_240"] is True
     assert ms["checks"]["xiang_xiu_ge_50"] is False
     assert ms["buyers_expansion_seed"]["count"] == 30
