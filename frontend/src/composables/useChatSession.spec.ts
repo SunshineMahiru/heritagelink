@@ -771,6 +771,212 @@ describe("useChatSession", () => {
     expect(vi.mocked(agentApi.getSession).mock.calls.length).toBeGreaterThan(0);
   });
 
+  it("refreshes session details after the reply is finalized and exposes updated totals", async () => {
+    const activeSession = makeSession({
+      session_id: 10,
+      status: "active",
+      phase: "generating",
+      total_tokens: 100,
+      total_latency: 2.5,
+    });
+    const completedBefore = makeSession({
+      session_id: 10,
+      status: "completed",
+      phase: "completed",
+      progress: 1,
+      total_tokens: 100,
+      total_latency: 2.5,
+    });
+    const completedRefreshed = makeSession({
+      session_id: 10,
+      status: "completed",
+      phase: "completed",
+      progress: 1,
+      total_tokens: 2960,
+      total_latency: 18.2,
+    });
+    const user1 = makeMessage({ message_id: 1, sequence: 1, sender: "user", content: "第一问" });
+    const agent1 = makeMessage({
+      message_id: 2,
+      sequence: 2,
+      sender: "agent",
+      content: "第一答",
+      created_at: "2026-12-27T10:00:05Z",
+    });
+    vi.mocked(agentApi.createSession).mockResolvedValue(activeSession);
+    vi.mocked(agentApi.listMessages).mockResolvedValueOnce(makePage([user1], 200));
+
+    const chat = createChat();
+    chat.draft.value = "第一问";
+    await chat.submitDraft();
+    await flushAsync();
+    expect(chat.awaitingReply.value).toBe(true);
+    expect(FakeWebSocket.instances).toHaveLength(1);
+
+    let detailCalls = 0;
+    vi.mocked(agentApi.getSession).mockImplementation(() => {
+      detailCalls += 1;
+      return Promise.resolve(detailCalls >= 3 ? completedRefreshed : completedBefore);
+    });
+    vi.mocked(agentApi.listMessages).mockResolvedValue(makePage([user1, agent1], 200));
+    vi.mocked(agentApi.listToolCalls).mockResolvedValue(makePage([], 50));
+
+    FakeWebSocket.instances[0].emitMessage({ type: "completed", sequence: 5 });
+    await flushAsync();
+    await flushAsync();
+
+    expect(chat.awaitingReply.value).toBe(false);
+    expect(detailCalls).toBeGreaterThanOrEqual(3);
+    expect(chat.currentSession.value?.total_tokens).toBe(2960);
+    expect(chat.currentSession.value?.total_latency).toBe(18.2);
+    expect(chat.messages.value).toHaveLength(2);
+  });
+
+  it("discards a slow post-reply detail refresh from the previous session after switching", async () => {
+    const activeSession = makeSession({ session_id: 10, status: "active", phase: "generating" });
+    const completedBefore = makeSession({
+      session_id: 10,
+      status: "completed",
+      phase: "completed",
+      progress: 1,
+      total_tokens: 100,
+      total_latency: 2.5,
+    });
+    const staleRefreshed = makeSession({
+      session_id: 10,
+      status: "completed",
+      phase: "completed",
+      progress: 1,
+      total_tokens: 9999,
+      total_latency: 99.9,
+    });
+    const newSession = makeSession({
+      session_id: 11,
+      status: "completed",
+      phase: "completed",
+      progress: 1,
+      title: "新会话",
+      total_tokens: 777,
+      total_latency: 7.7,
+    });
+    const user1 = makeMessage({ message_id: 1, sequence: 1, sender: "user", content: "第一问" });
+    const agent1 = makeMessage({
+      message_id: 2,
+      sequence: 2,
+      sender: "agent",
+      content: "第一答",
+      created_at: "2026-12-27T10:00:05Z",
+    });
+    const newMessage = makeMessage({
+      session_id: 11,
+      message_id: 3,
+      sequence: 1,
+      sender: "user",
+      content: "新会话问题",
+    });
+    vi.mocked(agentApi.createSession).mockResolvedValue(activeSession);
+    vi.mocked(agentApi.listMessages).mockResolvedValueOnce(makePage([user1], 200));
+
+    const chat = createChat();
+    chat.draft.value = "第一问";
+    await chat.submitDraft();
+    await flushAsync();
+    expect(chat.awaitingReply.value).toBe(true);
+    expect(FakeWebSocket.instances).toHaveLength(1);
+
+    let detailCalls = 0;
+    let resolveSlow: ((session: AgentSession) => void) | null = null;
+    vi.mocked(agentApi.getSession).mockImplementation((sessionId: number) => {
+      if (sessionId === 11) {
+        return Promise.resolve(newSession);
+      }
+      detailCalls += 1;
+      if (detailCalls <= 2) {
+        return Promise.resolve(completedBefore);
+      }
+      return new Promise<AgentSession>((resolve) => {
+        resolveSlow = resolve;
+      });
+    });
+    vi.mocked(agentApi.listMessages).mockImplementation((sessionId: number) =>
+      Promise.resolve(makePage(sessionId === 11 ? [newMessage] : [user1, agent1], 200)),
+    );
+    vi.mocked(agentApi.listToolCalls).mockResolvedValue(makePage([], 50));
+
+    FakeWebSocket.instances[0].emitMessage({ type: "completed", sequence: 5 });
+    await flushAsync();
+    await flushAsync();
+    expect(detailCalls).toBeGreaterThanOrEqual(3);
+    expect(resolveSlow).not.toBeNull();
+
+    await chat.selectSession(11);
+    await flushAsync();
+    expect(chat.currentSession.value?.session_id).toBe(11);
+    expect(chat.currentSession.value?.total_tokens).toBe(777);
+    expect(chat.messages.value.map((item) => item.content)).toEqual(["新会话问题"]);
+
+    if (resolveSlow) {
+      (resolveSlow as (session: AgentSession) => void)(staleRefreshed);
+    }
+    await flushAsync();
+    await flushAsync();
+
+    expect(chat.currentSession.value?.session_id).toBe(11);
+    expect(chat.currentSession.value?.total_tokens).toBe(777);
+    expect(chat.currentSession.value?.total_latency).toBe(7.7);
+    expect(chat.messages.value.map((item) => item.content)).toEqual(["新会话问题"]);
+  });
+
+  it("keeps the previous session display without an error when the post-reply detail refresh fails", async () => {
+    const activeSession = makeSession({ session_id: 10, status: "active", phase: "generating" });
+    const completedBefore = makeSession({
+      session_id: 10,
+      status: "completed",
+      phase: "completed",
+      progress: 1,
+      total_tokens: 100,
+      total_latency: 2.5,
+    });
+    const user1 = makeMessage({ message_id: 1, sequence: 1, sender: "user", content: "第一问" });
+    const agent1 = makeMessage({
+      message_id: 2,
+      sequence: 2,
+      sender: "agent",
+      content: "第一答",
+      created_at: "2026-12-27T10:00:05Z",
+    });
+    vi.mocked(agentApi.createSession).mockResolvedValue(activeSession);
+    vi.mocked(agentApi.listMessages).mockResolvedValueOnce(makePage([user1], 200));
+
+    const chat = createChat();
+    chat.draft.value = "第一问";
+    await chat.submitDraft();
+    await flushAsync();
+    expect(chat.awaitingReply.value).toBe(true);
+
+    let detailCalls = 0;
+    vi.mocked(agentApi.getSession).mockImplementation(() => {
+      detailCalls += 1;
+      if (detailCalls <= 2) {
+        return Promise.resolve(completedBefore);
+      }
+      return Promise.reject(new ApiError({ status: 500, code: 50000, message: "详情服务异常" }));
+    });
+    vi.mocked(agentApi.listMessages).mockResolvedValue(makePage([user1, agent1], 200));
+    vi.mocked(agentApi.listToolCalls).mockResolvedValue(makePage([], 50));
+
+    FakeWebSocket.instances[0].emitMessage({ type: "completed", sequence: 5 });
+    await flushAsync();
+    await flushAsync();
+
+    expect(detailCalls).toBeGreaterThanOrEqual(3);
+    expect(chat.awaitingReply.value).toBe(false);
+    expect(chat.currentSession.value?.status).toBe("completed");
+    expect(chat.currentSession.value?.total_tokens).toBe(100);
+    expect(chat.messages.value).toHaveLength(2);
+    expect(chat.errorNotice.value).toBeNull();
+  });
+
   it("ignores stale selectSession responses and cleans up on stop", async () => {
     let resolveSlow: ((session: AgentSession) => void) | null = null;
     vi.mocked(agentApi.getSession).mockImplementation((sessionId: number) => {

@@ -486,13 +486,28 @@ export function useChatSession(options: UseChatSessionOptions = {}) {
       if (isDisposed || generation !== watchGeneration) {
         return;
       }
+      let latestSession = session;
+      try {
+        const refreshedSession = await callWithTimeout(
+          (signal) => agentApi.getSession(sessionId, signal),
+          getTimeoutMs,
+        );
+        if (isDisposed || generation !== watchGeneration) {
+          return;
+        }
+        latestSession = refreshedSession;
+      } catch {
+        if (isDisposed || generation !== watchGeneration) {
+          return;
+        }
+      }
       if (currentSession.value?.session_id === sessionId) {
-        currentSession.value = session;
+        currentSession.value = latestSession;
         messages.value = nextMessages;
         toolCalls.value = nextTools;
       }
-      if (session.status === "failed") {
-        await finalizeFailureFromSession(sessionId, generation, session, nextMessages, nextTools);
+      if (latestSession.status === "failed") {
+        await finalizeFailureFromSession(sessionId, generation, latestSession, nextMessages, nextTools);
         return;
       }
     } catch {
