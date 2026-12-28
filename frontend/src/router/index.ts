@@ -27,7 +27,7 @@ const router = createRouter({
           path: "works/upload",
           name: "work-upload",
           component: () => import("../views/work-upload-view.vue"),
-          meta: { requiresAuth: true, title: "上传作品", roles: ["inheritor", "admin"] },
+          meta: { requiresAuth: true, title: "上传作品", roles: ["inheritor"] },
         },
         {
           path: "works/:workId(\\d+)/report",
@@ -63,13 +63,13 @@ const router = createRouter({
           path: "notifications",
           name: "notifications",
           component: () => import("../views/notifications-view.vue"),
-          meta: { requiresAuth: true, title: "通知中心", roles: ["inheritor", "buyer"] },
+          meta: { requiresAuth: true, title: "通知中心", roles: ["inheritor", "buyer", "admin"] },
         },
         {
           path: "profile",
           name: "profile",
           component: () => import("../views/profile-view.vue"),
-          meta: { requiresAuth: true, title: "个人资料", roles: ["inheritor", "buyer"] },
+          meta: { requiresAuth: true, title: "个人资料", roles: ["inheritor", "buyer", "admin"] },
         },
         {
           path: "buyer/works",
