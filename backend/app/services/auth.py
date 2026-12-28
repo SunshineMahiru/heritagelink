@@ -14,6 +14,7 @@ from dataclasses import dataclass, field
 from datetime import UTC, datetime, timedelta
 from decimal import Decimal, InvalidOperation
 from enum import StrEnum
+from typing import Any
 
 from email_validator import EmailNotValidError, validate_email
 
@@ -44,6 +45,7 @@ from app.schemas.auth import (
     RegisterVerificationCodeRequest,
     RegisterVerificationCodeResponse,
     TokenResponse,
+    UserProfileUpdateRequest,
 )
 from app.services.verification import StubVerificationChannel
 
@@ -231,6 +233,12 @@ class AuthStore:
     async def get_inheritor_profile(self, user_id: int) -> InheritorProfileRecord | None: ...
 
     async def get_buyer_profile(self, user_id: int) -> BuyerProfileRecord | None: ...
+
+    async def update_inheritor_profile(
+        self, user_id: int, changes: dict[str, Any]
+    ) -> InheritorProfileRecord | None: ...
+
+    async def update_buyer_profile(self, user_id: int, changes: dict[str, Any]) -> BuyerProfileRecord | None: ...
 
     async def find_reusable_challenge(
         self, target_type: str, target: str, purpose: str, now: datetime
@@ -828,6 +836,32 @@ class AuthService:
             }
         )
         return response.model_dump(mode="json")
+
+    async def update_me(self, principal: Principal, payload: UserProfileUpdateRequest) -> dict:
+        fields = set(payload.model_fields_set)
+        if not fields:
+            raise ApiError(400, 40001, "请至少提供一个要修改的资料字段")
+        role_allowed = {
+            "inheritor": ({"real_name", "region", "studio_name", "bio"}, "update_inheritor_profile"),
+            "buyer": ({"company_name", "bio"}, "update_buyer_profile"),
+        }
+        role_entry = role_allowed.get(principal.user.role)
+        if role_entry is None or fields - role_entry[0]:
+            raise ApiError(400, 40001, "存在当前角色不可修改的资料字段（请核对字段与角色匹配）")
+
+        changes: dict[str, Any] = {}
+        for key in sorted(fields):
+            raw = getattr(payload, key)
+            cleaned = raw.strip() if isinstance(raw, str) else None
+            if key in {"real_name", "region"} and not cleaned:
+                raise ApiError(400, 40001, f"{key} 不能为空")
+            changes[key] = cleaned or None
+
+        method = getattr(self._store, role_entry[1])
+        updated = await method(principal.user.id, changes)
+        if updated is None:
+            raise ApiError(404, 40401, "未找到对应的用户资料记录")
+        return await self.me(principal)
 
     # ------------------------------------------------------------------ 登出
     async def logout(self, principal: Principal, refresh_token: str | None) -> None:
