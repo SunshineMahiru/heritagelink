@@ -41,6 +41,22 @@ CHAT_OBSERVATION_CHAR_LIMIT = 1800
 CHAT_STEP_MAX_TOKENS = 600
 CHAT_FINAL_MAX_TOKENS = 700
 CHAT_WORK_KEYWORDS = ("作品", "我的", "分析", "文案", "发布", "草稿", "定价", "匹配", "收藏", "状态", "价格")
+# 显式规划路由指令：按关键词意图在系统消息中注入本轮必须遵循的取证路径，
+# 避免模型凭内部知识直接回答专业知识/政策问题（实测 T06 未调用检索）。
+CHAT_PLAN_DIRECTIVES = {
+    "knowledge": (
+        "本轮问题判定为专业知识/政策查询：回答前必须先调用 search_knowledge 获取平台资料，"
+        "再依据返回结果作答；若检索为空或降级，按要求说明资料不足，不得仅凭内部知识给出确定结论或编造引用。"
+    ),
+    "work": (
+        "本轮问题判定为本人作品查询：必须先调用作品工具获取当前用户实时数据，并使用返回的真实 work_id；"
+        "不得凭记忆猜测作品状态、价格或分析结果。"
+    ),
+    "knowledge_and_work": (
+        "本轮问题同时涉及专业知识与本人作品：先调用 search_knowledge 与作品工具获取真实数据，再据实作答。"
+    ),
+    "general": ("本轮为一般对话：可直接回答；若回答涉及工艺技法、历史、材料、政策等事实内容，仍须先检索知识库。"),
+}
 CHAT_KNOWLEDGE_KEYWORDS = (
     "技法",
     "工艺",
@@ -106,6 +122,7 @@ class AgentRuntime:
         clock: Callable[[], datetime] | None = None,
         retry_backoff_seconds: float = 0.0,
         task_store: Any | None = None,
+        preference_memory_enabled: bool = True,
     ) -> None:
         self._store = store
         self._registry = registry
@@ -116,6 +133,7 @@ class AgentRuntime:
         self._clock = clock or (lambda: datetime.now(UTC))
         self._retry_backoff = retry_backoff_seconds
         self._task_store = task_store
+        self._preference_memory_enabled = bool(preference_memory_enabled)
 
     # ------------------------------------------------------------------ 入口
     async def run(self, session_id: int, *, input_data: dict[str, Any] | None = None) -> dict[str, Any] | None:
@@ -1280,17 +1298,73 @@ class AgentRuntime:
 
     # ------------------------------------------------------------------ 通用对话
     @staticmethod
-    def _select_chat_tools(message: str) -> list[str]:
-        """按问题意图裁剪工具清单，减少无关工具 schema 与错误调用带来的 token 开销。"""
+    def _format_preferences(preferences: dict[str, Any]) -> str:
+        """把聚合偏好格式化为可解释的短提示；空字典返回空串，不向提示词注入空段落。"""
+
+        parts: list[str] = []
+        tone = preferences.get("copy_tone")
+        if tone:
+            parts.append(f"常用文案语气={tone}")
+        if preferences.get("material_cost") is not None:
+            parts.append(f"最近定价材料成本=¥{preferences['material_cost']}")
+        if preferences.get("hours_spent") is not None:
+            parts.append(f"最近定价工时={preferences['hours_spent']}小时")
+        if preferences.get("hourly_rate") is not None:
+            parts.append(f"最近小时费率=¥{preferences['hourly_rate']}")
+        craft = preferences.get("craft_type")
+        sub_type = preferences.get("sub_type")
+        if craft:
+            parts.append(f"近期作品品类={craft}{('/' + str(sub_type)) if sub_type else ''}")
+        style_tags = preferences.get("style_tags")
+        if isinstance(style_tags, list) and style_tags:
+            parts.append(f"近期风格标签={'、'.join(str(item) for item in style_tags[:5])}")
+        if not parts:
+            return ""
+        return (
+            "以下是当前用户本人的历史偏好（来自其最近文案、定价与作品记录，仅本人可见，可关闭；"
+            "仅作参考，本轮用户明确要求时以本轮为准）：" + "；".join(parts) + "。"
+        )
+
+    async def _load_preference_memory(self, user_id: int) -> str:
+        if not self._preference_memory_enabled:
+            return ""
+        getter = getattr(self._store, "get_user_preferences", None)
+        if not callable(getter):
+            return ""
+        try:
+            preferences = await getter(user_id)
+        except Exception:  # noqa: BLE001 - 偏好读取失败不阻断对话
+            return ""
+        if not isinstance(preferences, dict):
+            return ""
+        return self._format_preferences(preferences)
+
+    @staticmethod
+    def _chat_plan(message: str) -> dict[str, Any]:
+        """显式规划路由：意图判断 → 工具清单 + 本轮取证指令（纯确定性、可单测）。"""
 
         text = str(message or "")
         wants_work = any(keyword in text for keyword in CHAT_WORK_KEYWORDS)
         wants_knowledge = any(keyword in text for keyword in CHAT_KNOWLEDGE_KEYWORDS)
         if wants_work and not wants_knowledge:
-            return ["get_work_detail", "list_inheritor_works"]
-        if wants_knowledge and not wants_work:
-            return ["search_knowledge"]
-        return ["search_knowledge", "get_work_detail", "list_inheritor_works"]
+            intent = "work"
+            tools = ["get_work_detail", "list_inheritor_works"]
+        elif wants_knowledge and not wants_work:
+            intent = "knowledge"
+            tools = ["search_knowledge"]
+        elif wants_knowledge and wants_work:
+            intent = "knowledge_and_work"
+            tools = ["search_knowledge", "get_work_detail", "list_inheritor_works"]
+        else:
+            intent = "general"
+            tools = ["search_knowledge", "get_work_detail", "list_inheritor_works"]
+        return {"intent": intent, "tools": tools, "directive": CHAT_PLAN_DIRECTIVES[intent]}
+
+    @staticmethod
+    def _select_chat_tools(message: str) -> list[str]:
+        """按问题意图裁剪工具清单，减少无关工具 schema 与错误调用带来的 token 开销。"""
+
+        return list(AgentRuntime._chat_plan(message)["tools"])
 
     @staticmethod
     def _collect_knowledge_refs(output: dict[str, Any], observed: set[str]) -> None:
@@ -1360,7 +1434,11 @@ class AgentRuntime:
         message = str(payload.get("message") or "").strip()
         await self._set_phase(session, phase="generating", current_step="生成回复", progress=0.2)
         prompt = get_prompt("chat")
-        system_content = prompt.content
+        plan = self._chat_plan(message)
+        system_content = prompt.content + "\n\n## 本轮规划路由\n" + plan["directive"]
+        preference_note = await self._load_preference_memory(session.user_id)
+        if preference_note:
+            system_content += "\n\n## 用户历史偏好\n" + preference_note
         if isinstance(session.work_id, int):
             system_content += (
                 f"\n当前会话已绑定作品 work_id={session.work_id}，涉及作品详情、定价或匹配工具时默认使用该 work_id。"
@@ -1372,7 +1450,7 @@ class AgentRuntime:
             messages.append({"role": role, "content": content})
         if message and (not messages or messages[-1].get("role") != "user" or messages[-1].get("content") != message):
             messages.append({"role": "user", "content": message})
-        allowed_tools = self._select_chat_tools(message)
+        allowed_tools = list(plan["tools"])
         tool_specs = [
             {
                 "type": "function",

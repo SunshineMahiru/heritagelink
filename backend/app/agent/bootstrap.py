@@ -152,6 +152,7 @@ def build_agent_stack(
         handlers=handlers,
         clock=resolved_clock,
         task_store=task_store,
+        preference_memory_enabled=getattr(settings, "agent_preference_memory_enabled", True),
     )
     agent_service = AgentService(
         store,

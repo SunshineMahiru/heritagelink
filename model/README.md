@@ -106,7 +106,7 @@ pytest model/tests
 - 模型评估：子类 Top-1 ≥80%、macro-F1、混淆矩阵、基线对比与错误分析；不达标按 R-07/RSK-03 如实报告。
 - 主模型训练：按需求 §3.7.2 采用“EfficientNet-B0 + SE 微调 + 级联分类”——默认加载 ImageNet 预训练 EfficientNet-B0 主干后微调；工艺大类头先给一级分类，再按工艺结果选用对应子类分类器（陶瓷 / 刺绣各 2 类）；`--no-pretrained` 仅用于合成冒烟或离线调试。
 - 基线模型：按 P2-12“SIFT/HOG + SVM”二选一，本项目基线为 HOG + 线性 SVM（不实现 SIFT），用于 P2-18 基线对比。
-- 风格特征：`model/style/train.py` 训练 ViT 编码器 + 512 维投影（`style_meta.json` 声明 `trained=true`、`projection_trained=true`）；UMAP 可视化由 `model/scripts/visualize_style_umap.py` 提供（需 `umap-learn`，缺依赖明确报错）。
+- 风格特征（P2-16 正式修订，2026-12-28）：定位为“基于 ImageNet-1K 预训练编码器（ViT-B/16 `IMAGENET1K_V1`）的风格特征向量提取与存储（512 维 `style_vector`）”；投影检索指标列为后续工作，未作为验收指标；不承诺 ImageNet-21k 对比学习，不重训当前风格向量。`model/style/train.py` 与 UMAP 脚本保留为现有实现与历史记录。
 - 推理：独立 FastAPI，CPU ONNX 推理 ≤5 秒/次；只读权重，不访问业务数据库；权重未通过 SHA-256 校验则不就绪。
 - 推理请求契约：仅主图参与模型分析；图片只从 `INFERENCE_ALLOWED_HOSTS` 白名单主机获取（未配置时 fail-closed），
   禁止重定向与任意外网 URL（SSRF 防护）。

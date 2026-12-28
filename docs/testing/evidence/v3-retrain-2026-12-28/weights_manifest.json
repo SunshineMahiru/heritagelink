@@ -1,0 +1,43 @@
+{
+  "model_version": "efficientnet_b0_se-v5",
+  "files": {
+    "efficientnet_b0_se.onnx": {
+      "sha256": "f59d9443eff361e1e346a6dabb860913e127a3bd1f80c882acac0675ba03fb0c",
+      "size": 16098318
+    },
+    "efficientnet_b0_se.pt": {
+      "sha256": "1de2c1b8e9acb8ae157908b002e42fbd89e43207c09e2a0a51eafc86c7608078",
+      "size": 16410399
+    }
+  },
+  "model_type": "efficientnet_b0_se",
+  "architecture": "efficientnet_b0_se_cascade",
+  "labels": {
+    "craft": {
+      "ceramic": 0,
+      "embroidery": 1
+    },
+    "subtype": {
+      "blue_and_white": 0,
+      "famille_rose": 1,
+      "su_xiu": 2,
+      "xiang_xiu": 3
+    },
+    "subtype_by_craft": {
+      "ceramic": [
+        "blue_and_white",
+        "famille_rose"
+      ],
+      "embroidery": [
+        "su_xiu",
+        "xiang_xiu"
+      ]
+    }
+  },
+  "trained_epochs": 14,
+  "pretrained": true,
+  "best_epoch": 6,
+  "best_val_accuracy": 0.8272,
+  "style_head_trained": true,
+  "dataset_manifest": "data\\releases\\2026-12-28"
+}

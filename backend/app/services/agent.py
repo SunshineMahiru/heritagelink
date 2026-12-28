@@ -27,6 +27,7 @@ from app.schemas.agent import (
 )
 from app.schemas.publish import PLATFORMS
 from app.schemas.works import CRAFT_SUB_TYPES
+from app.services.evidence import build_evidence, knowledge_evidence_from_suggestions
 from app.services.works import WorkImageRecord, WorkRecord, format_time
 from app.services.ws_events import iso_time
 
@@ -225,6 +226,7 @@ def serialize_work_analysis(
     grad_cam_urls = list(record.grad_cam_urls)
     if url_signer is not None:
         grad_cam_urls = [url_signer(url) or url for url in grad_cam_urls]
+    model_version = _format_model_version(record.model_version)
     return {
         "work_id": record.work_id,
         "task_id": record.task_id,
@@ -238,9 +240,24 @@ def serialize_work_analysis(
         "grad_cam_urls": grad_cam_urls,
         "vl_review": record.vl_review,
         "suggestions": list(record.suggestions),
-        "model_version": _format_model_version(record.model_version),
+        "model_version": model_version,
         "inference_time": float(record.inference_time),
         "created_at": format_time(record.created_at),
+        "evidence": build_evidence(
+            image={
+                "grad_cam_urls": grad_cam_urls,
+                "vl_review": record.vl_review,
+                "visible_details": list(record.visible_details),
+                "model_version": model_version,
+            },
+            knowledge=knowledge_evidence_from_suggestions(record.suggestions),
+            rule={
+                "complexity_score": float(record.complexity_score) if record.complexity_score is not None else None,
+                "quality_score": float(record.quality_score) if record.quality_score is not None else None,
+                "style_tags": list(record.style_tags),
+                "style_vector_ref": f"work_analysis:{record.id}" if record.style_vector else None,
+            },
+        ),
     }
 
 

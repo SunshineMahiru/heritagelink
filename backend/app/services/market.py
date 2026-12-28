@@ -19,6 +19,7 @@ from app.core.errors import ApiError
 from app.core.permissions import require_inheritor, require_owner
 from app.schemas.market import ConfirmPricingRequest, PricingRequest
 from app.schemas.works import CRAFT_SUB_TYPES, STYLE_TAGS
+from app.services.evidence import build_evidence
 from app.services.works import WorkImageRecord, WorkRecord, format_time, serialize_work
 
 TWO = Decimal("0.01")
@@ -449,6 +450,14 @@ class MarketService:
                 "created_at": format_time(record.created_at),
                 "updated_at": format_time(record.updated_at),
                 "data_deadline": record.data_deadline.isoformat(),
+                "evidence": build_evidence(
+                    rule={
+                        "match_score": float(record.match_score),
+                        "match_reason": record.match_reason,
+                        "algorithm_version": MATCH_ALGORITHM_VERSION,
+                        "data_deadline": record.data_deadline.isoformat(),
+                    }
+                ),
             }
             for record in records
         ]
@@ -616,6 +625,15 @@ class MarketService:
             "data_deadline": saved.data_deadline.isoformat(),
             "disclaimer": saved.disclaimer,
             "created_at": format_time(saved.created_at),
+            "evidence": build_evidence(
+                rule={
+                    "pricing_logic": saved.pricing_logic,
+                    "formula_version": saved.formula_version,
+                    "cost_target": _money(cost_target),
+                    "factors": saved.factors,
+                    "input_snapshot": saved.input_snapshot,
+                }
+            ),
         }
 
     async def create_pricing(self, principal: Any, payload: PricingRequest) -> dict[str, Any]:

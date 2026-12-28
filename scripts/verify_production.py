@@ -68,10 +68,17 @@ def verify(base_url: str, *, username: str, password: str, insecure: bool) -> di
             item["data"] = data
         checks.append(item)
 
-    for path in ("/health/live", "/health/ready"):
+    # 公网 nginx 只代理 /api/ 与 /ws/，因此探针走 /api/v1/health/*；
+    # 根路径 /health/* 仅后端容器直连使用（前端 SPA 端口会返回 index.html）。
+    for path in ("/api/v1/health/live", "/api/v1/health/ready"):
         status, raw, parsed = _request(base + path, insecure=insecure)
         looks_json = isinstance(parsed, dict) and parsed.get("status") in {"ok", "unavailable"}
-        record(f"health{path}", status == 200 and looks_json, f"http={status} json={looks_json} sample={raw[:80]}")
+        expect_ok = path.endswith("/live") or (isinstance(parsed, dict) and parsed.get("status") == "ok")
+        record(
+            f"health{path}",
+            status == 200 and looks_json and expect_ok,
+            f"http={status} json={looks_json} sample={raw[:80]}",
+        )
 
     status, _raw, login = _request(
         base + "/api/v1/auth/login",

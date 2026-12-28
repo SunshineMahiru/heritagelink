@@ -1,0 +1,118 @@
+{
+  "benchmark": "HeritageBench",
+  "benchmark_version": "v1",
+  "generated_at": "2026-12-28T11:04:58Z",
+  "components": {
+    "retrieval": {
+      "total": 30,
+      "k": 5,
+      "hit_at_k": 1.0,
+      "mrr": 0.9833
+    },
+    "agent": {
+      "total": 24,
+      "success_rate": 0.9167,
+      "tool_accuracy": 0.9167,
+      "avg_tool_tokens": 0.0,
+      "elapsed_seconds": 189.87
+    },
+    "model": {
+      "model_version": "efficientnet_b0_se-v5",
+      "sample_count": 81,
+      "top1_accuracy": 0.7901,
+      "macro_f1": 0.7746,
+      "top2_accuracy": 0.9753,
+      "craft_accuracy": 0.963,
+      "embroidery_subset_top1": 0.6216,
+      "embroidery_subset_total": 37,
+      "xiang_xiu_recall": 0.6,
+      "per_label": {
+        "blue_and_white": {
+          "precision": 0.9524,
+          "recall": 0.9091,
+          "f1": 0.9302,
+          "support": 22
+        },
+        "famille_rose": {
+          "precision": 0.9545,
+          "recall": 0.9545,
+          "f1": 0.9545,
+          "support": 22
+        },
+        "su_xiu": {
+          "precision": 0.6667,
+          "recall": 0.6364,
+          "f1": 0.6512,
+          "support": 22
+        },
+        "xiang_xiu": {
+          "precision": 0.5294,
+          "recall": 0.6,
+          "f1": 0.5625,
+          "support": 15
+        }
+      }
+    },
+    "calibration": {
+      "temperature": 1.461,
+      "validation_ece_before": 0.0684,
+      "validation_ece_after": 0.0325,
+      "test_ece_before": 0.1162,
+      "test_ece_after": 0.0613,
+      "test_accuracy": 0.7901
+    }
+  },
+  "checks": [
+    {
+      "metric": "retrieval.hit_at_k",
+      "target": 0.9,
+      "actual": 1.0,
+      "passed": true
+    },
+    {
+      "metric": "retrieval.mrr",
+      "target": 0.8,
+      "actual": 0.9833,
+      "passed": true
+    },
+    {
+      "metric": "agent.success_rate",
+      "target": 0.9,
+      "actual": 0.9167,
+      "passed": true
+    },
+    {
+      "metric": "agent.tool_accuracy",
+      "target": 0.9,
+      "actual": 0.9167,
+      "passed": true
+    },
+    {
+      "metric": "model.top1_accuracy",
+      "target": 0.85,
+      "actual": 0.7901,
+      "passed": false
+    },
+    {
+      "metric": "model.embroidery_subset_top1",
+      "target": 0.75,
+      "actual": 0.6216,
+      "passed": false
+    },
+    {
+      "metric": "model.xiang_xiu_recall",
+      "target": 0.7,
+      "actual": 0.6,
+      "passed": false
+    },
+    {
+      "metric": "calibration.test_ece_after",
+      "target": 0.08,
+      "actual": 0.0613,
+      "passed": true
+    }
+  ],
+  "passed_checks": 5,
+  "evaluated_checks": 8,
+  "total_checks": 8
+}

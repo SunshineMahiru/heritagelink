@@ -136,9 +136,11 @@ def train_progressive(
     export_onnx: bool = False,
     max_train_samples: int | None = None,
     pretrained: bool = True,
+    model_version: str | None = None,
 ) -> dict[str, Any]:
     """执行两阶段微调训练并写出检查点、历史与权重清单；返回训练摘要。"""
 
+    resolved_model_version = model_version or MODEL_VERSION
     started_at = time.time()
     set_seed(seed)
     root = Path(dataset_root)
@@ -341,7 +343,7 @@ def train_progressive(
 
     style_head_trained = any(bool(item.get("style_tags")) for item in train_items)
     checkpoint = {
-        "model_version": MODEL_VERSION,
+        "model_version": resolved_model_version,
         "style_head_trained": style_head_trained,
         "architecture": "efficientnet_b0_se_cascade",
         "state_dict": model.state_dict(),
@@ -393,7 +395,7 @@ def train_progressive(
             history["onnx_export_error"] = [str(exc)]
     manifest = build_manifest(
         weights_dir,
-        model_version=MODEL_VERSION,
+        model_version=resolved_model_version,
         extra={
             "model_type": "efficientnet_b0_se",
             "architecture": "efficientnet_b0_se_cascade",
@@ -415,7 +417,7 @@ def train_progressive(
     write_manifest(weights_dir, manifest)
 
     summary = {
-        "model_version": MODEL_VERSION,
+        "model_version": resolved_model_version,
         "architecture": "efficientnet_b0_se_cascade",
         "pretrained": pretrained_loaded,
         "device": device,
@@ -466,6 +468,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - 命令行�
     parser.add_argument("--device", default="cpu")
     parser.add_argument("--export-onnx", action="store_true")
     parser.add_argument("--max-train-samples", type=int, default=None)
+    parser.add_argument("--model-version", default=MODEL_VERSION)
     parser.add_argument(
         "--pretrained",
         action=argparse.BooleanOptionalAction,
@@ -486,6 +489,7 @@ def main(argv: list[str] | None = None) -> int:  # pragma: no cover - 命令行�
         export_onnx=args.export_onnx,
         max_train_samples=args.max_train_samples,
         pretrained=args.pretrained,
+        model_version=args.model_version,
     )
     print(
         json.dumps(

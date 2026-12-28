@@ -20,6 +20,15 @@ def test_health_live() -> None:
     assert response.json() == {"status": "ok"}
 
 
+def test_health_aliases_under_api_v1() -> None:
+    with _make_client() as client:
+        live = client.get("/api/v1/health/live")
+        ready = client.get("/api/v1/health/ready")
+    assert live.status_code == 200 and live.json() == {"status": "ok"}
+    assert ready.status_code == 503
+    assert ready.json()["status"] == "unavailable"
+
+
 def test_health_ready_reports_database_not_configured() -> None:
     with _make_client() as client:
         response = client.get("/health/ready")
