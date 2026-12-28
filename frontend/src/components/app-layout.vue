@@ -1,5 +1,5 @@
 <script setup lang="ts">
-import { computed } from "vue";
+import { computed, nextTick, onBeforeUnmount, ref, watch } from "vue";
 import { useRoute, useRouter } from "vue-router";
 import { ElMessage } from "element-plus";
 
@@ -60,6 +60,13 @@ const activeMenuKey = computed(() => {
 const homeRouteName = computed(() => (auth.user?.role === "buyer" ? "buyer-browse" : "works"));
 const canViewNotifications = computed(() => auth.user?.role === "inheritor" || auth.user?.role === "buyer");
 const userInitial = computed(() => auth.user?.username?.slice(0, 1).toUpperCase() ?? "?");
+const hasUserMenu = computed(() => Boolean(auth.user));
+const userMenuOpen = ref(false);
+const userMenuRootRef = ref<HTMLElement | null>(null);
+const userMenuButtonRef = ref<HTMLButtonElement | null>(null);
+const userMenuPanelRef = ref<HTMLElement | null>(null);
+
+const USER_MENU_PANEL_ID = "user-menu-panel";
 
 const userRoleLabel = computed(() => {
   const user = auth.user;
@@ -81,11 +88,173 @@ const userRoleLabel = computed(() => {
   return "传承人";
 });
 
+function userMenuItems(): HTMLButtonElement[] {
+  return Array.from(userMenuPanelRef.value?.querySelectorAll<HTMLButtonElement>('[role="menuitem"]') ?? []);
+}
+
+function focusUserMenuItem(index: number): void {
+  const items = userMenuItems();
+  if (items.length === 0) {
+    return;
+  }
+  const normalized = ((index % items.length) + items.length) % items.length;
+  items[normalized]?.focus();
+}
+
+function handleDocumentClick(event: MouseEvent): void {
+  if (!userMenuOpen.value) {
+    return;
+  }
+  const root = userMenuRootRef.value;
+  const target = event.target;
+  if (root && target instanceof Node && root.contains(target)) {
+    return;
+  }
+  closeUserMenu(false);
+}
+
+function handleWindowKeydown(event: KeyboardEvent): void {
+  if (event.key === "Escape" && userMenuOpen.value) {
+    event.preventDefault();
+    closeUserMenu(true);
+  }
+}
+
+async function openUserMenu(focusIndex = 0): Promise<void> {
+  if (!hasUserMenu.value) {
+    return;
+  }
+  userMenuOpen.value = true;
+  if (typeof document !== "undefined") {
+    document.addEventListener("click", handleDocumentClick);
+  }
+  if (typeof window !== "undefined") {
+    window.addEventListener("keydown", handleWindowKeydown);
+  }
+  await nextTick();
+  focusUserMenuItem(focusIndex);
+}
+
+function closeUserMenu(restoreFocus = false): void {
+  userMenuOpen.value = false;
+  if (typeof document !== "undefined") {
+    document.removeEventListener("click", handleDocumentClick);
+  }
+  if (typeof window !== "undefined") {
+    window.removeEventListener("keydown", handleWindowKeydown);
+  }
+  if (restoreFocus) {
+    void nextTick(() => userMenuButtonRef.value?.focus());
+  }
+}
+
+function toggleUserMenu(): void {
+  if (userMenuOpen.value) {
+    closeUserMenu(false);
+  } else {
+    void openUserMenu(0);
+  }
+}
+
+function isSpaceKey(event: KeyboardEvent): boolean {
+  return event.key === " " || event.key === "Spacebar" || event.code === "Space";
+}
+
+function handleUserMenuTriggerKeydown(event: KeyboardEvent): void {
+  if (event.key === "Escape") {
+    if (userMenuOpen.value) {
+      event.preventDefault();
+      closeUserMenu(true);
+    }
+    return;
+  }
+  if (event.key === "ArrowDown") {
+    event.preventDefault();
+    if (userMenuOpen.value) {
+      focusUserMenuItem(0);
+    } else {
+      void openUserMenu(0);
+    }
+    return;
+  }
+  if (event.key === "ArrowUp") {
+    event.preventDefault();
+    if (userMenuOpen.value) {
+      focusUserMenuItem(-1);
+    } else {
+      void openUserMenu(-1);
+    }
+    return;
+  }
+  if (event.key === "Enter" || isSpaceKey(event)) {
+    event.preventDefault();
+    void openUserMenu(0);
+  }
+}
+
+function handleUserMenuPanelKeydown(event: KeyboardEvent): void {
+  if (event.key === "Escape") {
+    event.preventDefault();
+    closeUserMenu(true);
+    return;
+  }
+  const items = userMenuItems();
+  const activeElement = document.activeElement;
+  const currentIndex = activeElement instanceof HTMLButtonElement ? items.indexOf(activeElement) : -1;
+  if (event.key === "ArrowDown") {
+    event.preventDefault();
+    focusUserMenuItem(currentIndex + 1);
+    return;
+  }
+  if (event.key === "ArrowUp") {
+    event.preventDefault();
+    focusUserMenuItem(currentIndex < 0 ? items.length - 1 : currentIndex - 1);
+    return;
+  }
+  if (event.key === "Home") {
+    event.preventDefault();
+    focusUserMenuItem(0);
+    return;
+  }
+  if (event.key === "End") {
+    event.preventDefault();
+    focusUserMenuItem(items.length - 1);
+    return;
+  }
+  if (event.key === "Tab") {
+    closeUserMenu(false);
+    return;
+  }
+  if (event.key === "Enter" || isSpaceKey(event)) {
+    const target = event.target;
+    if (target instanceof HTMLButtonElement && target.getAttribute("role") === "menuitem") {
+      event.preventDefault();
+      target.click();
+    }
+  }
+}
+
+async function handleProfileNavigate(): Promise<void> {
+  closeUserMenu(false);
+  await router.push({ name: "profile" });
+}
+
 async function handleLogout() {
+  closeUserMenu(false);
   await auth.logout();
   ElMessage.success("已退出登录");
   await router.push({ name: "login" });
 }
+
+watch(hasUserMenu, (available) => {
+  if (!available) {
+    closeUserMenu(false);
+  }
+});
+
+onBeforeUnmount(() => {
+  closeUserMenu(false);
+});
 </script>
 
 <template>
@@ -119,13 +288,53 @@ async function handleLogout() {
           <AppIcon name="bell" :size="18" />
           <span class="ping" aria-hidden="true"></span>
         </router-link>
-        <div class="user-pill">
-          <span class="avatar" aria-hidden="true">{{ userInitial }}</span>
-          <span class="user-meta">
-            <span class="user-name">{{ auth.user?.username ?? "未登录" }}</span>
-            <span class="user-role">{{ userRoleLabel }}</span>
-          </span>
-          <AppIcon name="chevron-down" :size="15" class="user-chevron" />
+        <div ref="userMenuRootRef" class="user-menu-root">
+          <button
+            ref="userMenuButtonRef"
+            type="button"
+            class="user-pill"
+            :class="{ 'is-open': userMenuOpen }"
+            aria-haspopup="menu"
+            :aria-expanded="userMenuOpen ? 'true' : 'false'"
+            :aria-controls="USER_MENU_PANEL_ID"
+            :disabled="!hasUserMenu"
+            @click="toggleUserMenu"
+            @keydown="handleUserMenuTriggerKeydown"
+          >
+            <span class="avatar" aria-hidden="true">{{ userInitial }}</span>
+            <span class="user-meta">
+              <span class="user-name">{{ auth.user?.username ?? "未登录" }}</span>
+              <span class="user-role">{{ userRoleLabel }}</span>
+            </span>
+            <AppIcon
+              v-if="hasUserMenu"
+              name="chevron-down"
+              :size="15"
+              class="user-chevron"
+              :class="{ 'is-open': userMenuOpen }"
+            />
+          </button>
+          <div
+            v-if="userMenuOpen"
+            :id="USER_MENU_PANEL_ID"
+            ref="userMenuPanelRef"
+            class="user-menu-panel"
+            role="menu"
+            aria-label="用户菜单"
+            @keydown="handleUserMenuPanelKeydown"
+          >
+            <button type="button" role="menuitem" class="user-menu-item" @click="handleProfileNavigate">
+              个人资料
+            </button>
+            <button
+              type="button"
+              role="menuitem"
+              class="user-menu-item user-menu-item--danger user-menu-logout"
+              @click="handleLogout"
+            >
+              退出登录
+            </button>
+          </div>
         </div>
         <button type="button" class="logout-btn" @click="handleLogout">退出登录</button>
       </div>
@@ -329,14 +538,40 @@ async function handleLogout() {
   border-radius: 50%;
 }
 
+.user-menu-root {
+  position: relative;
+}
+
 .user-pill {
   display: flex;
   align-items: center;
   gap: 10px;
   padding: 5px 8px 5px 5px;
+  color: inherit;
   background: var(--hl-card-bg);
   border: 1px solid var(--hl-border);
   border-radius: 999px;
+  font-family: inherit;
+  cursor: pointer;
+  transition:
+    background-color 160ms ease,
+    border-color 160ms ease;
+}
+
+.user-pill:hover:not(:disabled),
+.user-pill.is-open {
+  background: var(--hl-paper-soft);
+  border-color: var(--hl-line-strong);
+}
+
+.user-pill:focus-visible {
+  outline: 2px solid var(--hl-primary);
+  outline-offset: 2px;
+}
+
+.user-pill:disabled {
+  cursor: not-allowed;
+  opacity: 0.7;
 }
 
 .avatar {
@@ -372,6 +607,65 @@ async function handleLogout() {
 
 .user-chevron {
   color: var(--hl-muted);
+  transition: transform 160ms ease;
+}
+
+.user-chevron.is-open {
+  transform: rotate(180deg);
+}
+
+.user-menu-panel {
+  position: absolute;
+  z-index: 30;
+  top: calc(100% + 8px);
+  right: 0;
+  display: flex;
+  min-width: 148px;
+  flex-direction: column;
+  gap: 2px;
+  padding: 6px;
+  background: var(--hl-card-bg);
+  border: 1px solid var(--hl-border);
+  border-radius: 10px;
+  box-shadow: 0 12px 28px rgba(32, 38, 34, 0.12);
+}
+
+.user-menu-item {
+  display: flex;
+  width: 100%;
+  align-items: center;
+  padding: 8px 12px;
+  color: var(--hl-text);
+  background: transparent;
+  border: none;
+  border-radius: 6px;
+  font-family: inherit;
+  font-size: 13px;
+  text-align: left;
+  white-space: nowrap;
+  cursor: pointer;
+  transition:
+    background-color 140ms ease,
+    color 140ms ease;
+}
+
+.user-menu-item:hover,
+.user-menu-item:focus-visible {
+  background: var(--hl-paper-soft);
+  outline: none;
+}
+
+.user-menu-item:focus-visible {
+  box-shadow: inset 0 0 0 2px var(--hl-primary);
+}
+
+.user-menu-item--danger {
+  color: var(--hl-danger);
+}
+
+.user-menu-item--danger:hover,
+.user-menu-item--danger:focus-visible {
+  background: var(--hl-vermilion-soft);
 }
 
 .logout-btn {
