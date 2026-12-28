@@ -273,7 +273,7 @@ describe("works-list-view", () => {
       status: undefined,
       craft_type: undefined,
       page: 1,
-      page_size: 10,
+      page_size: 12,
     });
     expect(worksApi.listMyWorks).not.toHaveBeenCalled();
     expect(worksApi.createAnalysisTask).not.toHaveBeenCalled();
@@ -315,5 +315,67 @@ describe("works-list-view", () => {
     expect(wrapper.find(".empty-card").text()).toContain("当前平台暂无作品记录");
     expect(wrapper.find(".empty-card").text()).not.toContain("上传作品");
     expect(wrapper.find(".upload-btn").exists()).toBe(false);
+    expect(wrapper.find(".status-tabs").exists()).toBe(false);
+  });
+
+  it("exposes 未分析/已分析 quick tabs and labels draft status tags as 未分析", async () => {
+    const { wrapper } = await mountWorks();
+    const tabs = wrapper.findAll(".status-tab").map((node) => node.text());
+    expect(tabs).toEqual(["全部作品", "未分析", "分析中", "已分析", "已定价"]);
+    expect(findCard(wrapper, "草稿青花梅瓶").find(".work-foot-left").text()).toContain("未分析");
+
+    const draftTab = wrapper.findAll(".status-tab").find((node) => node.text() === "未分析");
+    expect(draftTab).toBeDefined();
+    await draftTab?.trigger("click");
+    await flushPromises();
+    expect(worksApi.listMyWorks).toHaveBeenLastCalledWith(
+      expect.objectContaining({ status: "draft", page: 1, page_size: 12 }),
+    );
+    expect(
+      wrapper
+        .findAll(".status-tab")
+        .find((node) => node.text() === "未分析")
+        ?.classes(),
+    ).toContain("is-active");
+
+    const analyzedTab = wrapper.findAll(".status-tab").find((node) => node.text() === "已分析");
+    await analyzedTab?.trigger("click");
+    await flushPromises();
+    expect(worksApi.listMyWorks).toHaveBeenLastCalledWith(
+      expect.objectContaining({ status: "analyzed", page: 1, page_size: 12 }),
+    );
+  });
+
+  it("requests page 2 and updated page_size from the paginated API", async () => {
+    const allItems = Array.from({ length: 30 }, (_, index) =>
+      makeWork({ id: index + 1, title: `第${index + 1}号作品`, status: index % 2 === 0 ? "draft" : "analyzed" }),
+    );
+    vi.mocked(worksApi.listMyWorks).mockImplementation(async (query = {}) => {
+      const page = Number(query.page ?? 1);
+      const pageSize = Number(query.page_size ?? 12);
+      const start = (page - 1) * pageSize;
+      return {
+        items: allItems.slice(start, start + pageSize),
+        total: allItems.length,
+        page,
+        page_size: pageSize,
+        total_pages: Math.ceil(allItems.length / pageSize),
+      };
+    });
+
+    const { wrapper } = await mountWorks();
+    expect(wrapper.findAll(".work-card")).toHaveLength(12);
+    expect(wrapper.findComponent(ElPagination).props("total")).toBe(30);
+
+    await wrapper.findComponent(ElPagination).vm.$emit("current-change", 2);
+    await flushPromises();
+    expect(worksApi.listMyWorks).toHaveBeenLastCalledWith(expect.objectContaining({ page: 2, page_size: 12 }));
+    expect(wrapper.text()).toContain("第13号作品");
+    expect(wrapper.text()).not.toContain("第1号作品");
+
+    await wrapper.findComponent(ElPagination).vm.$emit("size-change", 24);
+    await flushPromises();
+    expect(worksApi.listMyWorks).toHaveBeenLastCalledWith(expect.objectContaining({ page: 1, page_size: 24 }));
+    expect(wrapper.findAll(".work-card")).toHaveLength(24);
   });
 });
